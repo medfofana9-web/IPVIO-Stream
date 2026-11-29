@@ -1,5 +1,16 @@
 # Work state
 
+## 29 Nov 2026 (2) – remaining report fixes (Med: "fix what needs to be fixed")
+- `DualView.kt`: `SecondStream` uses `VideoOnlyView` (FrameLayout > AspectRatioFrameLayout > SurfaceView, aspect from
+  `onVideoSizeChanged`) instead of Media3 `PlayerView`, whose constructor always builds `PlayerControlView` (checked in
+  the Media3 source: `controllerPlaceholder != null` → `new PlayerControlView`, before `useController` is read) (#92).
+  Used by Sports/Live TV previews, Multi view tiles and the player's second picture.
+- `CueStats` (new) + `IdleDraw`: idle-draw reports on the player add "subtitle changes N in 5s" (#80/#89).
+  `PlayerScreen` only registers/unregisters the listener.
+- Not covered by CI: no playback scenario opens a second picture or a preview (would need a test hook to open one).
+- Promotion (#81): promote.yml takes the newest early-channel build at least 24 h old; 1.3.306 becomes eligible
+  ~30 Nov 03:00 UTC, 1.3.308 ~30 Nov 09:00 UTC. Nothing broken in the gate.
+
 ## 29 Nov 2026 – daily auto-report run
 - `SportAlerts.CloseGameCard`: countdown read in `drawBehind` instead of composition (#85/#93: the card recomposed every
   frame, 55 fps on the player; one close game after another on a college Saturday).

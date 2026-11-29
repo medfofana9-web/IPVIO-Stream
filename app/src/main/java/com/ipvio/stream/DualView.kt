@@ -38,7 +38,8 @@ import androidx.media3.datasource.DefaultHttpDataSource
 import androidx.media3.exoplayer.DefaultLoadControl
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
-import androidx.media3.ui.PlayerView
+import androidx.media3.common.VideoSize
+import androidx.media3.ui.AspectRatioFrameLayout
 
 /**
  * Second stream in the live player (round 22): a separate, slim player next to the main picture.
@@ -105,13 +106,9 @@ internal fun SecondStream(item: Item, split: Boolean, audioOn: Boolean, modifier
     val shape = RoundedCornerShape(if (split) 0.dp else 10.dp)
     Box(modifier.clip(shape).background(Color.Black).border(if (split) 0.dp else 2.dp, if (audioOn) Accent2 else Color(0x66FFFFFF), shape)) {
         AndroidView(
-            factory = { c ->
-                PlayerView(c).apply {
-                    useController = false
-                    setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
-                    this.player = p
-                }
-            },
+            factory = { c -> VideoOnlyView(c).apply { attach(p) } },
+            update = { it.attach(p) },
+            onRelease = { it.attach(null) },
             modifier = Modifier.fillMaxSize()
         )
         Row(
@@ -192,4 +189,34 @@ internal fun BoxScope.pipModifier(): Modifier {
     return Modifier.align(align)
         .padding(start = side, end = side, top = if (bottom) 0.dp else 60.dp, bottom = if (bottom) 140.dp else 0.dp)
         .width(DualPrefs.SIZES[DualPrefs.size].dp).aspectRatio(16f / 9f)
+}
+
+/**
+ * The second stream's picture: a SurfaceView kept at the video's aspect ratio, nothing else. Media3's PlayerView builds
+ * its whole control bar (time bar, buttons, theme lookups) in the constructor even with useController = false, on the
+ * main thread, for every preview on the Sports and Live TV pages and every Multi view tile (#92: 2.9 s freeze in
+ * DefaultTimeBar.<init> < PlayerView.<init>, DualView.kt). Same picture: fit inside the box, black around it.
+ */
+internal class VideoOnlyView(c: Context) : android.widget.FrameLayout(c), Player.Listener {
+    private val frame = AspectRatioFrameLayout(c)
+    private val surface = android.view.SurfaceView(c)
+    private var player: Player? = null
+
+    init {
+        setBackgroundColor(android.graphics.Color.BLACK)
+        frame.resizeMode = AspectRatioFrameLayout.RESIZE_MODE_FIT
+        frame.addView(surface, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT))
+        addView(frame, LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT, android.view.Gravity.CENTER))
+    }
+
+    fun attach(p: Player?) {
+        if (p === player) return
+        player?.let { old -> runCatching { old.removeListener(this); old.clearVideoSurfaceView(surface) } }
+        player = p
+        p?.let { runCatching { it.setVideoSurfaceView(surface); it.addListener(this); onVideoSizeChanged(it.videoSize) } }
+    }
+
+    override fun onVideoSizeChanged(videoSize: VideoSize) {
+        if (videoSize.width > 0 && videoSize.height > 0) frame.setAspectRatio(videoSize.width * videoSize.pixelWidthHeightRatio / videoSize.height)
+    }
 }

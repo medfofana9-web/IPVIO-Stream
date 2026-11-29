@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased – Lighter preview pictures, caption count in reports (29 Nov 2026)
+
+- Sports and Live TV previews, Multi view tiles and the second picture no longer build a hidden control bar for every
+  picture; they show only the video (#92: the Sports page froze 2.9 s while one was built).
+- Reports of a player that keeps drawing with no key pressed now say how often the subtitles changed, to tell live
+  captions apart from other causes (#80, #89).
+
 ## Unreleased – Fixes from the TV reports (29 Nov 2026)
 
 - Player: the close-game card no longer rebuilds itself on every frame while its countdown runs (#85, #93).

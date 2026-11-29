@@ -1223,6 +1223,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
             override fun onVideoSizeChanged(videoSize: VideoSize) { showInfo(videoSize.width, videoSize.height); if (cur.live) FeedScore.height(ctx, cur.itemId, videoSize.height) }
         }
         player.addListener(l)
+        player.addListener(CueStats)
         applyTrackPrefs()
         h.postDelayed(tick, 5000)
         AppNav.playing = true
@@ -1236,6 +1237,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
             StartTrace.abandon()
             h.removeCallbacksAndMessages(null)
             player.removeListener(l)
+            player.removeListener(CueStats)
             player.release()
             // Release the buffer (a running recording keeps holding it)
             LiveTimeshift.stop()

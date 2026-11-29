@@ -28,14 +28,17 @@ object IdleDraw {
         val screen = ReportCtx.where()
         if (!done.add(screen)) return
         sampling = true
+        val cues0 = CueStats.changes
         MainSampler.sample(5_000) { busy, appTop, appAll, topFrame ->
             sampling = false
+            // Player only: caption changes during the 5 s sample (0 = subtitles are not what redraws)
+            val cues = if (AppNav.playing) "subtitle changes ${CueStats.changes - cues0} in 5s" else ""
             val name = (appTop.firstOrNull() ?: topFrame.firstOrNull())?.substringAfter("x ") ?: "?"
             AutoReport.issue(c, "idle-draw", "$screen · $name", listOf(
                 "$fps fps with no key for ${quietSince / 1000}s", "main busy $busy%",
                 "app: " + appTop.take(4).joinToString(" ; "), "anywhere: " + appAll.take(5).joinToString(" ; "),
-                "top: " + topFrame.take(3).joinToString(" ; "), ReportCtx.all(c)
-            ).joinToString(" · "))
+                "top: " + topFrame.take(3).joinToString(" ; "), cues, ReportCtx.all(c)
+            ).filter { it.isNotBlank() }.joinToString(" · "))
         }
     }
 }
