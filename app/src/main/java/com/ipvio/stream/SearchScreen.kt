@@ -125,9 +125,14 @@ fun SearchScreen(
     // Any change of the search after the screen opened, and also when the list was only scrolled within its first row:
     // the old check (first visible row > 0) missed that, and the first row stayed half hidden under the filter chips
     var shownQ by remember { mutableStateOf(q) }
+    // When the search last changed (0 = not since the screen opened, e.g. back from a title page)
+    var typedAt by remember { mutableLongStateOf(0L) }
+    // The results list holds the focus (the viewer is moving through the hits): then nothing jumps
+    var inResults by remember { mutableStateOf(false) }
     LaunchedEffect(q) {
         if (q == shownQ) return@LaunchedEffect
         shownQ = q
+        typedAt = System.currentTimeMillis()
         if (state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 0) runCatching { state.scrollToItem(0) }
     }
     val none = Triple(emptyList<Item>(), emptyList<Item>(), emptyList<Item>())
@@ -260,6 +265,19 @@ fun SearchScreen(
         rm.isNotEmpty() -> "rm"; rs.isNotEmpty() -> "rs"; rl.isNotEmpty() -> "rl"; sh.isNotEmpty() -> "shows"; else -> ""
     }
     fun fr(k: String) = if (firstKey == k) firstRes else null
+    // The results arrive in parts: the playlist (Live TV) at once, movies and shows from the internet a moment later, and
+    // they go ABOVE it. The list keeps the row that was on top in view, so the best matches ended up above the screen and
+    // had to be scrolled to (Med, 28 Nov). Every time a part arrives while typing, the list goes back to the top.
+    val resultParts = listOf(both.size, cmS.size, cmM.size, per?.second?.size ?: 0, sg.size, st.size + sl.size, rm.size, rs.size, rl.size, sh.size)
+    LaunchedEffect(resultParts) {
+        if (typedAt == 0L || inResults || System.currentTimeMillis() - typedAt > 15_000) return@LaunchedEffect
+        if (state.firstVisibleItemIndex > 0 || state.firstVisibleItemScrollOffset > 0) runCatching { state.scrollToItem(0) }
+        // Test builds: where the list stands once this part is shown (perf-test checks the last one is the top, "0/0")
+        if (BuildConfig.VERSION_NAME.endsWith("-test")) {
+            delay(400)
+            android.util.Log.i("FofSearch", "list top " + state.firstVisibleItemIndex + "/" + state.firstVisibleItemScrollOffset + " parts " + resultParts)
+        }
+    }
     val hasResults = firstKey.isNotEmpty() || (q.length < 2 && top.isNotEmpty())
     var movingToResults by remember { mutableStateOf(false) }
     fun browseResults(): Boolean {
@@ -382,7 +400,7 @@ fun SearchScreen(
                     Spacer(Modifier.height(12.dp))
                 }
                 CompositionLocalProvider(LocalSearchFocus provides { focusItem = it }) {
-                    LazyColumn(Modifier.weight(1f).fillMaxWidth().clipToBounds(), state = state,
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth().clipToBounds().onFocusChanged { inResults = it.hasFocus }, state = state,
                         contentPadding = PaddingValues(top = 8.dp, bottom = 48.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (fl == 4) item(key = "hubbtn") {
