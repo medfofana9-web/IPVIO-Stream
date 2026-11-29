@@ -114,6 +114,8 @@ for sc in fx["scenarios"]:
         else:
             why = msg(failed[0]) if failed else (msg(ready[0]) + " (not at the saved spot)" if ready else "no picture")
             bad.append(f"{sid} {sc['title']} (sources {sc['sources']}): {why}")
+            # The whole story of a failed scenario (the log above shows only the end of the run)
+            print(f"== log of {sid}:\n  " + "\n  ".join(msg(l) for l in seg if " tick " not in l)[-4000:])
     elif sc["kind"] == "dead":
         seg = segment(f"scenario live {sc['channel']}")
         if seg is None:
