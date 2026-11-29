@@ -340,7 +340,7 @@ function cardHtml(m, type, opts = {}) {
   }
   const img = posterOf(m);
   return `<div class="card" data-type="${esc(type || m.type)}" data-id="${esc(m.id)}" title="${esc(m.name)}">
-    <div class="ph">${esc(m.name)}</div>${img ? `<img loading="lazy" src="${esc(img)}" onerror="this.remove()">` : ''}${opts.top ? '<div class="tag10">TOP<br>10</div>' : ''}</div>`;
+    <div class="ph">${esc(m.name)}</div>${img ? `<img loading="lazy" src="${esc(img)}" onerror="this.remove()">` : ''}${opts.top ? '<div class="tag10">TOP<br>10</div>' : ''}${opts.cap ? `<div class="pcap"><b>${esc(m.name)}</b><span>${esc(m.releaseInfo || m.year || '')}</span></div>` : ''}</div>`;
 }
 function rowHtml(title, inner, more) {
   return `<section class="row"><h2>${esc(title)}</h2>
@@ -383,10 +383,12 @@ function trailerIn(hero, type, id, onPlay) {
     if (!k || !document.body.contains(hero) || !$('#player').classList.contains('hidden')) return;
     const f = document.createElement('iframe');
     f.className = 'trailer'; f.allow = 'autoplay; encrypted-media';
-    f.src = `https://www.youtube-nocookie.com/embed/${k}?autoplay=1&mute=1&controls=0&loop=1&playlist=${k}&modestbranding=1&playsinline=1&rel=0&iv_load_policy=3&disablekb=1&fs=0`;
+    f.src = `https://www.youtube-nocookie.com/embed/${k}?autoplay=1&mute=1&controls=0&modestbranding=1&playsinline=1&rel=0&iv_load_policy=3&disablekb=1&fs=0&showinfo=0`;
     $('.bg', hero).after(f);
     trailerIn.on = true; if (onPlay) onPlay();
     setTimeout(() => f.classList.add('on'), 1800);
+    // Most trailers run about 2 minutes: fade back to the picture before YouTube's end screen shows
+    setTimeout(() => { f.classList.remove('on'); trailerIn.on = false; setTimeout(() => f.remove(), 800); }, 95000);
   }, 4000);
 }
 function matchPct(m) { const r = parseFloat(m.imdbRating); return isNaN(r) ? 90 : Math.max(40, Math.min(99, Math.round(r * 9 + 12))); }
@@ -419,7 +421,9 @@ function handoff(pg) {
   document.body.appendChild(b);
   setTimeout(() => b.classList.add('on'), 50);
   const close = () => { b.classList.remove('on'); setTimeout(() => b.remove(), 300); };
-  $('.x', b).onclick = close; setTimeout(close, 20000);
+  $('.x', b).onclick = close; setTimeout(close, 8000);
+  // Leaves as soon as you start browsing the rows below
+  const pgEl = $('#page'); if (pgEl) pgEl.addEventListener('scroll', function f() { if (pgEl.scrollTop > 120) { close(); pgEl.removeEventListener('scroll', f); } });
   $('.btn', b).onclick = () => { close(); const series = w.s || w.e; watch({ type: series ? 'series' : 'movie', id: tt, name: w.title.replace(/\s*S\d+\s*E\d+\s*$/i, ''), season: w.s, episode: w.e, start: w.pos }); };
 }
 
@@ -597,7 +601,7 @@ async function renderDetail(pg, { type, id, play }) {
       <div class="btns"><button class="btn primary" id="dplay">&#x25B6;&nbsp; ${resume ? (resume.s ? `Resume S${resume.s} E${resume.e}` : 'Resume') : 'Play'}</button><button class="btn" id="mlb">${acct.mylist.includes('stremio:' + id) ? '&#x2713;&nbsp; My List' : '+&nbsp; My List'}</button>${m.trailers && m.trailers.length ? '<button class="btn" id="trl">Trailer</button>' : ''}</div>
       <div class="cast">${(m.genres || []).length ? `<b>Genres:</b> ${esc(m.genres.join(', '))}<br>` : ''}${(m.cast || []).length ? `<b>Cast:</b> ${esc(m.cast.slice(0, 6).join(', '))}` : ''}</div>
     </div></div>
-    ${type === 'series' ? `<div class="section"><h3>Episodes <span id="sn"></span></h3><div class="eps"><div class="seasons" id="seasons"></div><div class="eplist" id="eplist"></div></div></div>` : ''}
+    ${type === 'series' ? `<div class="section epc"><h3>Episodes</h3><div class="seasons" id="seasons"></div><div class="strip"><button class="arrow l">&#x2039;</button><div class="track" id="eplist"></div><button class="arrow r">&#x203A;</button></div><div class="epinfo" id="epinfo"></div></div>` : ''}
     <div id="more"></div><div style="height:60px"></div></div>`;
   $('#back').onclick = () => go(navStack.pop() || 'home');
   trailerIn($('.detail .hero', pg), type, id);
@@ -609,17 +613,32 @@ async function renderDetail(pg, { type, id, play }) {
   $('#mlb').onclick = async () => { const on = await toggleMyList('stremio:' + id); $('#mlb').innerHTML = on ? '&#x2713;&nbsp; My List' : '+&nbsp; My List'; toast(on ? 'Added to My List' : 'Removed from My List', 1800); };
   if (m.trailers && m.trailers.length) $('#trl').onclick = () => window.open('https://www.youtube.com/watch?v=' + m.trailers[0].source);
   const epsOf = s => (m.videos || []).filter(v => v.season === s).sort((a, b) => a.episode - b.episode);
+  // Same as the TV (layout C): seasons across the top, one row of wide episode cards with the title on the picture,
+  // and the episode under the pointer described below. Opens at the episode you are on.
+  const epDate = d => { const t = d ? new Date(d) : null; return t && !isNaN(t) ? t.toLocaleDateString([], { month: 'short', day: 'numeric', year: 'numeric' }) : ''; };
+  const showInfo = v => {
+    const isRes = resume && resume.s === v.season && resume.e === v.episode;
+    $('#epinfo').innerHTML = `<div class="eit"><b>S${v.season} E${v.episode} · ${esc(v.name || v.title || 'Episode ' + v.episode)}</b><span>${esc(epDate(v.released))}${isRes && resume.dur ? ' · ' + Math.max(1, Math.round((resume.dur - resume.pos) / 60000)) + ' min left' : ''}</span></div><p>${esc(v.overview || v.description || '')}</p>`;
+  };
   const drawSeason = () => {
-    $('#sn').textContent = 'Season ' + season;
-    $('#seasons').innerHTML = seasons.map(s => `<button data-s="${s}" class="${s === season ? 'on' : ''}">Season ${s}${s === season ? `<small>${epsOf(s).length} episodes</small>` : ''}</button>`).join('');
-    $('#eplist').innerHTML = epsOf(season).map(v => {
+    $('#seasons').innerHTML = seasons.map(s => `<button data-s="${s}" class="${s === season ? 'on' : ''}">Season ${s}</button>`).join('');
+    const eps = epsOf(season);
+    $('#eplist').innerHTML = eps.map(v => {
       const isRes = resume && resume.s === v.season && resume.e === v.episode;
       const pr = isRes && resume.dur ? Math.round(resume.pos * 100 / resume.dur) : 0;
-      return `<div class="ep" data-e="${v.episode}"><div class="n">${v.episode}</div><div class="still">${v.thumbnail ? `<img loading="lazy" src="${esc(v.thumbnail)}" onerror="this.remove()">` : ''}${pr ? `<div class="prog" style="position:absolute;left:0;right:0;bottom:0;height:4px;background:rgba(128,128,128,.6)"><i style="display:block;height:100%;width:${pr}%;background:var(--red)"></i></div>` : ''}</div>
-        <div style="flex:1"><div class="t">${esc(v.name || v.title || 'Episode ' + v.episode)}<span>${v.released ? esc(v.released.slice(0, 10)) : ''}</span></div><p>${esc(v.overview || v.description || '')}</p></div></div>`;
+      return `<div class="card nv ep2${isRes ? ' cur' : ''}" data-e="${v.episode}" tabindex="0">${v.thumbnail ? `<img loading="lazy" src="${esc(v.thumbnail)}" onerror="this.remove()">` : ''}<i></i>${isRes ? '<span class="epnow">Resume</span>' : ''}<b class="nt"><small>E${v.episode}</small> ${esc(v.name || v.title || 'Episode ' + v.episode)}</b>${pr ? `<div class="prog"><i style="width:${pr}%"></i></div>` : ''}</div>`;
     }).join('');
     document.querySelectorAll('#seasons button').forEach(b => b.onclick = () => { season = +b.dataset.s; drawSeason(); });
-    document.querySelectorAll('#eplist .ep').forEach(e => e.onclick = () => watch({ type, id, name: m.name, season, episode: +e.dataset.e, start: resume && resume.s === season && resume.e === +e.dataset.e ? resume.pos : 0 }));
+    document.querySelectorAll('#eplist .ep2').forEach(e => {
+      const v = eps.find(x => x.episode === +e.dataset.e);
+      e.onclick = () => watch({ type, id, name: m.name, season, episode: +e.dataset.e, start: resume && resume.s === season && resume.e === +e.dataset.e ? resume.pos : 0 });
+      e.onmouseenter = e.onfocus = () => showInfo(v);
+    });
+    const strip = $('.epc .strip'), t = $('#eplist');
+    $('.arrow.l', strip).onclick = () => t.scrollBy({ left: -t.clientWidth * 0.85 });
+    $('.arrow.r', strip).onclick = () => t.scrollBy({ left: t.clientWidth * 0.85 });
+    const cur = $('#eplist .cur') || $('#eplist .ep2');
+    if (cur) { t.scrollLeft = Math.max(0, cur.offsetLeft - 40); showInfo(eps.find(x => x.episode === +cur.dataset.e)); }
   };
   if (type === 'series' && seasons.length) drawSeason();
   $('#dplay').onclick = () => {
@@ -883,7 +902,8 @@ async function loadLive() {
 // these (small TVs cannot hold a full provider list) and the Live TV list here shows only these.
 function myCategories(pg) {
   const all = live.catsAll || live.cats, chosen = new Set(live.keep || []);
-  const SUGGEST = /sport|espn|nba|wnba|nfl|ncaa|college|premier|epl|bundesliga|champions|uefa|la ?liga|serie a|ligue 1|mls|soccer|football|fox|abc|cbs|nbc|news|local|entertainment/i;
+  // Suggested: sports and news only (local stations and entertainment made the list long and the TVs slow)
+  const SUGGEST = /sport|espn|nba|wnba|nfl|ncaa|college|premier|epl|bundesliga|champions|uefa|la ?liga|serie a|ligue 1|mls|soccer|\bnews\b/i;
   const bg = document.createElement('div'); bg.className = 'sheet-bg'; bg.style.zIndex = 95;
   const draw = f => {
     const list = all.filter(c => !f || foldName(c.name).includes(foldName(f)));
@@ -900,7 +920,7 @@ function myCategories(pg) {
   bg.onclick = e => { if (e.target === bg || e.target.closest('.sx')) bg.remove(); };
   draw('');
   $('#mcf', bg).oninput = e => draw(e.target.value);
-  $('#mcs', bg).onclick = () => { all.forEach(c => { if (SUGGEST.test(c.name)) chosen.add(c.name); }); draw($('#mcf', bg).value); $('#mcn', bg).textContent = chosen.size + ' chosen'; };
+  $('#mcs', bg).onclick = () => { chosen.clear(); all.forEach(c => { if (SUGGEST.test(c.name) && !/local|backup|multi|replay|ppv|radio/i.test(c.name)) chosen.add(c.name); }); draw($('#mcf', bg).value); $('#mcn', bg).textContent = chosen.size + ' chosen'; };
   $('#mcc', bg).onclick = () => { chosen.clear(); draw($('#mcf', bg).value); $('#mcn', bg).textContent = 'All categories'; };
   $('#mcsave', bg).onclick = async () => {
     const b = $('#mcsave', bg); b.disabled = true; b.textContent = 'Saving…';
@@ -917,7 +937,9 @@ function myCategories(pg) {
 
 // Guide: what is on now and next for each channel (Xtream short EPG, titles are base64), cached 10 minutes
 const epg = new Map();
-const b64 = t => { try { return decodeURIComponent(escape(atob(t || ''))); } catch (e) { return t || ''; } };
+// Guide titles: modifier and superscript letters some providers add ("ᴸᶦᵛᵉ", "ᴺᴱᵂ") are dropped
+const cleanTxt = t => String(t || '').replace(/[\u02B0-\u02FF\u1D2C-\u1DBF\u2070-\u209F\u00B9\u00B2\u00B3]+/g, ' ').replace(/\s+/g, ' ').trim();
+const b64 = t => { let v; try { v = decodeURIComponent(escape(atob(t || ''))); } catch (e) { v = t || ''; } return cleanTxt(v); };
 async function epgOf(c) {
   if (!live.xt || !c.sid) return null;
   const hit = epg.get(c.sid); if (hit && Date.now() - hit.t < 600000) return hit.v;
@@ -1039,12 +1061,14 @@ function stopPreview() { if (!preview) return; try { preview.h.destroy(); } catc
 
 // ------------------------------------------------------------------ sports (ESPN scoreboards, like the TV's Sports)
 const LEAGUES = [
-  ['nba', 'NBA', 'basketball/nba'], ['nfl', 'NFL', 'football/nfl'], ['ncaaf', 'College Football', 'football/college-football'],
-  ['ncaab', 'College Basketball', 'basketball/mens-college-basketball'], ['nhl', 'NHL', 'hockey/nhl'], ['mlb', 'MLB', 'baseball/mlb'],
-  ['wnba', 'WNBA', 'basketball/wnba'], ['epl', 'Premier League', 'soccer/eng.1'], ['ucl', 'Champions League', 'soccer/uefa.champions'],
-  ['mls', 'MLS', 'soccer/usa.1'], ['laliga', 'La Liga', 'soccer/esp.1']
+  // Only what is watched here: basketball (NBA, WNBA), football (NFL, college) and soccer's top leagues and cups
+  ['nba', 'NBA', 'basketball/nba'], ['wnba', 'WNBA', 'basketball/wnba'], ['nfl', 'NFL', 'football/nfl'], ['ncaaf', 'College Football', 'football/college-football'],
+  ['epl', 'Premier League', 'soccer/eng.1'], ['ucl', 'Champions League', 'soccer/uefa.champions'], ['laliga', 'La Liga', 'soccer/esp.1'],
+  ['bund', 'Bundesliga', 'soccer/ger.1'], ['seriea', 'Serie A', 'soccer/ita.1'], ['ligue1', 'Ligue 1', 'soccer/fra.1'],
+  ['uel', 'Europa League', 'soccer/uefa.europa'], ['mls', 'MLS', 'soccer/usa.1']
 ];
 let sportPick = store.get('sport', 'all');
+if (sportPick !== 'all' && !LEAGUES.some(l => l[0] === sportPick)) sportPick = 'all';
 
 async function scoreboard(path, live) {
   // live: a fresh answer past ESPN's edge cache (2-second step), for the score loop while games are on
@@ -1077,7 +1101,7 @@ function spPanel(g) {
   p.innerHTML = `<div class="spbig"><div class="spbg"><div style="background:linear-gradient(180deg,${teamCol(g.away.color)},#0c1018)">${g.away.logo ? `<img src="${esc(g.away.logo)}">` : ''}</div><div style="background:linear-gradient(180deg,${teamCol(g.home.color)},#0c1018)">${g.home.logo ? `<img src="${esc(g.home.logo)}">` : ''}</div></div><div class="lg" id="spv"></div>
     <div class="spsc"><div>${[g.away, g.home].map(t => `<div class="spr">${esc(t.short || t.name)}${g.state !== 'pre' ? `<b>${esc(t.score || '0')}</b>` : ''}</div>`).join('')}</div><div class="spw">${live ? '<span class="live">LIVE</span>' : ''}<b>${esc(live ? g.detail : g.state === 'post' ? 'Final' : new Date(g.date).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}</b></div></div></div>
     <div class="spinfo"><div><small>GAME</small>${esc([g.league, g.away.name + ' at ' + g.home.name].filter(Boolean).join(' · '))}</div><div><small>WATCHING ON</small><span id="spch">${esc(g.nets.join(' · ') || '—')}</span></div><button class="btn primary" id="spwatch">&#x25B6;&nbsp; ${live ? 'Watch' : 'Game options'}</button></div>`;
-  $('#spwatch').onclick = () => { stopPreview(); watchGame(g); };
+  $('#spwatch').onclick = () => { stopPreview(); quickGame(g); };
   // A live game plays muted in the big picture after a moment (Mac only; the phone keeps its data)
   if (live && HOVER && !WEB) setTimeout(async () => {
     if (!$('#spv') || renderSports.sel !== g.id) return;
@@ -1224,7 +1248,7 @@ async function renderSports(pg) {
     el.appendChild(b);
   });
   $('#sg').querySelectorAll('.spc').forEach(el => {
-    el.onclick = () => { stopPreview(); watchGame(idx[+el.dataset.g]); };   // hover (Mac) shows it on the right, a click watches
+    el.onclick = () => { stopPreview(); quickGame(idx[+el.dataset.g]); };   // hover (Mac) shows it on the right, a click watches
     if (HOVER) el.onmouseenter = () => { clearTimeout(renderSports.h); renderSports.h = setTimeout(() => pick(+el.dataset.g), 250); };
   });
   $('#sg').querySelectorAll('.pinc').forEach(el => {
@@ -1236,7 +1260,8 @@ async function renderSports(pg) {
     if (HOVER) el.onmouseenter = () => { clearTimeout(renderSports.h); renderSports.h = setTimeout(() => pinPanel(x, el), 250); };
   });
   $('.pinadd', $('#sg')).onclick = () => pinPicker(() => renderSports(pg));
-  pick(Math.max(0, idx.findIndex(g => g.id === keep)));
+  const kept = idx.findIndex(g => g.id === keep);
+  pick(kept >= 0 ? kept : Math.max(0, idx.findIndex(g => g.state === 'in')));
   // Live scores every 3 s, written into the cards and the big panel in place (no redraw: hover and the preview keep going)
   renderSports.idx = idx; clearInterval(renderSports.live);
   renderSports.live = setInterval(async () => {
@@ -1313,6 +1338,20 @@ function gameChannels(g) {
   });
   return out.sort((a, b) => b.sc - a.sc).slice(0, 30);
 }
+// Channel name without the provider's date and time ("NBA 02: Nets vs. Hornets @ 28 Nov 05:58 PM ET" → "NBA 02: Nets vs. Hornets")
+const chShort = n => String(n || '').replace(/\s*@\s*\d{1,2}\s+[A-Za-z]{3,9}\.?\s+\d{1,2}:\d{2}\s*([AP]M)?\s*[A-Z]{0,4}\s*$/i, '').trim();
+// A click on a game plays its best channel at once (the one that worked last time first); the full list stays one
+// click away (Sources in the player, or the game's sheet when nothing matches or the game has not started)
+async function quickGame(g) {
+  if (g.state !== 'in') return watchGame(g);
+  try { await loadLive(); } catch (e) {}
+  const list = gameChannels(g); if (!list.length) return watchGame(g);
+  const keys = [teamKey(g, g.home), teamKey(g, g.away)], picks = store.get('gamePick', {});
+  const lastU = keys.map(k => picks[k]).find(Boolean), li = list.findIndex(c => c.url === lastU);
+  if (li > 0) list.unshift(list.splice(li, 1)[0]);
+  if (castTV) store.set('castGame', g.id);
+  play({ url: list[0].url, title: `${g.away.short} at ${g.home.short}`, sub: chShort(list[0].name) + (g.detail ? ' · ' + g.detail : ''), live: true, zap: list, zi: 0 });
+}
 async function watchGame(g) {
   const bg = document.createElement('div'); bg.className = 'sheet-bg';
   const head = `<button class="sx" title="Close">&#x2715;</button><small class="kick">${esc(g.league || 'Watch')}</small><h2>${esc(g.away.short)} at ${esc(g.home.short)}</h2>`;
@@ -1335,9 +1374,9 @@ async function watchGame(g) {
   const why = c => c.sc >= 12 ? 'This game' : c.sc >= 9 ? 'Team channel' : 'National broadcast';
   $('.sheet', bg).classList.add('wl');
   $('.sheet', bg).innerHTML = `<button class="sx" title="Close">&#x2715;</button><small class="kick">${esc(g.league || 'Watch')}</small><div class="wh">${side(g.away, '135deg')}${mid}${side(g.home, '225deg')}</div>` +
-    (list.length ? `<div class="wl-h">Sources <small>${list.length} found · best first</small></div><div class="chlist">${list.map((c, i) => `<div class="src" data-i="${i}" tabindex="0"><span class="wl-lg">${c.logo ? `<img loading="lazy" src="${esc(c.logo)}" onerror="this.remove()">` : ''}</span><div class="nm2"><b>${esc(c.name)}</b><small>${why(c)}</small></div><span class="wl-cs">${i === 0 ? '<span class="wl-c best">BEST PICK</span>' : ''}${c.last ? '<span class="wl-c ok">&#x2713; Worked before</span>' : '<span class="wl-c">Available</span>'}</span></div>`).join('')}</div>`
+    (list.length ? `<div class="wl-h">Sources <small>${list.length} found · best first</small></div><div class="chlist">${list.map((c, i) => `<div class="src" data-i="${i}" tabindex="0"><span class="wl-lg">${c.logo ? `<img loading="lazy" src="${esc(c.logo)}" onerror="this.remove()">` : ''}</span><div class="nm2"><b>${esc(chShort(c.name))}</b><small>${why(c)}</small></div><span class="wl-cs">${i === 0 ? '<span class="wl-c best">BEST PICK</span>' : ''}${c.last ? '<span class="wl-c ok">&#x2713; Worked before</span>' : '<span class="wl-c">Available</span>'}</span></div>`).join('')}</div>`
       : '<div class="sub">No channel in your playlist matches this game. Try the league\'s category in Live TV.</div>');
-  bg.querySelectorAll('.src').forEach(el => el.onclick = () => { close(); const i = +el.dataset.i; if (castTV) store.set('castGame', g.id); const pk = store.get('gamePick', {}); lastK.forEach(k => pk[k] = list[i].url); store.set('gamePick', pk); play({ url: list[i].url, title: list[i].name, sub: `${g.away.short} at ${g.home.short}`, live: true, zap: list, zi: i }); });
+  bg.querySelectorAll('.src').forEach(el => el.onclick = () => { close(); const i = +el.dataset.i; if (castTV) store.set('castGame', g.id); const pk = store.get('gamePick', {}); lastK.forEach(k => pk[k] = list[i].url); store.set('gamePick', pk); play({ url: list[i].url, title: `${g.away.short} at ${g.home.short}`, sub: chShort(list[i].name), live: true, zap: list, zi: i }); });
   // Follow a team (its games first, a score bar while you watch something else, a notification when they start),
   // Add to Calendar for later games, and a second game in the corner of the player
   const tools = document.createElement('div'); tools.className = 'gtools';
@@ -1418,8 +1457,9 @@ function stopCorner() { if (!corner) return; try { corner.h && corner.h.destroy(
 function renderSearch(pg) {
   pg.innerHTML = `<div class="search"><div class="q">${ICONS.search.replace('<svg', '<svg width="30" height="30"')}<input id="sq" placeholder="Search movies, TV shows, channels"></div><div id="srec"></div><div class="grid" id="sr"></div></div>`;
   const inp = $('#sq'); if (!matchMedia('(hover: none)').matches) inp.focus();
-  let t, keep;
-  inp.oninput = () => { clearTimeout(t); clearTimeout(keep); const v = inp.value.trim(); t = setTimeout(() => runSearch(v), 350); if (v.length >= 3) keep = setTimeout(() => rememberSearch(v), 3000); };
+  let t;
+  // Searches are remembered on Enter or when a result is opened, never while typing (that saved "inse", "dipl" …)
+  inp.oninput = () => { clearTimeout(t); const v = inp.value.trim(); t = setTimeout(() => runSearch(v), 300); };
   inp.onkeydown = e => { if (e.key === 'Enter' && inp.value.trim().length >= 2) { rememberSearch(inp.value.trim()); inp.blur(); } };
   drawRecent();
   runSearch('');
@@ -1428,7 +1468,8 @@ function renderSearch(pg) {
 function searchList() { return acct.searches || []; }
 function drawRecent() {
   const box = $('#srec'); if (!box) return;
-  const l = searchList().slice(0, 15);
+  const all = searchList(), low = all.map(x => x.toLowerCase());
+  const l = all.filter((x, i) => !low.some((y, j) => j !== i && y.length > low[i].length && y.startsWith(low[i]))).slice(0, 12);
   box.innerHTML = l.length ? `<div class="rch">${l.map((x, i) => `<span class="rc"><button data-rq="${i}">${esc(x)}</button><button class="rx" data-rx="${i}" aria-label="Remove">&#x2715;</button></span>`).join('')}</div>` : '';
   box.querySelectorAll('[data-rq]').forEach(b => b.onclick = () => { const v = l[+b.dataset.rq]; $('#sq').value = v; runSearch(v); rememberSearch(v); });
   box.querySelectorAll('[data-rx]').forEach(b => b.onclick = () => forgetSearch(l[+b.dataset.rx]));
@@ -1446,6 +1487,10 @@ function forgetSearch(q) { setSearches(l => l.filter(x => x.toLowerCase() !== q.
   const st = document.createElement('style');
   st.textContent = `#srec .rch{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 14px}.rc{display:inline-flex;border-radius:20px;overflow:hidden;background:#1b2030}
 .rc button{border:0;background:none;color:#ddd;font-size:14px;padding:7px 4px 7px 14px;cursor:pointer}.rc .rx{padding:7px 12px 7px 8px;color:#888;font-size:12px}.rc .rx:hover{color:#fff;background:#c8102e}.rc button:not(.rx):hover{color:#fff}
+.card .pcap{position:absolute;left:0;right:0;top:100%;padding-top:6px}.card .pcap b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.card .pcap span{color:#999;font-size:12px}
+#sr .card:has(.pcap){margin-bottom:44px;overflow:visible}#sr .card:has(.pcap) img{border-radius:inherit}
+.sbest{grid-column:1/-1;display:flex;align-items:center;gap:22px;margin-bottom:8px}.sbest .card.nv{width:420px}.sbi b{display:block;font-size:26px}.sbi span{color:#aaa;font-size:15px}
+@media (max-width: 820px){.sbest{flex-direction:column;align-items:flex-start}.sbest .card.nv{width:100%}}
 @media (max-width: 820px){#srec .rch{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;margin:2px -14px 12px;padding:0 14px}#srec .rch::-webkit-scrollbar{display:none}.rc{flex:none}}`;
   document.head.appendChild(st);
 })();
@@ -1458,12 +1503,18 @@ async function runSearch(q) {
   }
   const [mv, sr] = await Promise.all([catalog('movie', 'search=' + encodeURIComponent(q)), catalog('series', 'search=' + encodeURIComponent(q))]);
   if (($('#sq') || {}).value?.trim() !== q) return;
+  // Best match first: same name, then names starting with it, then a whole word of it, then Cinemeta's order
+  const fq = foldName(q), score = m => { const n = foldName(m.name); return n === fq ? 4 : n.startsWith(fq) ? 3 : (' ' + n + ' ').includes(' ' + fq + ' ') ? 2 : n.includes(fq) ? 1 : 0; };
+  const rank = l => l.map((m, i) => [m, score(m), i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map(x => x[0]);
+  sr.splice(0, sr.length, ...rank(sr)); mv.splice(0, mv.length, ...rank(mv));
+  const best = [...sr.slice(0, 1).map(m => [m, 'series']), ...mv.slice(0, 1).map(m => [m, 'movie'])].filter(([m]) => score(m) >= 3).sort((a, b) => score(b[0]) - score(a[0]))[0];
+  const bestH = best ? `<h4>Best match</h4><div class="sbest">${cardHtml(best[0], best[1])}<div class="sbi"><b>${esc(best[0].name)}</b><span>${esc([best[1] === 'series' ? 'TV Show' : 'Movie', best[0].releaseInfo || best[0].year].filter(Boolean).join(' · '))}</span></div></div>` : '';
   const ch = live.loaded ? live.chans.filter(c => (' ' + foldName(c.name) + ' ').includes(foldName(q))).slice(0, 24) : [];
   const liveH = ch.length ? '<h4>Live TV</h4>' + ch.map((c, i) => `<div class="ch" data-ci="${i}"><div class="live">LIVE</div><div class="lg">${c.logo ? `<img src="${esc(c.logo)}" onerror="this.remove()">` : `<b>${esc(c.name.slice(0, 2))}</b>`}</div><div class="nm">${esc(c.name)}</div></div>`).join('') : '';
-  box.innerHTML = (
-    (sr.length ? '<h4>TV Shows</h4>' + sr.slice(0, 24).map(m => cardHtml(m, 'series', { poster: true })).join('') : '') +
-    (mv.length ? '<h4>Movies</h4>' + mv.slice(0, 24).map(m => cardHtml(m, 'movie', { poster: true })).join('') : '') ||
-    '') + liveH || `<div class="empty" style="grid-column:1/-1;padding:20px 0">No results for "${esc(q)}".</div>`;
+  // The kind of the best match comes first (searching a show shows TV Shows first, a movie Movies first)
+  const secS = sr.length ? '<h4>TV Shows</h4>' + sr.slice(0, 24).map(m => cardHtml(m, 'series', { poster: true, cap: true })).join('') : '';
+  const secM = mv.length ? '<h4>Movies</h4>' + mv.slice(0, 24).map(m => cardHtml(m, 'movie', { poster: true, cap: true })).join('') : '';
+  box.innerHTML = ((bestH + (best && best[1] === 'movie' ? secM + secS : secS + secM)) || '') + liveH || `<div class="empty" style="grid-column:1/-1;padding:20px 0">No results for "${esc(q)}".</div>`;
   wireRows(box);
   box.querySelectorAll('.card,[data-ci]').forEach(el => el.addEventListener('click', () => rememberSearch(q), true));
   box.querySelectorAll('[data-ci]').forEach(el => el.onclick = () => { const c = ch[+el.dataset.ci]; play({ url: c.url, title: c.name, sub: 'Live TV', live: true, zap: ch, zi: +el.dataset.ci }); });
@@ -2163,7 +2214,7 @@ async function renderCalendar(pg) {
 }
 
 // ------------------------------------------------------------------ Nuvio look (same as the TV): billboard and wide cards
-function bbHtml() { return '<div id="bb" class="bb"><div class="bbbg"></div><div class="bbin"><div class="bbk"></div><h1 class="bbt"></h1><div class="bbm"></div><p class="bbd"></p></div></div>'; }
+function bbHtml() { return '<div id="bb" class="bb"><div class="bbbg"></div><div class="bbin"><div class="bbk"></div><h1 class="bbt"></h1><div class="bbm"></div><p class="bbd"></p><div class="btns bbb"><button class="btn primary" id="bbplay">&#x25B6;&nbsp; Play</button><button class="btn" id="bbinfo">&#x24D8;&nbsp; More Info</button></div></div></div>'; }
 function bbShow(m) {
   const b = $('#bb'); if (!b || !m) return;
   const tt = ttOf(m.id);
@@ -2173,6 +2224,9 @@ function bbShow(m) {
   $('.bbt', b).innerHTML = tt ? `<img src="${esc(logoOf(tt))}" alt="${esc(m.name)}" onerror="this.outerHTML='${esc(m.name).replace(/'/g, '&#39;')}'">` : esc(m.name);
   $('.bbm', b).innerHTML = [m.genres && m.genres[0], m.runtime, m.releaseInfo || m.year].filter(Boolean).map(esc).join(' &bull; ') + (m.imdbRating ? ` <span class="imdb">IMDb</span> ${esc(m.imdbRating)}` : '');
   $('.bbd', b).textContent = m.description || '';
+  const type = m.type === 'series' ? 'series' : 'movie';
+  $('#bbplay', b).onclick = () => openTitle(type, m.id, true);
+  $('#bbinfo', b).onclick = () => openTitle(type, m.id);
 }
 function bbWire(pg, first) {
   if (first) bbShow(first);
@@ -2225,13 +2279,24 @@ body{--g1:#3a0b12;--g2:#161a2a;background:radial-gradient(ellipse 65% 75% at 82%
 .card.nv{width:300px;aspect-ratio:16/9;border-radius:12px;background:#151a25;position:relative;overflow:hidden;flex:none;outline:3px solid transparent;transition:transform .12s}
 .card.nv>img:first-child{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
 .card.nv i{position:absolute;inset:0;background:linear-gradient(180deg,transparent 45%,#000c)}
-.card.nv .nl{position:absolute;left:14px;bottom:12px;max-width:62%;max-height:42%;object-fit:contain;object-position:left bottom}
+.card.nv .nl{position:absolute;left:14px;bottom:12px;max-width:62%;max-height:42%;object-fit:contain;object-position:left bottom;filter:drop-shadow(0 0 1px #fffa) drop-shadow(0 0 1px #fff8) drop-shadow(0 2px 8px #000)}
 .card.nv .nt{position:absolute;left:14px;right:14px;bottom:10px;font-size:19px;font-weight:800;text-shadow:0 2px 8px #000a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .card.nv:hover,.card.nv:focus{outline-color:#fff;transform:scale(1.04)}
 .card.nv.seeall{display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:800;cursor:pointer;background:#1a1e28}
 .bb{position:relative;height:min(46vh,460px);margin-bottom:-40px}
 .bbbg{position:absolute;right:0;top:0;width:68%;height:100%;background:center/cover no-repeat;transition:background-image .3s}
-.bbbg:after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,var(--bg,#000) 0%,rgba(0,0,0,.6) 30%,transparent 65%),linear-gradient(0deg,var(--bg,#000),transparent 45%)}
+.bbbg{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 38%),linear-gradient(0deg,transparent 0,#000 42%);-webkit-mask-composite:source-in;mask-image:linear-gradient(90deg,transparent 0,#000 38%),linear-gradient(0deg,transparent 0,#000 42%);mask-composite:intersect}
+.bbbg:after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.35),transparent 50%)}
+.epc .seasons{display:flex;flex-direction:row;flex-wrap:wrap;gap:8px;width:auto;margin:4px 0 14px}
+.epc .seasons button{padding:8px 16px;border-radius:20px;background:#ffffff14;color:#ccc;font-size:15px;font-weight:600}
+.epc .seasons button.on{background:#fff;color:#000;font-size:15px}.epc .seasons button:hover{background:#ffffff30;color:#fff}.epc .seasons button.on:hover{background:#fff;color:#000}
+.epc .ep2{width:320px;cursor:pointer}.epc .ep2 .nt{font-size:17px}.epc .ep2 .nt small{color:#ccc;font-weight:700;margin-right:4px}
+.epc .ep2.cur{outline-color:#E50914}.epnow{position:absolute;top:10px;left:10px;background:#E50914;color:#fff;font-size:12px;font-weight:800;padding:3px 8px;border-radius:5px}
+.epc .ep2 .prog{position:absolute;left:0;right:0;bottom:0;height:4px;background:#fff4}.epc .ep2 .prog i{display:block;height:100%;background:#E50914}
+.epinfo{max-width:900px;margin:14px 0 0;min-height:92px}.eit{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap}.eit b{font-size:20px}.eit span{color:#aaa;font-size:15px}
+.epinfo p{color:#ccc;font-size:16px;line-height:1.5;margin:6px 0 0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.epc .track{padding:12px 4px 16px}
+.bbb{margin-top:16px}.bbb .btn{height:44px;padding:0 22px;font-size:16px}
 .bbin{position:absolute;left:56px;top:44px;width:min(640px,55%)}
 .bbk{color:#bbb;font-weight:700;letter-spacing:3px;font-size:14px}
 .bbt{margin:6px 0 10px;font-size:52px;line-height:1.05}.bbt img{max-height:110px;max-width:440px;object-fit:contain;display:block}
