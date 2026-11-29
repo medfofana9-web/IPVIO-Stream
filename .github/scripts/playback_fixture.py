@@ -40,6 +40,9 @@ SCEN = {
     # Mid-show cut (28 Nov 2026, #82): the remembered source plays, then its server stops; the app must go on with the
     # other copy near the same spot within seconds, not "reconnecting" on black for minutes
     "tt9000008": ("Fixture Eight", 2013, {"a": ("cutoff", 0), "b": ("good", 0)}, "a", 60000),
+    # DragonStreams answers after the 12 s Play waits for it (29 Nov 2026): the hanging copy starts first; the switch to
+    # the next copy must take Dragon's MP4, whose file name confirms the title (it ended in "No working source")
+    "tt9000009": ("Fixture Nine", 2014, {"a": ("good", 15), "b": ("hang", 0)}, None, 60000),
     # Skip intro without known times (27 Nov 2026): Down opens the bar on "Skip intro", OK jumps 60 s and plays on
     "tt9100002:1:1": ("Fixture Series", 2016, {"b": ("good", 0)}, "b", 10000),
     # Intro by sound (27 Nov 2026): three episodes share a 30 s theme between different noise (intro_*.mp4, made at

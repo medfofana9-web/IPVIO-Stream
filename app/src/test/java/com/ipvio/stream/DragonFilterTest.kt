@@ -21,7 +21,10 @@ class DragonFilterTest {
         assertEquals(false, StremioLogic.dragonManualOnly("DragonStreams", "MKV", "https://a/2"))
         assertEquals(false, StremioLogic.dragonManualOnly("DragonStreams", "CDN", "https://cdn.example/a"))
         assertEquals(false, StremioLogic.dragonManualOnly("Other addon", "MP4", "https://a/1"))
-        assertEquals(false, StremioLogic.safeForAutomaticPlay(StremioLogic.VERIFIED,
+        // Confirmed by its file name it may play by itself (Med, 29 Nov 2026), unconfirmed it stays manual
+        assertEquals(true, StremioLogic.safeForAutomaticPlay(StremioLogic.VERIFIED,
+            StremioLogic.LAST_RESORT + "DragonStreams MP4"))
+        assertEquals(false, StremioLogic.safeForAutomaticPlay(StremioLogic.UNVERIFIED,
             StremioLogic.LAST_RESORT + "DragonStreams MP4"))
     }
 }

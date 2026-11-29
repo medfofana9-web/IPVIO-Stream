@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased – A confirmed DragonStreams copy takes over when the first copy fails
+
+- When a movie or episode's first copy does not start, the next copy can now be a DragonStreams MP4 link whose file name
+  confirms the title, as Play already allowed. Before, such a copy was skipped and the app said "No working source" (decided
+  by Med, 29 Nov 2026). Unconfirmed DragonStreams MP4 links still need your choice in Sources.
+- Release checks: every speed-test check counts again (five had been skipped), Home's first card after a restart is
+  measured on any card, and a failed playback scenario shows its whole log.
 ## Unreleased – Right game, no score spoilers, one-press Resume (Med's Mac audit, 28 Nov 2026)
 
 - Sports (TV and Mac): only feeds that name both teams (and the game's day when dated), a guide entry naming the game,

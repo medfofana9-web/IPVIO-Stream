@@ -33,7 +33,9 @@ class StreamMatchTest {
         assertTrue(StremioLogic.safeForAutomaticPlay(VERIFIED, "1080p confirmed"))
         assertFalse(StremioLogic.safeForAutomaticPlay(UNVERIFIED, "1080p unclear"))
         assertFalse(StremioLogic.safeForAutomaticPlay(MISMATCH, "wrong episode"))
-        assertFalse(StremioLogic.safeForAutomaticPlay(VERIFIED, StremioLogic.LAST_RESORT + "unknown.mp4"))
+        // A confirmed DragonStreams MP4 plays by itself like on Play (Med, 29 Nov 2026); unconfirmed ones do not
+        assertTrue(StremioLogic.safeForAutomaticPlay(VERIFIED, StremioLogic.LAST_RESORT + "Fixture.Four.2009.mp4"))
+        assertFalse(StremioLogic.safeForAutomaticPlay(UNVERIFIED, StremioLogic.LAST_RESORT + "unknown.mp4"))
     }
 
     @Test fun noInformationStaysUnverified() {
