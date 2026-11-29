@@ -15,6 +15,7 @@
 - `perf-test.yml` Summary: `set +e` inside the `{ … } | tee checks.txt` block, so a grep that finds nothing gives a FAIL
   line instead of ending the block. Posters after restart, Live TV guide categories, playlist loaded, smooth Home and
   search finds channels count again for releases (promote.yml needs perf-test passed).
+
 ## 28 Nov 2026 (6) – Mac audit fixes (baseline main 21d1ffae9d7d = Mac renderer Med audited)
 - Changed: `SportEvidence.kt` (new, auto-start rule and order), `SportWatch.kt` (uses it; network channel after feeds
   naming both teams; picker keeps team/learned hits), `SportSession.kt` (MAX_AUTO = 4 automatic feed changes per game),
