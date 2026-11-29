@@ -1,5 +1,10 @@
 # Work state
 
+## 28 Nov 2026 (7) – perf-test checks all run again (approved by Med: "turn them on")
+- `perf-test.yml` Summary: `set +e` inside the `{ … } | tee checks.txt` block, so a grep that finds nothing gives a FAIL
+  line instead of ending the block. Posters after restart, Live TV guide categories, playlist loaded, smooth Home and
+  search finds channels count again for releases (promote.yml needs perf-test passed).
+
 ## 28 Nov 2026 (6) – search list scrolled down after typing (Med)
 - Cause: the LazyColumn keeps the first visible keyed item in place; Live TV (playlist, instant) arrived before the
   catalog rows that are inserted above it, so "best"/"cmm" ended up above the viewport. The 1.3.297 fix only scrolled
