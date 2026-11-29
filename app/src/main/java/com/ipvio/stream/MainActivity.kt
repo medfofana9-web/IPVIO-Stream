@@ -560,6 +560,8 @@ private fun AppContent() {
     // Xtream/Stalker episode only when the detail page is visited is why
     // Resume could replay an expired URL but manual episode selection worked.
     var pendingResume by remember { mutableStateOf<String?>(null) }
+    // The fresh-source lookup of a Resume; Back cancels it, so a late answer never starts playback behind the user
+    var resumeJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
     fun resumeSaved(e: Entry, i: Item) {
         if (pendingResume != null) return
         LastFocus.pending = i.id
@@ -571,9 +573,10 @@ private fun AppContent() {
             return
         }
         pendingResume = i.id
-        openScope.launch {
+        resumeJob = openScope.launch {
             try {
                 val fresh = WatchStore.targetFresh(ctx, i, e)
+                kotlinx.coroutines.yield()   // cancelled by Back meanwhile: stop here
                 if (fresh.second.isNotBlank()) {
                     if (i.kind != Kind.LIVE) pushTop(i)
                     start(i, fresh.first, fresh.second, e.pos)
@@ -586,7 +589,7 @@ private fun AppContent() {
                     pushTop(i)
                 }
             } finally {
-                pendingResume = null
+                pendingResume = null; resumeJob = null
             }
         }
     }
@@ -863,6 +866,7 @@ private fun AppContent() {
         }
         if (pendingResume != null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
             HubLoading("Finding a fresh episode stream…")
+            androidx.activity.compose.BackHandler { resumeJob?.cancel(); resumeJob = null; pendingResume = null; LastFocus.pending = null }
         }
         if (RemoteUi.show) RemoteOverlay(Modifier.align(Alignment.Center))
         // Live preview of the View settings: bar at the bottom, the real app stays visible

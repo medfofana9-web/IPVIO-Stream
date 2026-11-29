@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased – Right game, no score spoilers, one-press Resume (Med's Mac audit, 28 Nov 2026)
+
+- Sports (TV and Mac): only feeds that name both teams (and the game's day when dated), a guide entry naming the game,
+  a hand pick, or the network ESPN lists for the game start by themselves. A team channel or a learned team pick alone
+  no longer plays automatically; it stays in "Other streams" / the game's source list, labeled.
+- Sports (TV and Mac): feeds naming both teams are tried before the network channel. A feed that does not start or
+  freezes moves to the next feed of the same game, at most 4 on the TV and 3 on the Mac, never to another game.
+- Mac: when every feed fails, the player says "The matched feed for this game did not play" with Retry and
+  Choose a channel. The source sheet tells "playlist not loaded" apart from "no reliable match". An older player engine's
+  error can no longer act on a newer start.
+- Score spoilers (TV and Mac): the in-player score is off by default. When it is on, it shows only the game playing
+  now and stops on Back, a new channel, an episode or a movie; late answers cannot bring an old game back. TV: score,
+  final and close-game popups are hidden inside playback unless they are about the game on screen and the score box
+  is on; Multiview tiles show the matchup without the score unless it is on. Mac: the switch is "Score in player" on the
+  game's sheet.
+- Mac: a Continue Watching card resumes at once (same episode, saved spot, fresh sources); Details sits on the card.
+- TV: Back while Resume is finding a fresh stream cancels it (a late answer no longer starts playback).
+
 ## Unreleased – Search results really start at the top; no early "does not start"
 
 - A movie whose first source hangs no longer shows "This stream does not start" while the app is still asking the

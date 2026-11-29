@@ -1137,7 +1137,8 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                 if (liveNow && !readyOnce && DeviceCaps.online(ctx) && sportFailover()) return
                 if (retries < (if (liveNow) 50 else 3) && !isPermanentHttp(status) && !decoder) {
                     retries++
-                    msg = if (liveNow) "Connection interrupted — retrying (attempt $retries)" else "Connection interrupted — retrying ($retries/3)"
+                    msg = if (liveNow && !readyOnce && SportSession.owns(cur.itemId)) "The matched feed for this game didn't play — retrying ($retries). Menu: Other streams"
+                        else if (liveNow) "Connection interrupted — retrying (attempt $retries)" else "Connection interrupted — retrying ($retries/3)"
                     // Live: keep trying with a growing pause (at most 15 s), and back to the live picture
                     h.postDelayed({ if (liveNow) LiveTimeshift.reconnect(player) else player.prepare() }, minOf(1500L * retries, 15_000L))
                 } else giveUp(e, status, decoder, sourceDown = false)

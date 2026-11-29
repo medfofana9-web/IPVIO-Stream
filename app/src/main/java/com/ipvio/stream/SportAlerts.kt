@@ -40,7 +40,7 @@ import kotlinx.coroutines.coroutineScope
  */
 object SportAlerts {
     /** [game] set = OK in the player switches to it (close-game popup). */
-    class Alert(val title: String, val text: String, val game: SportData.Game? = null)
+    class Alert(val title: String, val text: String, val game: SportData.Game? = null, val about: SportData.Game? = game)
 
     var current by mutableStateOf<Alert?>(null)
     var enabled by mutableStateOf(true)
@@ -88,8 +88,8 @@ object SportAlerts {
         inited = true
         enabled = prefs(c).getBoolean("on", true)
         delaySec = prefs(c).getInt("delay", 30).takeIf { it in DELAYS } ?: 30
-        // On by default: the score window only appears while one of your teams (or a picked game) is live
-        miniOn = prefs(c).getBoolean("mini", true)
+        // Off by default (Med, 28 Nov 2026: no scores inside playback unless asked for); a stored choice is kept
+        miniOn = prefs(c).getBoolean("mini", false)
         miniPos = prefs(c).getInt("mpos", 3).coerceIn(0, 3)
         miniSize = prefs(c).getInt("msize", 1).coerceIn(0, 2)
         miniNames = prefs(c).getBoolean("mnames", true)
@@ -154,7 +154,7 @@ object SportAlerts {
                             (h != prev.h || a != prev.a) && sp in setOf("soccer", "nhl", "nfl", "mlb")) {
                             launch { post(Alert("Score", line + "  ·  " + g.detail, g), delaySec) }
                         }
-                        if (prev.state == 1 && g.state == 2) launch { post(Alert("Final", line), delaySec) }
+                        if (prev.state == 1 && g.state == 2) launch { post(Alert("Final", line, about = g), delaySec) }
                     }
                 } else { last.clear(); live = emptyList() }
                 delay(if (live.isNotEmpty()) 15_000L else 60_000L)
@@ -173,7 +173,11 @@ object SportAlerts {
 /** Sports notifications and the score panel preview. */
 @Composable
 fun SportAlertHost() {
-    val a = SportAlerts.current
+    val a = SportAlerts.current?.takeIf {
+        // Inside playback a score only shows for the game on screen, and only with the score overlay on
+        ScoreSpoilerLogic.mayShow(it.title, AppNav.playing, it.about?.key,
+            SportSession.watching?.let { ch -> SportSession.game(ch)?.key }, SportAlerts.miniOn)
+    }
     val cg = a?.game
     if (a != null && cg != null && (a.title == "Close game" || a.title == "Overtime")) {
         CloseGameCard(a, cg)

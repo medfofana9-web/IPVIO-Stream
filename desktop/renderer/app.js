@@ -399,15 +399,24 @@ function continueRow() {
     const tt = ttOf(w.id); const pr = w.dur > 0 && !w.next ? Math.min(100, Math.round(w.pos * 100 / w.dur)) : 0;
     const sub = w.s || w.e ? `S${w.s} E${w.e}${w.next ? ' · Up next' : ''}` : (w.dur ? Math.max(1, Math.round((w.dur - w.pos) / 60000)) + ' min left' : '');
     return `<div class="card wide" data-w="${i}"><div class="ph">${esc(w.title)}</div>${tt ? `<img loading="lazy" src="${esc(bgOf(tt))}" onerror="if(!this.dataset.p){this.dataset.p=1;this.src='${esc(posterOfId(tt))}'}else this.remove()">` : ''}
-      <div class="cap">${esc(w.title.replace(/\s*S\d+\s*E\d+\s*$/i, ''))}<div>${esc(sub)}</div></div>${pr ? `<div class="prog"><i style="width:${pr}%"></i></div>` : ''}</div>`;
+      <div class="cap">${esc(w.title.replace(/\s*S\d+\s*E\d+\s*$/i, ''))}<div>${esc(sub)}</div></div>${pr ? `<div class="prog"><i style="width:${pr}%"></i></div>` : ''}${tt ? '<button class="cw-det" title="Details">Details</button>' : ''}</div>`;
   }).join(''));
+}
+// Continue Watching entry → the request Play uses (same id, episode and saved spot as the title page's Resume)
+function cwReq(w, tt) {
+  const series = !!(w.s || w.e), name = String(w.title || '').replace(/\s*S\d+\s*E\d+\s*$/i, '');
+  return series ? { type: 'series', id: tt, name, season: w.s, episode: w.e, start: w.next ? 0 : w.pos || 0 } : { type: 'movie', id: tt, name, start: w.pos || 0 };
 }
 const posterOfId = tt => `https://images.metahub.space/poster/medium/${tt}/img`;
 function wireContinue(root) {
-  root.querySelectorAll('[data-w]').forEach(c => c.onclick = () => {
-    const w = acct.watch[+c.dataset.w]; const tt = ttOf(w.id);
-    if (tt) openTitle(w.s || w.e ? 'series' : 'movie', tt);
-    else if (w.url) play({ url: w.url, title: w.title, start: w.pos });
+  // A click resumes right away (fresh sources for the same episode and spot, the source that worked first); Details opens
+  // the title page. Up next starts the next episode from the beginning.
+  root.querySelectorAll('[data-w]').forEach(c => c.onclick = ev => {
+    const w = acct.watch[+c.dataset.w]; if (!w) return; const tt = ttOf(w.id);
+    const series = !!(w.s || w.e);
+    if (tt && ev.target.closest('.cw-det')) return openTitle(series ? 'series' : 'movie', tt);
+    if (tt) return watch(cwReq(w, tt));
+    if (w.url) play({ url: w.url, title: w.title, start: w.pos });
   });
 }
 
@@ -810,7 +819,7 @@ async function watch(req) {
   const tt = String(req.id).split(':')[0];
   const sub = req.type === 'series' ? `Season ${req.season} · Episode ${req.episode}` : '';
   if (cur && !cur.live) saveResume(true);
-  stopEngines(); cur = null; msg('');
+  stopEngines(); cur = null; msg(''); clearScoreBar(); playTok++;
   clearTimeout(trailerIn.t); document.querySelectorAll('iframe.trailer').forEach(f => f.remove()); trailerIn.on = false;
   clearInterval(endOfTitle.t); const pe = $('#pl-end'); if (pe) pe.remove();
   $('#player').classList.remove('mini', 'hidden');
@@ -1209,7 +1218,7 @@ function tvRemoteWire() {
 async function tvWatchGame(g) {
   try { await loadLive(); } catch (e) {}
   const list = gameChannels(g), c = list[0];
-  if (!c) return watchGame(g);   // no sure channel: the sources sheet lets you pick
+  if (!sameGameFeed(c)) return watchGame(g);   // no sure channel: the sources sheet lets you pick
   store.set('castGame', g.id);
   if (await castLive({ url: c.url, title: c.name, zap: list, zi: 0 })) renderSports($('#page'));
 }
@@ -1353,12 +1362,21 @@ const chShort = n => String(n || '').replace(/\s*@\s*\d{1,2}\s+[A-Za-z]{3,9}\.?\
 async function quickGame(g) {
   if (g.state !== 'in') return watchGame(g);
   try { await loadLive(); } catch (e) {}
-  const list = gameChannels(g); if (!list.length) return watchGame(g);
+  const list = gameChannels(g);
+  // A team channel or a network alone does not prove it carries this game: only a feed naming both teams starts by itself
+  if (!list.length || !sameGameFeed(list[0])) return watchGame(g);
   const keys = [teamKey(g, g.home), teamKey(g, g.away)], picks = store.get('gamePick', {});
-  const lastU = keys.map(k => picks[k]).find(Boolean), li = list.findIndex(c => c.url === lastU);
+  const lastU = keys.map(k => picks[k]).find(Boolean), li = list.findIndex(c => c.url === lastU && sameGameFeed(c));
   if (li > 0) list.unshift(list.splice(li, 1)[0]);
   if (castTV) store.set('castGame', g.id);
-  play({ url: list[0].url, title: `${g.away.short} at ${g.home.short}`, sub: chShort(list[0].name) + (g.detail ? ' · ' + g.detail : ''), live: true, zap: list, zi: 0 });
+  playGame(g, list, 0);
+}
+// Same-game feeds: event channels that name both teams (and, when dated, the game's day) – see gameChannels (sc 12)
+const sameGameFeed = c => !!c && c.sc >= 12;
+const GAME_TRIES = 3;   // at most this many same-game feeds are tried automatically per start
+function playGame(g, list, i, o = {}) {
+  const c = list[i];
+  play(Object.assign({ url: c.url, title: `${g.away.short} at ${g.home.short}`, sub: chShort(c.name) + (g.detail ? ' · ' + g.detail : ''), live: true, zap: list, zi: i, game: g, tried: [c.url] }, o));
 }
 async function watchGame(g) {
   const bg = document.createElement('div'); bg.className = 'sheet-bg';
@@ -1379,17 +1397,19 @@ async function watchGame(g) {
   const live = g.state === 'in', pre = g.state === 'pre';
   const side = (t, dir) => `<div class="wh-t" style="background:linear-gradient(${dir},${teamCol(t.color)},${teamCol(t.color)}33)"><span class="wh-lg">${t.logo ? `<img src="${esc(t.logo)}" onerror="this.style.visibility='hidden'">` : esc(t.abbr || '')}</span><b>${esc(t.short || t.name)}</b><small>${esc(t.record || '')}</small></div>`;
   const mid = `<div class="wh-m">${live ? '<span class="live">LIVE</span>' : ''}<b>${pre ? esc(new Date(g.date).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) : esc((g.away.score || '0') + ' – ' + (g.home.score || '0'))}</b><small>${esc([live ? g.detail : g.state === 'post' ? 'Final' : new Date(g.date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }), g.nets.length ? 'On ' + g.nets.join(', ') : ''].filter(Boolean).join(' · '))}</small></div>`;
-  const why = c => c.sc >= 12 ? 'This game' : c.sc >= 9 ? 'Team channel' : 'National broadcast';
+  const why = c => c.sc >= 12 ? 'This game' : c.sc >= 9 ? 'Team channel · may show something else' : 'National broadcast · check it carries this game';
   $('.sheet', bg).classList.add('wl');
   $('.sheet', bg).innerHTML = `<button class="sx" title="Close">&#x2715;</button><small class="kick">${esc(g.league || 'Watch')}</small><div class="wh">${side(g.away, '135deg')}${mid}${side(g.home, '225deg')}</div>` +
     (list.length ? `<div class="wl-h">Sources <small>${list.length} found · best first</small></div><div class="chlist">${list.map((c, i) => `<div class="src" data-i="${i}" tabindex="0"><span class="wl-lg">${c.logo ? `<img loading="lazy" src="${esc(c.logo)}" onerror="this.remove()">` : ''}</span><div class="nm2"><b>${esc(chShort(c.name))}</b><small>${why(c)}</small></div><span class="wl-cs">${i === 0 ? '<span class="wl-c best">BEST PICK</span>' : ''}${c.last ? '<span class="wl-c ok">&#x2713; Worked before</span>' : '<span class="wl-c">Available</span>'}</span></div>`).join('')}</div>`
-      : '<div class="sub">No channel in your playlist matches this game. Try the league\'s category in Live TV.</div>');
-  bg.querySelectorAll('.src').forEach(el => el.onclick = () => { close(); const i = +el.dataset.i; if (castTV) store.set('castGame', g.id); const pk = store.get('gamePick', {}); lastK.forEach(k => pk[k] = list[i].url); store.set('gamePick', pk); play({ url: list[i].url, title: `${g.away.short} at ${g.home.short}`, sub: chShort(list[i].name), live: true, zap: list, zi: i }); });
+      : `<div class="sub">${!acct.playlist ? 'Add your IPTV playlist to watch games.' : !live.loaded ? 'Your playlist could not be loaded right now. Check the connection and open the game again.' : 'No reliable match for this game in your playlist. Try the league\'s category in Live TV.'}</div>`);
+  bg.querySelectorAll('.src').forEach(el => el.onclick = () => { close(); const i = +el.dataset.i; if (castTV) store.set('castGame', g.id); const pk = store.get('gamePick', {}); lastK.forEach(k => pk[k] = list[i].url); store.set('gamePick', pk); playGame(g, list, i); });
   // Follow a team (its games first, a score bar while you watch something else, a notification when they start),
   // Add to Calendar for later games, and a second game in the corner of the player
   const tools = document.createElement('div'); tools.className = 'gtools';
   const teamBtn = t => `<button class="btn" data-team="${esc(teamKey(g, t))}">${followed(teamKey(g, t)) ? '&#x2605; Following ' : '&#x2606; Follow '}${esc(t.short)}</button>`;
-  tools.innerHTML = teamBtn(g.away) + teamBtn(g.home) + (g.state === 'pre' ? '<button class="btn" data-cal="1">&#x1F4C5; Add to Calendar</button>' : '');
+  tools.innerHTML = teamBtn(g.away) + teamBtn(g.home) + (g.state === 'pre' ? '<button class="btn" data-cal="1">&#x1F4C5; Add to Calendar</button>' : '') +
+    `<button class="btn" data-sco="1">Score in player: ${scoreOverlayOn() ? 'On' : 'Off'}</button>`;
+  tools.querySelector('[data-sco]').onclick = ev => { store.set('scoreOverlay', !scoreOverlayOn()); ev.currentTarget.textContent = 'Score in player: ' + (scoreOverlayOn() ? 'On' : 'Off'); };
   $('.sheet', bg).appendChild(tools);
   tools.querySelectorAll('[data-team]').forEach(b => b.onclick = () => { toggleFollow(b.dataset.team); close(); watchGame(g); });
   const cal = tools.querySelector('[data-cal]');
@@ -1418,7 +1438,7 @@ function toggleFollow(k) {
 }
 let teamGames = [];
 async function pollTeams() {
-  const ts = acct.favTeams || []; if (!ts.length) { teamGames = []; drawScoreBar(); return; }
+  const ts = acct.favTeams || []; if (!ts.length) { teamGames = []; return; }
   const lists = await Promise.all(LEAGUES.map(l => scoreboard(l[2]).then(gs => gs.map(g => Object.assign(g, { league: l[1], lk: l[0] })))));
   const mine = lists.flat().filter(g => followed(teamKey(g, g.home)) || followed(teamKey(g, g.away)));
   const prev = new Map(teamGames.map(g => [g.id, g.state]));
@@ -1430,17 +1450,34 @@ async function pollTeams() {
     }
   });
   store.set('startTold', told.slice(-100));
-  teamGames = mine; drawScoreBar();
+  teamGames = mine;
 }
 setInterval(pollTeams, 90 * 1000); setTimeout(pollTeams, 5000);
-// Score bar: while something plays, the live games of the teams you follow (not the one on screen), top right
+// Score in the player (top right): off by default (no spoilers over episodes, movies, loading or errors). When switched on
+// it shows only the game that is playing; every new play, Back or close cancels it, and a late answer cannot bring it back.
+const scoreOverlayOn = () => !!store.get('scoreOverlay', false);
+let scoreTok = 0;
+function clearScoreBar() { scoreTok++; clearTimeout(clearScoreBar.t); const b = $('#scorebar'); if (b) b.remove(); }
+function scoreGame() { return cur && cur.live && cur.game && scoreOverlayOn() && !$('#player').classList.contains('hidden') ? cur.game : null; }
 function drawScoreBar() {
+  const g = scoreGame(); if (!g || g.state !== 'in') { const b = $('#scorebar'); if (b) b.remove(); return; }
   let bar = $('#scorebar');
-  const live = teamGames.filter(g => g.state === 'in' && !(cur && cur.sub === `${g.away.short} at ${g.home.short}`));
-  if (!live.length) { if (bar) bar.remove(); return; }
   if (!bar) { bar = document.createElement('div'); bar.id = 'scorebar'; $('#player').appendChild(bar); }
-  bar.innerHTML = live.slice(0, 3).map((g, i) => `<div class="sb" data-i="${i}"><span class="live">LIVE</span><img src="${esc(g.away.logo)}" onerror="this.remove()"><b>${esc(g.away.score || '0')}</b><span>–</span><b>${esc(g.home.score || '0')}</b><img src="${esc(g.home.logo)}" onerror="this.remove()"><small>${esc(g.detail)}</small></div>`).join('');
-  bar.querySelectorAll('.sb').forEach(el => el.onclick = () => watchGame(live[+el.dataset.i]));
+  bar.innerHTML = `<div class="sb"><span class="live">LIVE</span><img src="${esc(g.away.logo)}" onerror="this.remove()"><b>${esc(g.away.score || '0')}</b><span>–</span><b>${esc(g.home.score || '0')}</b><img src="${esc(g.home.logo)}" onerror="this.remove()"><small>${esc(g.detail)}</small></div>`;
+}
+function startScoreBar() {
+  clearScoreBar();
+  const g = scoreGame(); if (!g) return;
+  const tok = scoreTok;
+  const tick = async () => {
+    if (tok !== scoreTok) return;
+    const f = g.path ? ((await scoreboard(g.path, true).catch(() => [])) || []).find(x => x.id === g.id) : null;
+    if (tok !== scoreTok || scoreGame() !== g) return;   // the user moved on while the answer was on its way
+    if (f) { g.home.score = f.home.score; g.away.score = f.away.score; g.detail = f.detail; g.state = f.state; }
+    drawScoreBar();
+    clearScoreBar.t = setTimeout(tick, 15000);
+  };
+  tick();
 }
 
 // Second game in the corner (muted); click it to swap it with the big picture
@@ -1701,7 +1738,7 @@ async function castLive(item) {
 }
 
 // ------------------------------------------------------------------ player (hls.js for HLS, mpegts.js for live .ts, native for mp4/webm/mkv)
-const V = $('#video'); let hls = null, mts = null, cur = null, idleT = null;
+const V = $('#video'); let hls = null, mts = null, cur = null, idleT = null, playTok = 0;
 function stopEngines() { if (hls) { hls.destroy(); hls = null; } if (mts) { try { mts.destroy(); } catch (e) {} mts = null; } V.removeAttribute('src'); V.load(); }
 function msg(t) { const m = $('#pl-msg'); if (!t) return m.classList.add('hidden'); m.textContent = t; m.classList.remove('hidden'); }
 function play(item) {
@@ -1710,7 +1747,7 @@ function play(item) {
   if (cur && !cur.live) saveResume(true);
   clearInterval(endOfTitle.t); const pe = $('#pl-end'); if (pe) pe.remove();
   clearTimeout(trailerIn.t); document.querySelectorAll('iframe.trailer').forEach(f => f.remove()); trailerIn.on = false;
-  cur = item; stopEngines(); msg('');
+  cur = item; playTok++; stopEngines(); msg(''); frozenFor = 0; reconnects = 0; lastT = -1;
   if (!item.keepStart) starting(false);
   $('#player').classList.remove('mini');
   $('#player').classList.remove('hidden');
@@ -1718,9 +1755,10 @@ function play(item) {
   $('#pl-src').classList.toggle('hidden', !(item.list && item.list.length > 1) && !item.zap);
   $('#pl-src').textContent = item.zap ? 'Channels' : 'Sources';
   startEngine(item, item.url, 0);
-  setTimeout(drawScoreBar, 500);
+  startScoreBar();
   V.onloadedmetadata = () => { if (item.start > 30000 && isFinite(V.duration)) V.currentTime = Math.max(0, item.start / 1000 - 5); };
-  V.onerror = () => { if (!hls && !mts) fail('This source does not play on the ' + HERE + ' (format). Trying the next one.'); };
+  const tok = playTok;
+  V.onerror = () => { if (tok === playTok && !hls && !mts) fail('This source does not play on the ' + HERE + ' (format). Trying the next one.'); };
   poke();
 }
 // Live: HLS (.m3u8) through hls.js first – it keeps a buffer and recovers from network hiccups far better than raw
@@ -1730,24 +1768,25 @@ function startEngine(item, url, attempt) {
   const isHls = /\.m3u8(\?|$)/i.test(url) || /m3u8/i.test(url) || (xtLive && attempt === 0);
   const hlsUrl = xtLive && attempt === 0 ? url.replace(/\.ts(\?|$)/, '.m3u8$1') : url;
   const isTs = /\.ts(\?|$)/i.test(url) || (item.live && !isHls);
+  const tok = playTok;
   if (isHls && window.Hls && Hls.isSupported()) {
-    hls = new Hls({ enableWorker: true, lowLatencyMode: false, liveSyncDurationCount: 4, maxBufferLength: 40, maxMaxBufferLength: 90, backBufferLength: 30,
+    const h = hls = new Hls({ enableWorker: true, lowLatencyMode: false, liveSyncDurationCount: 4, maxBufferLength: 40, maxMaxBufferLength: 90, backBufferLength: 30,
       manifestLoadingMaxRetry: 4, levelLoadingMaxRetry: 6, fragLoadingMaxRetry: 8, fragLoadingRetryDelay: 600 });
     let netRetries = 0;
-    hls.loadSource(hlsUrl); hls.attachMedia(V);
-    hls.on(Hls.Events.ERROR, (e, d) => {
-      if (!d.fatal) return;
-      if (d.type === Hls.ErrorTypes.NETWORK_ERROR && netRetries++ < 2) return hls.startLoad();
-      if (d.type === Hls.ErrorTypes.MEDIA_ERROR && netRetries++ < 2) return hls.recoverMediaError();
+    h.loadSource(hlsUrl); h.attachMedia(V);
+    h.on(Hls.Events.ERROR, (e, d) => {
+      if (!d.fatal || tok !== playTok || h !== hls) return;   // an engine from an older start: ignore it
+      if (d.type === Hls.ErrorTypes.NETWORK_ERROR && netRetries++ < 2) return h.startLoad();
+      if (d.type === Hls.ErrorTypes.MEDIA_ERROR && netRetries++ < 2) return h.recoverMediaError();
       if (xtLive && attempt === 0) { stopEngines(); return startEngine(item, url, 1); }   // provider has no HLS: plain .ts
-      fail('This stream does not start.');
+      fail('This stream does not start.', 'stream');
     });
   } else if (isTs && window.mpegts && mpegts.isSupported()) {
     mts = mpegts.createPlayer({ type: 'mpegts', isLive: !!item.live, url }, {
       enableWorker: true, enableStashBuffer: true, stashInitialSize: 1024 * 1024, liveBufferLatencyChasing: false,
       autoCleanupSourceBuffer: true, autoCleanupMaxBackwardDuration: 60, autoCleanupMinBackwardDuration: 30, lazyLoad: false });
-    mts.attachMediaElement(V); mts.load();
-    mts.on(mpegts.Events.ERROR, () => fail('This channel does not start right now.'));
+    const m = mts; m.attachMediaElement(V); m.load();
+    m.on(mpegts.Events.ERROR, () => { if (tok === playTok && m === mts) fail('This channel does not start right now.', 'stream'); });
   } else V.src = NATIVE ? hlsUrl : url;
   V.play().catch(() => {});
 }
@@ -1769,16 +1808,43 @@ setInterval(() => {
   if (!cur || !cur.live || V.paused || $('#player').classList.contains('hidden')) { frozenFor = 0; return; }
   if (Math.abs(V.currentTime - lastT) < 0.05) frozenFor += 2; else { frozenFor = 0; if (V.currentTime > 30) reconnects = 0; }
   lastT = V.currentTime;
+  if (cur.game && V.currentTime < 0.1 && frozenFor >= 10) { frozenFor = 0; return fail('The feed did not start.', 'stream'); }   // a game feed with no picture: next same-game feed now
   if (frozenFor >= 12 && reconnects < 3) { reconnects++; frozenFor = 0; toast('Reconnecting the channel…'); const it = cur; stopEngines(); startEngine(it, it.url, 0); }
+  else if (frozenFor >= 12 && cur.game) { frozenFor = 0; reconnects = 0; fail('The feed froze.', 'stream'); }
 }, 2000);
 
-function fail(t) {
+// Next same-game feed for a live game, or null: only feeds that name both teams, each tried once, at most GAME_TRIES
+function nextGameFeed(c) {
+  if (!c || !c.live || !c.game || !c.zap) return null;
+  const tried = c.tried || [c.url];
+  if (tried.length >= GAME_TRIES) return null;
+  const i = c.zap.findIndex(x => sameGameFeed(x) && !tried.includes(x.url));
+  return i < 0 ? null : i;
+}
+function gameFailMsg(c) {
+  const wrap = $('#pl-msg');
+  wrap.innerHTML = `${esc((c.tried || []).length > 1 ? `None of the ${c.tried.length} feeds for this game played.` : 'The matched feed for this game did not play.')}<div style="margin-top:12px;display:flex;gap:10px;justify-content:center"><button class="btn primary" id="pl-retry">Retry</button><button class="btn" id="pl-pick">Choose a channel</button></div>`;
+  wrap.classList.remove('hidden');
+  const g = c.game;
+  $('#pl-retry').onclick = () => { const l = c.zap, i = l.findIndex(x => x.url === c.tried[0]); playGame(g, l, Math.max(0, i)); };
+  $('#pl-pick').onclick = () => { closePlayer(); watchGame(g); };
+}
+function fail(t, kind) {
+  if (cur && cur.live && cur.game) {
+    const n = nextGameFeed(cur);
+    if (n != null) {
+      const c = cur, tried = (c.tried || [c.url]).concat(c.zap[n].url);
+      toast(`Feed did not play – trying another feed for this game (${tried.length} of ${Math.min(GAME_TRIES, c.zap.filter(sameGameFeed).length)})`, 3500);
+      return playGame(c.game, c.zap, n, { tried });
+    }
+    return gameFailMsg(cur);
+  }
   // Next source automatically, like the TV's failover
   if (cur && cur.list && cur.idx + 1 < cur.list.length && !cur.noFallback) { const n = cur.idx + 1; const starting_ = !$('#pl-start').classList.contains('hidden'); if (starting_) starting(true, { note: 'Trying another copy' }); else toast('Source did not start – trying the next one'); return play(Object.assign({}, cur, { url: cur.list[n].url, idx: n, keepStart: starting_ })); }
   if (!$('#pl-start').classList.contains('hidden')) return starting(true, { note: 'This one will not start right now. Try Sources on the title page.', stop: true });
   msg(t);
 }
-function closePlayer() { startTok++; starting(false); stopCorner(); const sb = $('#scorebar'); if (sb) sb.remove(); saveResume(true); if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {}); stopEngines(); cur = null; $('#player').classList.add('hidden'); if (document.fullscreenElement) document.exitFullscreen(); }
+function closePlayer() { startTok++; playTok++; starting(false); stopCorner(); clearScoreBar(); saveResume(true); if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {}); stopEngines(); cur = null; $('#player').classList.add('hidden'); if (document.fullscreenElement) document.exitFullscreen(); }
 function fmt(s) { if (!isFinite(s)) return 'LIVE'; s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); }
 function poke() { $('#player').classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => { if (!V.paused) $('#player').classList.add('idle'); }, 3000); }
 V.ontimeupdate = () => {
@@ -1964,7 +2030,8 @@ async function endOfTitle() {
 $('#pl-seek').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); if (isFinite(V.duration)) V.currentTime = (e.clientX - r.left) / r.width * V.duration; };
 $('#pl-src').onclick = () => {
   if (!cur) return;
-  if (cur.zap) { const z = cur.zap; closePlayer(); return; }
+  if (cur.game) { const g = cur.game; closePlayer(); return watchGame(g); }
+  if (cur.zap) { closePlayer(); return; }
   const c = cur; closePlayer(); sources(Object.assign({}, c.req, { start: Math.round(V.currentTime * 1000) }));
 };
 $('#player').addEventListener('mousemove', poke);

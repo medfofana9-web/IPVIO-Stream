@@ -227,7 +227,8 @@ private fun TileScore(ch: Item, live: List<Item>, modifier: Modifier) {
     val g = SportSession.game(ch.id) ?: androidx.compose.runtime.remember(ch.id, SportFeed.latest.size) {
         SportFeed.latest.values.firstOrNull { g -> g.state == 1 && !g.solo && SportWatch.channels(g, live).any { it.id == ch.id } }
     } ?: return
-    val txt = if (SportPrefs.hideScores) g.away.short + " at " + g.home.short + "  ·  " + g.detail
+    // Scores only with the score overlay switched on (off by default, see ScoreSpoilerLogic)
+    val txt = if (SportPrefs.hideScores || !SportAlerts.miniOn) g.away.short + " at " + g.home.short + "  ·  " + g.detail
         else g.away.short + " " + g.away.score.orEmpty() + " – " + g.home.score.orEmpty() + " " + g.home.short + "  ·  " + g.detail
     Box(modifier.background(Color(0xCC000000), RoundedCornerShape(8.dp)).padding(horizontal = 10.dp, vertical = 5.dp)) {
         Text(txt, color = if (GameDayLogic.isClose(g)) Color(0xFFFFA284) else Color.White, fontSize = 15.sp,

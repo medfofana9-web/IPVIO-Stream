@@ -56,6 +56,10 @@ object SportSession {
     private val pick = ConcurrentHashMap<String, Item>()
     private val gameOfCh = ConcurrentHashMap<String, String>()
     private val failed = java.util.Collections.newSetFromMap(ConcurrentHashMap<String, Boolean>())
+    /** Automatic feed changes per game since it was started or a feed was picked by hand (bounded, see [MAX_AUTO]). */
+    private val autoTries = ConcurrentHashMap<String, Int>()
+    /** At most this many other same-game feeds are tried by themselves; then the player says so and the picker stays. */
+    const val MAX_AUTO = 4
 
     /** Counts up when the game list changes (overlays recompose). */
     var version by mutableIntStateOf(0)
@@ -95,7 +99,7 @@ object SportSession {
     fun owns(chId: String?) = chId != null && System.currentTimeMillis() - startedAt < 6 * 3600_000L && gameOfCh.containsKey(chId)
 
     /** Ends the session (a channel outside it was started). */
-    fun stop() { discoverJob?.cancel(); returnKey = null; order = emptyList(); cands.clear(); pick.clear(); gameOfCh.clear(); failed.clear() }
+    fun stop() { discoverJob?.cancel(); returnKey = null; order = emptyList(); cands.clear(); pick.clear(); gameOfCh.clear(); failed.clear(); autoTries.clear() }
 
     /** Starts a session for [g] with its [first] channels; other live games are added in the background. */
     fun start(g: SportData.Game, first: List<Item>, live: List<Item>) {
@@ -107,7 +111,7 @@ object SportSession {
         returnKey = lastTile ?: "game:" + g.key
         lastTile = null
         order = listOf(g.key)
-        cands.clear(); pick.clear(); gameOfCh.clear(); failed.clear()
+        cands.clear(); pick.clear(); gameOfCh.clear(); failed.clear(); autoTries.clear()
         cands[g.key] = sorted
         sorted.firstOrNull()?.let { pick[g.key] = it }
         sorted.forEach { gameOfCh.putIfAbsent(it.id, g.key) }
@@ -166,12 +170,15 @@ object SportSession {
         .distinctBy { it.url }
 
     /** [ch] becomes the game's stream: Up/Down and the ticker come back to it. */
-    fun choose(ch: Item) { gameOfCh[ch.id]?.let { k -> pick[k] = ch; failed.remove(ch.id) } }
+    fun choose(ch: Item) { gameOfCh[ch.id]?.let { k -> pick[k] = ch; failed.remove(ch.id); autoTries.remove(k) } }
 
     /** Next channel for the same game after [chId] did not start; null when none is left. */
     fun next(chId: String): Item? {
         val k = gameOfCh[chId] ?: return null
         failed.add(chId)
+        // Only feeds of this same game are ever tried (never another game), and only a few in a row
+        if ((autoTries[k] ?: 0) >= MAX_AUTO) return null
+        autoTries[k] = (autoTries[k] ?: 0) + 1
         val failedUrl = cands[k]?.firstOrNull { it.id == chId }?.url
         val n = cands[k]?.firstOrNull { it.id !in failed && it.url != failedUrl && !DeadLinks.isDead(it.url) }
         if (n == null) { pick.remove(k); return null }

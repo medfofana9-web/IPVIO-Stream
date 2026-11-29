@@ -1,0 +1,47 @@
+// Fixture test for the Mac app's game-feed matching and same-game failover (no network, no real feeds).
+// Run: node desktop/test/sports-feed.test.js
+const fs = require('fs'), path = require('path'), vm = require('vm'), assert = require('assert');
+const src = fs.readFileSync(path.join(__dirname, '../renderer/app.js'), 'utf8');
+const grab = re => { const m = src.match(re); if (!m) throw new Error('not found: ' + re); return m[0]; };
+// Pull just the pure pieces out of the renderer
+const code = [
+  grab(/const NET_ALIASES = [^\n]+\n/),
+  grab(/function foldName\(s\) [\s\S]*?\.trim\(\); \}\n/),
+  grab(/const TEAM_GENERIC = [^\n]+\n/),
+  grab(/function gameChannels\(g\) \{[\s\S]*?\n\}\n/),
+  grab(/const sameGameFeed = [^\n]+\n/),
+  grab(/const GAME_TRIES = [^\n]+\n/),
+  grab(/function nextGameFeed\(c\) \{[\s\S]*?\n\}\n/),
+].join('\n');
+const ctx = { live: { chans: [] }, chMark: n => String(n), console };
+vm.createContext(ctx); vm.runInContext(code + '\nthis.gameChannels = gameChannels; this.nextGameFeed = nextGameFeed; this.sameGameFeed = sameGameFeed;', ctx);
+
+const team = (name, short, nick, city, abbr) => ({ name, short, nick, city, abbr });
+const g = { id: '401', lk: 'nba', nets: ['NBA TV'], date: '2026-11-28T00:30:00Z',
+  away: team('Philadelphia 76ers', '76ers', '76ers', 'Philadelphia', 'PHI'), home: team('Houston Rockets', 'Rockets', 'Rockets', 'Houston', 'HOU') };
+const d = new Date(g.date), day = d.getDate(), mon = d.toLocaleString('en', { month: 'short' });
+ctx.live.chans = [
+  { name: `NBA 05: 76ers vs. Rockets @ ${day} ${mon} 07:30 PM ET`, url: 'u:dead-first' },
+  { name: `NBA 11: Philadelphia 76ers vs Houston Rockets @ ${day} ${mon} 07:30 PM ET`, url: 'u:backup' },
+  { name: `NBA 02: 76ers vs. Rockets @ 3 Jan 07:30 PM ET`, url: 'u:replay' },          // old listing: another day
+  { name: `NBA 07: Celtics vs. Knicks @ ${day} ${mon} 07:30 PM ET`, url: 'u:other-game' },
+  { name: 'NBA: Philadelphia 76ers', url: 'u:team' },
+  { name: 'US| NBA TV HD', url: 'u:net' },
+];
+const list = ctx.gameChannels(g);
+const urls = list.map(c => c.url);
+assert.ok(!urls.includes('u:replay'), 'replay of another day is not this game');
+assert.ok(!urls.includes('u:other-game'), 'another game is never offered');
+assert.strictEqual(JSON.stringify(list.filter(ctx.sameGameFeed).map(c => c.url).sort()), JSON.stringify(['u:backup', 'u:dead-first']));
+assert.ok(!ctx.sameGameFeed(list.find(c => c.url === 'u:team')), 'team channel alone is not proof');
+
+// Dead first feed → the playable same-game backup, then stop (never the team channel, network or another game)
+const first = list.findIndex(c => c.url === 'u:dead-first');
+const cur = { live: true, game: g, zap: list, url: list[first].url, tried: [list[first].url] };
+const n = ctx.nextGameFeed(cur);
+assert.strictEqual(list[n].url, 'u:backup');
+cur.tried.push(list[n].url);
+assert.strictEqual(ctx.nextGameFeed(cur), null, 'no more same-game feeds: stop and show Retry / Choose a channel');
+// Not a game (plain channel, episode): no automatic feed change
+assert.strictEqual(ctx.nextGameFeed({ live: true, zap: list, url: 'u:net' }), null);
+console.log('sports-feed: all checks passed (' + list.length + ' candidates)');
