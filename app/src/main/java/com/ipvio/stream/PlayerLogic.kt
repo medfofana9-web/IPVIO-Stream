@@ -112,12 +112,16 @@ fun trackLabel(f: Format, n: Int): String {
  * Subtitle name with its language: a track named only "SDH", "CC" or "Forced" becomes "English (SDH)", "Spanish (SDH)"
  * (the menu showed two rows called just "SDH"). Null when there is nothing better than the usual label.
  */
-fun subtitleLabel(f: Format): String? {
-    val raw = f.label?.trim().orEmpty()
+fun subtitleLabel(f: Format): String? = subtitleName(f.language, f.label,
+    f.roleFlags and (androidx.media3.common.C.ROLE_FLAG_CAPTION or androidx.media3.common.C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND) != 0)
+
+/** Pure part of [subtitleLabel] (tested in SubtitleLabelTest). */
+fun subtitleName(language: String?, label: String?, caption: Boolean): String? {
+    val raw = label?.trim().orEmpty()
     val kind = Regex("\\b(sdh|cc|forced)\\b", RegexOption.IGNORE_CASE).find(raw)?.value?.uppercase()
         ?.let { if (it == "FORCED") "Forced" else it }
-        ?: if (f.roleFlags and (androidx.media3.common.C.ROLE_FLAG_CAPTION or androidx.media3.common.C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND) != 0) "SDH" else null
-    val lang = langLabel(f.language) ?: langLabel(TrackLogic.guess(null, raw))
+        ?: if (caption) "SDH" else null
+    val lang = langLabel(language) ?: langLabel(TrackLogic.guess(null, raw))
     val onlyKind = raw.isEmpty() || raw.replace(Regex("(?i)\\b(sdh|cc|forced)\\b|[()\\[\\]·,\\-]"), "").isBlank()
     return when {
         lang == null -> null
