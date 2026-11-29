@@ -255,6 +255,7 @@ jobs:
             adb shell input keyevent 23
             sleep 12
             adb exec-out screencap -p > p6_cold.png
+            adb shell uiautomator dump /sdcard/s.xml >/dev/null 2>&1; adb pull /sdcard/s.xml s.xml >/dev/null 2>&1; python3 .github/scripts/focused.py s.xml home-cold "Top 10,Continue" | tee -a journey.txt
             adb logcat -d -s FofProfile > cold_profile.txt
             adb shell am start -W -n com.fof.tv/com.ipvio.stream.MainActivity | tee warm.txt
             adb logcat -d > logcat.txt
