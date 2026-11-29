@@ -25,4 +25,11 @@ class StartWatchLogicTest {
         assertEquals(6_000L, StartWatchLogic.giveUpMs(addonTitle = true, receiving = false))
         assertEquals(20_000L, StartWatchLogic.giveUpMs(addonTitle = false, receiving = false))
     }
+
+    @Test fun aSecondFailureWhileTheAddonsAreAskedWaitsForTheirAnswer() {
+        // Stall watchdog and error path both reach the fallback; the one second must not give up while the question is out
+        assertEquals(StartWatchLogic.Step.WAIT, StartWatchLogic.addonFallback(nextInList = false, askedAgain = true, addonsWithStreams = true, knowsTitle = true, asking = true))
+        assertEquals(StartWatchLogic.Step.GIVE_UP, StartWatchLogic.addonFallback(nextInList = false, askedAgain = true, addonsWithStreams = true, knowsTitle = true, asking = false))
+        assertEquals(StartWatchLogic.Step.PLAY_NEXT, StartWatchLogic.addonFallback(nextInList = true, askedAgain = true, addonsWithStreams = true, knowsTitle = true, asking = true))
+    }
 }
