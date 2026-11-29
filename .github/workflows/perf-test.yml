@@ -199,6 +199,8 @@ jobs:
             adb shell 'for q in s st sto stor storm th the "the n" e er re r ri riv river; do am broadcast -a com.fof.tv.TAB --ei tab 4 --es q "$q" >/dev/null; sleep 0.3; done'
             sleep 10
             adb shell uiautomator dump /sdcard/s.xml >/dev/null 2>&1; adb pull /sdcard/s.xml s.xml >/dev/null 2>&1; python3 .github/scripts/focused.py s.xml search-fast-typing "Storm,River" | tee -a journey.txt
+            # Where the results list stands after the last part of each search arrived (must be the top, 28 Nov 2026)
+            adb logcat -d -s FofSearch:I | grep "list top" > search_top.txt || true
             adb shell dumpsys meminfo com.fof.tv | grep -E "TOTAL|Java Heap|Native Heap" | head -4 | tee -a journey.txt
             adb shell input keyevent 22
             sleep 2
@@ -293,6 +295,9 @@ jobs:
             if [ -n "$tot" ] && [ "$tot" -gt 0 ] && [ $((slow * 100 / tot)) -lt 60 ]; then echo "CHECK PASS smooth Home scrolling ($slow of $tot frames slow in the app)"; else echo "CHECK FAIL smooth Home scrolling (${slow:-?} of ${tot:-?} frames slow in the app)"; fi
             # The offline test playlist includes ESPN, but has no Denzel/person catalog.
             grep -q 'HAS\[search-espn\] ESPN: yes' journey.txt && echo "CHECK PASS search finds playlist channels" || echo "CHECK FAIL search finds playlist channels"
+            # Results arriving in parts must not leave the list scrolled down (the best matches above the screen)
+            last=$(tail -1 search_top.txt 2>/dev/null)
+            if echo "$last" | grep -q "list top 0/0"; then echo "CHECK PASS search results start at the top ($(wc -l < search_top.txt) parts)"; else echo "CHECK FAIL search results start at the top (last: ${last:-no log})"; fi
           } | tee checks.txt
           echo "== sports and search timings"; grep -E "sports:|search:|first poster|profile picked" marks.txt | sed 's/^.*FofProfile: //' || true
           grep -q RUNNING alive.txt && ! grep -q NOT-RUNNING alive.txt && ! grep -q "CHECK FAIL" checks.txt

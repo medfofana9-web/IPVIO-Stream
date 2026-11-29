@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased – Search results really start at the top
+
+- While you type, the results stay at the top as they come in. Playlist channels arrive at once and movies and shows from
+  the internet a moment later, above them; the list used to keep the channels in view, so the best matches were above
+  the screen and had to be scrolled to. Moving into the results with the remote still scrolls as usual.
+
 ## Unreleased – New search look
 
 - Keyboard: A–Z in order in a compact block, with clear key boxes; numbers and symbols behind "123", special letters

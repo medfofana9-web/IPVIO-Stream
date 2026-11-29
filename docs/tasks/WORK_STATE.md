@@ -1,5 +1,13 @@
 # Work state
 
+## 28 Nov 2026 (6) – search list scrolled down after typing (Med)
+- Cause: the LazyColumn keeps the first visible keyed item in place; Live TV (playlist, instant) arrived before the
+  catalog rows that are inserted above it, so "best"/"cmm" ended up above the viewport. The 1.3.297 fix only scrolled
+  when the query changed, before the parts arrived.
+- Fix: `SearchScreen` `resultParts` effect scrolls to the top whenever a part arrives within 15 s of typing, unless the
+  results list holds the focus (`inResults`). Test builds log "FofSearch list top i/offset"; perf-test checks the
+  last one is 0/0 ("CHECK search results start at the top"). Not tested on a TV.
+
 ## 28 Nov 2026 (5) – search redesign "Screen 1" (approved by Med from the design canvas "Fof TV Search Redesign")
 - `SearchScreen.kt`: `SearchKeyboard` A–Z in 7 columns (layers: `KB_NUMBERS` = digits + symbols, `KB_ACCENTS`), key
   boxes; `RecentRow` list under the keyboard (chips above the results removed); `SearchTab` with counts;
