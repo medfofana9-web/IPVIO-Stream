@@ -7,6 +7,10 @@
 - Fix: `SearchScreen` `resultParts` effect scrolls to the top whenever a part arrives within 15 s of typing, unless the
   results list holds the focus (`inResults`). Test builds log "FofSearch list top i/offset"; perf-test checks the
   last one is 0/0 ("CHECK search results start at the top"). Not tested on a TV.
+- Found: in perf-test's Summary step the `fp=$(grep … | grep -o …)` line exits the `{ … } | tee checks.txt` block under
+  `bash -e` when no "first poster" mark is logged, so every CHECK after it (posters after restart, Live TV guide,
+  playlist loaded, smooth Home, search finds channels) never runs and cannot block a release. The search check was
+  moved above it. Not fixed: making them run again may fail releases on checks unseen for a while – needs Med's OK.
 
 ## 28 Nov 2026 (5) – search redesign "Screen 1" (approved by Med from the design canvas "Fof TV Search Redesign")
 - `SearchScreen.kt`: `SearchKeyboard` A–Z in 7 columns (layers: `KB_NUMBERS` = digits + symbols, `KB_ACCENTS`), key
