@@ -7,6 +7,9 @@
 - Fix: `SearchScreen` `resultParts` effect scrolls to the top whenever a part arrives within 15 s of typing, unless the
   results list holds the focus (`inResults`). Test builds log "FofSearch list top i/offset"; perf-test checks the
   last one is 0/0 ("CHECK search results start at the top"). Not tested on a TV.
+- Main was red after 3cafe15/d3a28f2 (another session): `SubtitleLabelTest` built a Media3 `Format` in a JVM test
+  (RuntimeException), so the 1.3.302 release failed. `subtitleLabel(f)` now delegates to `subtitleLabelOf(label,
+  language, roleFlags)` and the test uses that; behaviour unchanged.
 - Found: in perf-test's Summary step the `fp=$(grep … | grep -o …)` line exits the `{ … } | tee checks.txt` block under
   `bash -e` when no "first poster" mark is logged, so every CHECK after it (posters after restart, Live TV guide,
   playlist loaded, smooth Home, search finds channels) never runs and cannot block a release. The search check was

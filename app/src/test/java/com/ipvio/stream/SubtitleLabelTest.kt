@@ -1,25 +1,23 @@
 package com.ipvio.stream
 
-import androidx.media3.common.Format
-import androidx.media3.common.MimeTypes
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.util.Locale
 
 class SubtitleLabelTest {
-    private fun sub(lang: String?, label: String?) =
-        Format.Builder().setSampleMimeType(MimeTypes.APPLICATION_SUBRIP).setLanguage(lang).setLabel(label).build()
+    // Through subtitleLabelOf: building a Media3 Format in a plain JVM test throws ("not mocked"), which failed CI
+    private fun sub(lang: String?, label: String?) = subtitleLabelOf(label, lang)
 
     @Test fun sdhGetsItsLanguage() {
         PlayerLocale.locale = Locale.ENGLISH
-        assertEquals("English (SDH)", subtitleLabel(sub("en", "SDH")))
-        assertEquals("Spanish (SDH)", subtitleLabel(sub("es", "SDH")))
-        assertEquals("English (SDH)", subtitleLabel(sub(null, "SDH")))
+        assertEquals("English (SDH)", sub("en", "SDH"))
+        assertEquals("Spanish (SDH)", sub("es", "SDH"))
+        assertEquals("English (SDH)", sub(null, "SDH"))
     }
 
     @Test fun namedLabelsStay() {
         PlayerLocale.locale = Locale.ENGLISH
-        assertEquals(null, subtitleLabel(sub("en", "English · best match")))
-        assertEquals("English", subtitleLabel(sub("en", null)))
+        assertEquals(null, sub("en", "English · best match"))
+        assertEquals("English", sub("en", null))
     }
 }
