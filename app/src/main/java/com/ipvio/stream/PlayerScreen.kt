@@ -646,7 +646,9 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
             // else and playback gave up ("This stream does not start", Inside Man on Resume): ask the addons now, once.
             val w = NowSources.want
             val imdb = NowSources.imdb
-            when (StartWatchLogic.addonFallback(next != null, stremioTried, Stremio.addons.any { it.streams }, w != null && imdb != null, stremioAsking)) {
+            val step = StartWatchLogic.addonFallback(next != null, stremioTried, Stremio.addons.any { it.streams }, w != null && imdb != null, stremioAsking)
+            if (BuildConfig.VERSION_NAME.endsWith("-test")) android.util.Log.i("FofPlay", "fallback " + step + " from " + cur.url.substringAfterLast('/') + " list " + NowSources.list.size + " next " + next?.url?.substringAfterLast('/'))
+            when (step) {
                 StartWatchLogic.Step.PLAY_NEXT -> { playSource(next!!, "Trying another copy", revert = false); return true }
                 StartWatchLogic.Step.WAIT -> return true
                 StartWatchLogic.Step.GIVE_UP -> return false
@@ -664,6 +666,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                 } finally { stremioAsking = false }
                 NowSources.list = Stremio.rank((NowSources.list + fresh).distinctBy { it.key }, w, NowSources.contentId)
                 val n = nextAddonSource()
+                if (BuildConfig.VERSION_NAME.endsWith("-test")) android.util.Log.i("FofPlay", "fallback asked: " + fresh.size + " fresh " + fresh.joinToString { it.addon + ":" + it.url.substringAfterLast('/') } + " → next " + n?.url?.substringAfterLast('/') + " (tried " + triedUrls.joinToString { it.substringAfterLast('/') } + ")")
                 if (n != null) playSource(n, "Trying another copy", revert = false)
                 else { msg = "No working source in your playlist or your Stremio addons.  " + Lang.tr("Press Back to return."); failed = true }
             }
@@ -1124,8 +1127,8 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                         val forUrl = cur.url
                         scope.launch {
                             val works = DeviceCaps.internetWorks()
-                            if (BuildConfig.VERSION_NAME.endsWith("-test")) android.util.Log.i("FofPlay", "source down check: internet " + works)
                             if (cur.url != forUrl || !pError) return@launch
+                            if (BuildConfig.VERSION_NAME.endsWith("-test")) android.util.Log.i("FofPlay", "source down " + works + " after " + netTries + " tries on " + cur.url.substringAfterLast('/'))
                             if (works) { ReportCtx.crumb("source down"); giveUp(e, status, decoder, sourceDown = true) }
                             else h.postDelayed(retry, PlayerRecoveryLogic.backoffMs(netTries))
                         }
