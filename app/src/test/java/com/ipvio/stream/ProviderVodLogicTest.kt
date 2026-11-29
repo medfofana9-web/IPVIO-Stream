@@ -38,7 +38,7 @@ class ProviderVodLogicTest {
         assertEquals(false, StremioLogic.dragonManualOnly("DragonStreams", "MKV", "https://a/b.mkv"))
         assertEquals(true, StremioLogic.dragonManualOnly("DragonStreams", "MP4", "https://a/c.mp4"))
         assertTrue(StremioLogic.LAST_RESORT.startsWith("MP4"))
-        assertEquals(false, StremioLogic.safeForAutomaticPlay(StremioLogic.VERIFIED,
+        assertEquals(false, StremioLogic.safeForAutomaticPlay(StremioLogic.UNVERIFIED,
             StremioLogic.LAST_RESORT + "DragonStreams MP4"))
     }
 }

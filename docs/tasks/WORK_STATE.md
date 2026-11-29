@@ -1,5 +1,16 @@
 # Work state
 
+## 29 Nov 2026 – fallback may take a confirmed DragonStreams MP4 (decided by Med)
+- tt9000004 failed again ("No working source"); the new scenario log showed the addon lookup returned Dragon's copy but
+  `nextAddonSource` refused it: `StremioLogic.safeForAutomaticPlay` rejected every LAST_RESORT (Dragon MP4) label, while
+  one-click Play (`Stremio.bestPlayable`) allows it when VERIFIED. Med chose "Play it": `safeForAutomaticPlay` = VERIFIED
+  (label no longer matters). Tests StreamMatchTest/DragonFilterTest/ProviderVodLogicTest updated to the decision.
+- New scenario tt9000009: Dragon answers after 15 s (past Play's 12 s wait), the hanging copy starts first, the fallback
+  must play Dragon's confirmed MP4. tt9000004 stays as it was (Play waits for Dragon).
+- `HomeParts` Landscape/Spotlight/ChannelNow cards also set `MainSampler.firstCard` (perf-test "home posters after
+  restart" now passes, 3.5 s); perf-test records the screen after the restart (`home-cold`).
+- Noticed, not acted on: after the cold restart uiautomator reports nothing focused on Home (`FOCUS[home-cold]`).
+
 ## 28 Nov 2026 (7) – perf-test checks all run again (approved by Med: "turn them on")
 - `perf-test.yml` Summary: `set +e` inside the `{ … } | tee checks.txt` block, so a grep that finds nothing gives a FAIL
   line instead of ending the block. Posters after restart, Live TV guide categories, playlist loaded, smooth Home and
