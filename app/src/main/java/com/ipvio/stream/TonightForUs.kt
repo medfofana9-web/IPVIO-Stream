@@ -30,6 +30,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -92,8 +93,12 @@ internal fun TonightForUs(byId: Map<String, Item>, onResume: (Entry, Item) -> Un
         Box(Modifier.fillMaxWidth().height(dpx(420)).clip(shape).background(Color(0xFF1A0D10))) {
             val m = rememberMeta(item)
             val url = m?.backdrop?.let { cardBackdrop(it) } ?: m?.poster?.let { cardPoster(it) }
-            if (url != null) AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopEnd)
-            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xF20B0C10), 0.45f to Color(0xB30B0C10), 0.8f to Color.Transparent)))
+            // Lite (#49): picture and fade painted once into one layer, so scrolling Home moves one picture instead of
+            // drawing the picture and a gradient over 40 % of the screen on every frame. Looks the same.
+            Box(Modifier.fillMaxSize().then(if (Lite.on) Modifier.graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen } else Modifier)) {
+                if (url != null) AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopEnd)
+                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xF20B0C10), 0.45f to Color(0xB30B0C10), 0.8f to Color.Transparent)))
+            }
             Column(Modifier.align(Alignment.BottomStart).padding(dpx(40)).width(dpx(820)), verticalArrangement = Arrangement.spacedBy(dpx(8))) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Initial(me, Color(0xFF2563EB)); Box(Modifier.offset(x = (-10).dp)) { Initial(name, Color(0xFFD0527A)) }

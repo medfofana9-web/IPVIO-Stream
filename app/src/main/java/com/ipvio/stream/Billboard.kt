@@ -133,10 +133,19 @@ fun BillboardBackdrop(item0: Item?, modifier: Modifier = Modifier) {
                 else ArtPlaceholder(it0, Modifier.fillMaxSize(), showTitle = false)
             }
         }
-        // Gradients: strong on the left (text), at the bottom into the background (rows), subtle at the top
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Bg, 0.24f to Bg.copy(alpha = .94f), 0.48f to Bg.copy(alpha = .5f), 0.72f to Color.Transparent)))
         val end = if (clean) Bg.copy(alpha = 0f) else Bg
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Bg.copy(alpha = .5f), 0.16f to Color.Transparent, 0.38f to Color.Transparent, 0.58f to Bg.copy(alpha = if (clean) .6f else .82f), 0.82f to end)))
+        if (Lite.on) {
+            // Lite (#49, #56, decided by Med 29 Nov 2026): one fade from the top right (picture) to the bottom left (text and
+            // rows) instead of two full-screen gradients; the layer is repainted on every title change
+            Box(Modifier.fillMaxSize().background(Brush.linearGradient(
+                0f to Color.Transparent, 0.42f to Bg.copy(alpha = .55f), 0.7f to Bg.copy(alpha = .88f), 1f to if (clean) Bg.copy(alpha = .7f) else Bg,
+                start = androidx.compose.ui.geometry.Offset(Float.POSITIVE_INFINITY, 0f),
+                end = androidx.compose.ui.geometry.Offset(0f, Float.POSITIVE_INFINITY))))
+        } else {
+            // Gradients: strong on the left (text), at the bottom into the background (rows), subtle at the top
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Bg, 0.24f to Bg.copy(alpha = .94f), 0.48f to Bg.copy(alpha = .5f), 0.72f to Color.Transparent)))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Bg.copy(alpha = .5f), 0.16f to Color.Transparent, 0.38f to Color.Transparent, 0.58f to Bg.copy(alpha = if (clean) .6f else .82f), 0.82f to end)))
+        }
         // Each title brings its own mood: a deep glow in the artwork's color
         val mm = item?.let { rememberMeta(it) }
         val moodUrl = mm?.backdrop?.let { cardBackdrop(it) } ?: mm?.poster?.let { cardPoster(it) }

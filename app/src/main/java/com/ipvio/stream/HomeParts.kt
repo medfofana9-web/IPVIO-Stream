@@ -577,10 +577,20 @@ fun LandscapeCard(item: Item, modifier: Modifier, onClick: () -> Unit) {
         ) {
             if (img == null) ArtPlaceholder(item, Modifier.fillMaxSize(), showTitle = false)
             else AsyncImage(img, item.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color(0xCC000000))))
-            Text(raw = true, text = item.title, color = Color.White, fontSize = spx(22), fontWeight = FontWeight.ExtraBold, maxLines = 2,
-                overflow = TextOverflow.Ellipsis, lineHeight = spx(24),
-                modifier = Modifier.align(Alignment.BottomStart).padding(start = dpx(14), end = dpx(14), bottom = dpx(12)))
+            if (Lite.on) {
+                // Lite (#49, #56, decided by Med 29 Nov 2026): a plain dark strip behind the title instead of a gradient over
+                // the lower half of every card – less to fill on each scroll frame on 2–3 GB TVs
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color(0xB3000000))) {
+                    Text(raw = true, text = item.title, color = Color.White, fontSize = spx(22), fontWeight = FontWeight.ExtraBold, maxLines = 2,
+                        overflow = TextOverflow.Ellipsis, lineHeight = spx(24),
+                        modifier = Modifier.padding(start = dpx(14), end = dpx(14), top = dpx(8), bottom = dpx(10)))
+                }
+            } else {
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color(0xCC000000))))
+                Text(raw = true, text = item.title, color = Color.White, fontSize = spx(22), fontWeight = FontWeight.ExtraBold, maxLines = 2,
+                    overflow = TextOverflow.Ellipsis, lineHeight = spx(24),
+                    modifier = Modifier.align(Alignment.BottomStart).padding(start = dpx(14), end = dpx(14), bottom = dpx(12)))
+            }
         }
         return
     }

@@ -8,6 +8,10 @@
 - `CueStats` (new) + `IdleDraw`: idle-draw reports on the player add "subtitle changes N in 5s" (#80/#89).
   `PlayerScreen` only registers/unregisters the listener.
 - Not covered by CI: no playback scenario opens a second picture or a preview (would need a test hook to open one).
+- Lite look (Med chose "plainer on Lite" for #49/#56): `Billboard.kt` one diagonal fade instead of two gradients,
+  `HomeParts.kt` clean wide card: dark strip behind the title instead of the half-card gradient, `TonightForUs.kt`
+  picture + fade in one Offscreen layer (no visual change). Only when `Lite.on`. Not seen on a TV; check the perf-test
+  screenshots (the CI emulator has 2 GB, so Lite is on there).
 - Promotion (#81): promote.yml takes the newest early-channel build at least 24 h old; 1.3.306 becomes eligible
   ~30 Nov 03:00 UTC, 1.3.308 ~30 Nov 09:00 UTC. Nothing broken in the gate.
 

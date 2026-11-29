@@ -6,6 +6,9 @@
   picture; they show only the video (#92: the Sports page froze 2.9 s while one was built).
 - Reports of a player that keeps drawing with no key pressed now say how often the subtitles changed, to tell live
   captions apart from other causes (#80, #89).
+- Lite TVs (3 GB or less): plainer Home and TV Shows for smoother scrolling (decided by Med): one fade over the big
+  title picture instead of two, wide cards with a dark strip behind the title instead of a gradient, and the
+  "Our pick for tonight" picture painted once instead of on every frame (#49, #56). Other TVs look the same.
 
 ## Unreleased – Fixes from the TV reports (29 Nov 2026)
 
