@@ -1107,7 +1107,7 @@ function spPanel(g) {
     if (!$('#spv') || renderSports.sel !== g.id) return;
     try { await loadLive(); } catch (e) { return; }
     const c = gameChannels(g)[0]; if (!c || renderSports.sel !== g.id || !$('#spv')) return;
-    $('#spch').textContent = c.name; startPreview($('#spv').parentNode, c);
+    $('#spch').textContent = chShort(c.name); startPreview($('#spv').parentNode, c);
   }, 1200);
 }
 // ------------------------------------------------------------------ pinned channels on the Sports page (ESPN and NBA TV to start)
