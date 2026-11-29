@@ -279,16 +279,18 @@ jobs:
           echo "== cold start main thread"; sed 's/^.*FofProfile: //' cold_profile.txt | head -120 || true
           echo "== main thread samples"; grep "FofProfile" logcat.txt | sed 's/^.*FofProfile: //' || true
           grep -n "FATAL EXCEPTION" -A20 logcat.txt | head -40 || true
-          # Pass/fail checks: a build that fails any of them is not released
+          # Pass/fail checks: a build that fails any of them is not released. set +e: a grep that finds nothing must give
+          # a FAIL line, not end the block (until 28 Nov 2026 the "first poster" grep ended it and the checks after it
+          # never ran)
           {
+            set +e
             n=$(grep -o "index ready ([0-9]* titles)" marks.txt | head -1 | grep -o "[0-9]*")
             if [ -n "$n" ] && [ "$n" -lt 30000 ]; then echo "CHECK PASS provider movies/series skipped ($n titles)"; else echo "CHECK FAIL provider movies/series skipped (${n:-no index})"; fi
             if grep -q "FofFreeze" marks.txt logcat.txt 2>/dev/null; then echo "CHECK FAIL no frozen screen: $(grep -h FofFreeze marks.txt logcat.txt | head -2)"; else echo "CHECK PASS no frozen screen"; fi
             if grep -q "APP CLOSED" journey.txt; then echo "CHECK FAIL app stays open (search, Live TV, every screen)"; else echo "CHECK PASS app stays open (search, Live TV, every screen)"; fi
             # Ignore crashes from unrelated Android system packages on the emulator.
             if grep -q 'Process: com.fof.tv,' logcat.txt crash_search.txt 2>/dev/null; then echo "CHECK FAIL no app crash"; else echo "CHECK PASS no app crash"; fi
-            # Results arriving in parts must not leave the list scrolled down (the best matches above the screen). Placed
-            # before the "first poster" line: when its grep finds nothing, bash -e ends this block there.
+            # Results arriving in parts must not leave the list scrolled down (the best matches above the screen)
             last=$(tail -1 search_top.txt 2>/dev/null || true)
             if echo "$last" | grep -q "list top 0/0"; then echo "CHECK PASS search results start at the top ($(wc -l < search_top.txt) parts)"; else echo "CHECK FAIL search results start at the top (last: ${last:-no log})"; fi
             fp=$(grep -o "first poster card composed after [0-9]* ms" cold_profile.txt logcat.txt 2>/dev/null | head -1 | grep -o "[0-9]* ms" | grep -o "[0-9]*")
