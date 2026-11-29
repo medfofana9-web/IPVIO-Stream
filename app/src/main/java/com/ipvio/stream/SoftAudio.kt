@@ -26,6 +26,9 @@ object SoftAudio {
         Thread({ runCatching { available(app) } }, "SoftAudioCheck").apply { priority = Thread.MIN_PRIORITY }.start()
     }
 
+    /** FFmpeg decoder checked and working (never waits for the check). */
+    fun isReady(): Boolean = checked && ok
+
     @Synchronized
     fun available(ctx: Context): Boolean {
         if (checked) return ok
@@ -47,12 +50,34 @@ object SoftAudio {
         // (intro fingerprint, the first minutes of an episode)
         object : DefaultRenderersFactory(ctx) {
             override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink? =
-                androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
-                    .setEnableFloatOutput(enableFloatOutput)
-                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
-                    .setAudioProcessors(arrayOf(androidx.media3.exoplayer.audio.TeeAudioProcessor(AudioTaps)))
-                    .build()
+                DecodeForSyncSink(
+                    androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                        .setEnableFloatOutput(enableFloatOutput)
+                        .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                        .setAudioProcessors(arrayOf(androidx.media3.exoplayer.audio.TeeAudioProcessor(AudioTaps)))
+                        .build()
+                )
         }
             .setExtensionRendererMode(if (checked && ok) DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON else DefaultRenderersFactory.EXTENSION_RENDERER_MODE_OFF)
             .setEnableDecoderFallback(true)
+}
+
+/**
+ * Automatic subtitle sync needs to hear the voices, but Dolby sound passed straight to the TV is never decoded by the
+ * app. While [wanted] is on (online subtitles being lined up for this video), the sink says it cannot take Dolby/DTS
+ * as is, so the player decodes it itself (device decoder or FFmpeg) and the sound reaches SpeechTap. Applies from the
+ * next time the stream opens (adding subtitles reopens it). Only when FFmpeg is there, so every format still plays.
+ */
+object SyncAudio {
+    @Volatile var wanted = false
+}
+
+class DecodeForSyncSink(sink: AudioSink) : androidx.media3.exoplayer.audio.ForwardingAudioSink(sink) {
+    private fun refuse(format: androidx.media3.common.Format): Boolean =
+        SyncAudio.wanted && SoftAudio.isReady() &&
+            format.sampleMimeType != androidx.media3.common.MimeTypes.AUDIO_RAW
+    override fun supportsFormat(format: androidx.media3.common.Format): Boolean =
+        if (refuse(format)) false else super.supportsFormat(format)
+    override fun getFormatSupport(format: androidx.media3.common.Format): Int =
+        if (refuse(format)) AudioSink.SINK_FORMAT_UNSUPPORTED else super.getFormatSupport(format)
 }

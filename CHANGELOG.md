@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased – Subtitles in time without touching anything
+
+- Subtitles inside the stream (also ones named only "SDH" or "CC") are used first and turned on by themselves;
+  online subtitles are loaded only when the stream has none in the wanted language.
+- Online subtitle timing is no longer carried from one episode to the next (each episode's file has its own delay; a
+  26 s delay from one episode put the next one half a minute off). It is kept per episode and source.
+- Automatic sync works with Dolby sound: while online subtitles are lined up, the app decodes the sound itself
+  (FFmpeg) instead of passing it to the TV, so it can hear the voices. Back to passthrough with the next video.
+- First sync try after 75 s, used when the match is already clear; otherwise after 150 s as before.
+- Shorter notice when online subtitles are turned on ("English subtitles on").
+
 ## Unreleased – New search look
 
 - Keyboard: A–Z in order in a compact block, with clear key boxes; numbers and symbols behind "123", special letters

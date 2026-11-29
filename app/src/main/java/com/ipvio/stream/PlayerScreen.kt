@@ -1325,10 +1325,10 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
     var syncFiles by remember { mutableStateOf<List<Pair<String, java.io.File>>>(emptyList()) }
     var syncStartedAt by remember { mutableLongStateOf(0L) }
     var curHash by remember { mutableStateOf<OnlineSubsLogic.VideoHash?>(null) }
-    /** A show's episodes from the same source share their subtitle delay (SubSyncMemory). */
+    /** Subtitle delay remembered for this very episode (or movie) and source, never carried to the next episode. */
     fun syncKey(): String {
         val src = if (NowSources.owns(cur.itemId, cur.season, cur.episode)) NowSources.list.firstOrNull { it.key == NowSources.currentKey }?.addon else null
-        return SubSyncMemory.key(cur.itemId, src ?: cur.url.substringAfter("://").substringBefore('/'))
+        return SubSyncMemory.key(cur.itemId + "#" + cur.season + "x" + cur.episode, src ?: cur.url.substringAfter("://").substringBefore('/'))
     }
 
     /**
@@ -1344,7 +1344,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         val name = OnlineSubsLogic.langName(lang)
         val exact = subs.firstOrNull()?.exact == true
         val labels = files.indices.map { i -> if (i == 0) (if (exact) "$name · made for this video" else "$name · best match") else "$name · version ${i + 1}" }
-        // Not made for this very file: start with the timing that fitted this show's last episode from the same source
+        // Not made for this very file: start with the timing that fitted this episode before (same source), if any
         val remembered = if (exact) null else SubSyncMemory.get(ctx, syncKey())
         val used = if (remembered == null) files else files.map { f -> OnlineSubs.shifted(ctx, f, remembered.first, remembered.second) ?: f }
         // Online subtitles of other languages stay; this language's are replaced
@@ -1365,10 +1365,12 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         subScale = remembered?.second ?: 1.0
         if (exact) { syncFiles = emptyList(); SpeechTap.stop(); syncInfo = "Made for this video" }
         else {
-            // Automatic sync: listen to the next 150 s from exactly this spot (the reopen starts the sound there)
+            // Automatic sync: listen from exactly this spot (the reopen starts the sound there). Dolby sound is decoded by
+            // the app from this reopen on, so the voices can be heard (SyncAudio)
+            SyncAudio.wanted = true
             syncFiles = labels.zip(files)
             SpeechTap.begin(at); syncStartedAt = System.currentTimeMillis()
-            syncInfo = if (remembered != null) "Timing from the last episode · checking against the voices" else "Checking against the voices …"
+            syncInfo = if (remembered != null) "Timing from before · checking against the voices" else "Checking against the voices …"
         }
         player.setMediaItem(item, at)
         player.prepare()
@@ -1434,6 +1436,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         val files = syncFiles
         if (files.isEmpty()) return@LaunchedEffect
         val forUrl = cur.url
+        var triedEarly = false
         while (true) {
             delay(2_000)
             if (cur.url != forUrl || syncFiles !== files) return@LaunchedEffect
@@ -1442,12 +1445,23 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                 SpeechTap.stop(); syncInfo = "Seek: checking again …"
                 delay(4_000)
                 val at = player.currentPosition.coerceAtLeast(0L)
-                SpeechTap.begin(at); syncStartedAt = System.currentTimeMillis()
+                SpeechTap.begin(at); syncStartedAt = System.currentTimeMillis(); triedEarly = false
                 lastSeekT = System.currentTimeMillis() - 1_000
                 player.seekTo(at)
                 continue
             }
-            val heard = SpeechTap.done ?: continue
+            val full = SpeechTap.done
+            // Early try after 75 s, used only when already clear; otherwise listening goes on to 150 s
+            val early = if (full == null && !triedEarly) SpeechTap.snapshot(SpeechTap.EARLY_SECONDS) else null
+            if (full == null && early == null) {
+                if (!SpeechTap.heardPcm && System.currentTimeMillis() - syncStartedAt > 30_000) {
+                    syncInfo = "Couldn't hear the voices (sound goes straight to the TV)"
+                    SpeechTap.stop(); syncFiles = emptyList(); return@LaunchedEffect
+                }
+                continue
+            }
+            if (early != null) triedEarly = true
+            val heard = full ?: early!!
             val fits = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 val speech = SubSyncLogic.speech(heard.second)
                 files.mapNotNull { (label, f) ->
@@ -1458,6 +1472,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
             if (cur.url != forUrl) return@LaunchedEffect
             val best = fits.maxByOrNull { it.second.clarity }
             android.util.Log.i("FofSubSync", fits.joinToString { it.first + ": " + it.second.offsetMs + " ms x" + it.second.scale + " clarity=" + String.format(java.util.Locale.US, "%.3f", it.second.clarity) })
+            if (full == null && (best == null || !SubSyncLogic.clear(best.second))) continue
             if (best == null || !SubSyncLogic.clear(best.second)) {
                 syncInfo = if (best == null) "Couldn't hear the voices (sound goes straight to the TV)" else "Couldn't match the voices clearly · use Sync to a line"
             } else {
@@ -1467,8 +1482,9 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                 applySubDelay(fit.offsetMs, fit.scale, label)
                 syncInfo = "In sync with the voices"
                 notice = "Subtitles synced to the voices"
-                ReportCtx.crumb("auto sync " + fit.offsetMs + " x" + fit.scale)
+                ReportCtx.crumb("auto sync " + fit.offsetMs + " x" + fit.scale + if (full == null) " early" else "")
             }
+            SpeechTap.stop()
             syncFiles = emptyList()
             return@LaunchedEffect
         }
@@ -1513,6 +1529,8 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
     // themselves only when the subtitle settings want them.
     var onlineEn by remember { mutableStateOf<List<OnlineSubsLogic.Sub>>(emptyList()) }
     LaunchedEffect(cur.url, readyOnce) {
+        // Dolby goes straight to the TV again for the next video unless its online subtitles need syncing
+        if (onlineSubsFor != cur.url) SyncAudio.wanted = false
         if (!readyOnce || cur.live || cur.archive != null || onlineSubsFor == cur.url) return@LaunchedEffect
         onlineSubsFor = cur.url
         onlineEn = emptyList()
@@ -1540,9 +1558,25 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
             val mem = TrackMemory.get(ctx, cur.itemId)
             if (mem != null && mem.second == null) return@runCatching   // subtitles turned off by hand for this title
             val want = TrackLogic.norm(mem?.second ?: AppSettings.subLangEffective()) ?: return@runCatching
-            if (want in langOf(C.TRACK_TYPE_TEXT)) return@runCatching
             val audio = player.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected }
                 ?.let { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { TrackLogic.guess(g.getTrackFormat(it).language, g.getTrackFormat(it).label) } }
+            if (want in langOf(C.TRACK_TYPE_TEXT)) {
+                // Subtitles inside the stream are made for this video and always in time: used instead of online ones.
+                // A track known only by its label ("SDH") is not found by the language preference, so it is chosen here.
+                val on = mem != null || TrackLogic.subsWanted(AppSettings.subMode, audio, want, AppSettings.audioLang)
+                val anySelected = player.currentTracks.groups.any { it.type == C.TRACK_TYPE_TEXT && it.isSelected }
+                if (on && !anySelected) {
+                    val g = player.currentTracks.groups.firstOrNull { gr -> gr.type == C.TRACK_TYPE_TEXT &&
+                        (0 until gr.length).any { TrackLogic.guess(gr.getTrackFormat(it).language, gr.getTrackFormat(it).label) == want } }
+                    if (g != null) {
+                        val idx = (0 until g.length).first { TrackLogic.guess(g.getTrackFormat(it).language, g.getTrackFormat(it).label) == want }
+                        player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                            .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                            .setOverrideForType(androidx.media3.common.TrackSelectionOverride(g.mediaTrackGroup, idx)).build()
+                    }
+                }
+                return@runCatching
+            }
             if (mem == null && !TrackLogic.subsWanted(AppSettings.subMode, audio, want, AppSettings.audioLang)) return@runCatching
             val n = addOnlineSubs(OnlineSubsLogic.pick(all, want, 3, hint), want, forUrl)
             if (n > 0) { notice = "Subtitles added from OpenSubtitles (Audio & Subtitles)"; if (want == "en") onlineEn = emptyList() }
@@ -1575,7 +1609,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
             val n = addOnlineSubs(OnlineSubs.find(imdb, series, cur.season, cur.episode, lang, hint = subHint(), hash = curHash), lang, forUrl)
             onlineMsg = null
             if (n > 0) {
-                notice = OnlineSubsLogic.langName(lang) + " subtitles on (" + n + " to choose from in Audio & Subtitles)"
+                notice = OnlineSubsLogic.langName(lang) + " subtitles on"
                 // Remember like a choice in the menu (the next episode starts with this language)
                 h.postDelayed({ rememberTracks() }, 2_500)
                 closePanel()

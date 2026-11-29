@@ -121,5 +121,9 @@ class SegLogicTest {
         assertEquals("ja", TrackLogic.guess("", "Japanese"))
         assertEquals("de", TrackLogic.guess("ger", "irgendwas"))
         assertEquals(null, TrackLogic.guess("und", "Track 2"))
+        // Subtitles inside the stream known only as "SDH" or "CC" are English; a named language still wins
+        assertEquals("en", TrackLogic.guess(null, "SDH"))
+        assertEquals("en", TrackLogic.guess("und", "CC"))
+        assertEquals("es", TrackLogic.guess(null, "Spanish SDH"))
     }
 }

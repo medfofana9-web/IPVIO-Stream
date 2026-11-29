@@ -18,6 +18,8 @@ object SpeechTap : TeeAudioProcessor.AudioBufferSink {
     const val WIN_MS = 20
     /** 150 s: tested offline, 75 s gave a clear and right answer about half as often (see SubSyncLogic.align). */
     const val SECONDS = 150
+    /** First try after 75 s: used only when the match is already clear, otherwise listening goes on to [SECONDS]. */
+    const val EARLY_SECONDS = 75
     @Volatile private var wanted = false
     @Volatile private var startMs = 0L
     @Volatile var done: Pair<Long, FloatArray>? = null
@@ -29,7 +31,13 @@ object SpeechTap : TeeAudioProcessor.AudioBufferSink {
     private var midBand = SubSyncLogic.Band(48_000); private var sideBand = SubSyncLogic.Band(48_000)
 
     /** Next audio after the coming flush starts at media time [mediaMs] (call right before the player reopens there). */
-    @Synchronized fun begin(mediaMs: Long) { wanted = true; startMs = mediaMs; done = null; n = 0; reset() }
+    @Synchronized fun begin(mediaMs: Long) { wanted = true; startMs = mediaMs; done = null; n = 0; heardPcm = false; reset() }
+    /** Decoded sound arrived since [begin] (false: the sound goes straight to the TV and cannot be heard here). */
+    @Volatile var heardPcm = false
+        private set
+    /** What was heard so far, when it is at least [seconds] long (early try before [done]). */
+    @Synchronized fun snapshot(seconds: Int): Pair<Long, FloatArray>? =
+        if (wanted && n >= seconds * 1000 / WIN_MS) startMs to energies.copyOf(n) else null
     @Synchronized fun stop() { wanted = false }
     /** Listening for a sync right now. */
     val listening: Boolean get() = wanted
@@ -49,6 +57,7 @@ object SpeechTap : TeeAudioProcessor.AudioBufferSink {
         val pcm16 = encoding == C.ENCODING_PCM_16BIT
         val flt = encoding == C.ENCODING_PCM_FLOAT
         if (!pcm16 && !flt) return
+        heardPcm = true
         val bytes = if (pcm16) 2 else 4
         val frameBytes = channels * bytes
         val frame = DoubleArray(channels)
@@ -214,8 +223,9 @@ object SubSyncLogic {
 }
 
 /**
- * Subtitle timing remembered per show and source: a show's episodes from the same addon usually share the same delay,
- * so a sync (by hand or automatic) on one episode is used for the next ones. Prefs "fof_subsync", at most 200 shows.
+ * Subtitle timing remembered per episode (or movie) and source: reopening the same episode starts with the timing that
+ * fitted. Not carried to other episodes: their online subtitles are other files with their own delay (a 26 s delay
+ * from one episode put the next one's lines half a minute off). Prefs "fof_subsync", at most 200 shows.
  */
 object SubSyncMemory {
     private const val PREFS = "fof_subsync"

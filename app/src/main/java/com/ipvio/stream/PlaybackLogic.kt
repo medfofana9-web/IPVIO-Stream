@@ -97,6 +97,8 @@ object TrackLogic {
     private val LABEL_LANG = mapOf(
         "deutsch" to "de", "german" to "de", "ger" to "de", "deu" to "de", "de" to "de",
         "english" to "en", "englisch" to "en", "eng" to "en", "en" to "en",
+        // Hearing-impaired / closed captions with no language tag: in practice English releases
+        "sdh" to "en", "cc" to "en",
         "japanese" to "ja", "japanisch" to "ja", "jpn" to "ja", "jap" to "ja", "ja" to "ja",
         "french" to "fr", "französisch" to "fr", "franzosisch" to "fr", "fra" to "fr", "fre" to "fr", "fr" to "fr",
         "spanish" to "es", "spanisch" to "es", "spa" to "es", "es" to "es",
