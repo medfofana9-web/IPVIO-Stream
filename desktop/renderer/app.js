@@ -1074,8 +1074,16 @@ async function scoreboard(path, live) {
   // live: a fresh answer past ESPN's edge cache (2-second step), for the score loop while games are on
   const u = `https://site.api.espn.com/apis/site/v2/sports/${path}/scoreboard`;
   // Live answers are not kept in the page cache (a new address every 2 s would pile up in memory)
-  const j = live ? await fetch(u + '?_=' + Math.floor(Date.now() / 2000), { credentials: 'omit', referrerPolicy: 'no-referrer' }).then(r => r.ok ? r.json() : null).catch(() => null)
-    : await getJson(u, 45 * 1000).catch(() => null);
+  // Every game of the day, not ESPN's short default list (college football shows only featured games without groups=80)
+  const q = '?limit=300' + (/college-football/.test(path) ? '&groups=80' : '') + (/mens-college-basketball/.test(path) ? '&groups=50' : '');
+  const once = () => live ? fetch(u + q + '&_=' + Math.floor(Date.now() / 2000), { credentials: 'omit', referrerPolicy: 'no-referrer' }).then(r => r.ok ? r.json() : null).catch(() => null)
+    : getJson(u + q, 45 * 1000).catch(() => null);
+  // A phone on a weak connection lost whole leagues when one request failed: one retry, then the last good answer
+  let j = await once();
+  if (!j && !live) { await new Promise(r => setTimeout(r, 800)); j = await once(); }
+  const key = 'sb:' + path;
+  if (j && j.events) { if (!live) try { localStorage.setItem(key, JSON.stringify({ t: Date.now(), j })); } catch (e) {} }
+  else if (!live) { try { const old = JSON.parse(localStorage.getItem(key) || 'null'); if (old && Date.now() - old.t < 6 * 3600 * 1000) j = old.j; } catch (e) {} }
   return ((j && j.events) || []).map(e => {
     const c = (e.competitions || [])[0] || {};
     const t = side => { const x = (c.competitors || []).find(k => k.homeAway === side) || {}; const tm = x.team || {};
