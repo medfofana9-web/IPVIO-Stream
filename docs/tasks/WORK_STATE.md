@@ -10,6 +10,10 @@
 - Main was red after 3cafe15/d3a28f2 (another session): `SubtitleLabelTest` built a Media3 `Format` in a JVM test
   (RuntimeException), so the 1.3.302 release failed. `subtitleLabel(f)` now delegates to `subtitleLabelOf(label,
   language, roleFlags)` and the test uses that; behaviour unchanged.
+- Playback tt9000004 failed once on 4096639 ("This stream does not start" on the hanging source while the other addon
+  answers after 9 s): the stall watchdog and the error path (#82 `giveUp`) both call `stremioFallback`; the second one
+  got GIVE_UP while the first's addon lookup was still out. `StartWatchLogic.addonFallback(asking)` → `WAIT`
+  (`stremioAsking` in PlayerScreen while the lookup runs). StartWatchLogicTest case.
 - Found: in perf-test's Summary step the `fp=$(grep … | grep -o …)` line exits the `{ … } | tee checks.txt` block under
   `bash -e` when no "first poster" mark is logged, so every CHECK after it (posters after restart, Live TV guide,
   playlist loaded, smooth Home, search finds channels) never runs and cannot block a release. The search check was

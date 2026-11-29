@@ -16,14 +16,17 @@ object StartWatchLogic {
         else -> 20_000L
     }
 
-    enum class Step { PLAY_NEXT, ASK_ADDONS, GIVE_UP }
+    enum class Step { PLAY_NEXT, ASK_ADDONS, WAIT, GIVE_UP }
 
     /**
      * Addon title whose source failed: the next source of the list, else (once) ask the addons again – the list is taken
-     * when the source is picked, often before every addon answered – else give up.
+     * when the source is picked, often before every addon answered – else give up. While that question is still out
+     * ([asking]), wait for it: the stall watchdog and the error path both end up here, and the second one gave up
+     * ("This stream does not start") seconds before the other addon answered (28 Nov 2026, scenario tt9000004).
      */
-    fun addonFallback(nextInList: Boolean, askedAgain: Boolean, addonsWithStreams: Boolean, knowsTitle: Boolean): Step = when {
+    fun addonFallback(nextInList: Boolean, askedAgain: Boolean, addonsWithStreams: Boolean, knowsTitle: Boolean, asking: Boolean = false): Step = when {
         nextInList -> Step.PLAY_NEXT
+        asking -> Step.WAIT
         !askedAgain && addonsWithStreams && knowsTitle -> Step.ASK_ADDONS
         else -> Step.GIVE_UP
     }

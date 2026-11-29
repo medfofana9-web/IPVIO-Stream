@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased – Search results really start at the top
+## Unreleased – Search results really start at the top; no early "does not start"
+
+- A movie whose first source hangs no longer shows "This stream does not start" while the app is still asking the
+  addons for another copy; it waits for their answer and plays the next copy.
 
 - While you type, the results stay at the top as they come in. Playlist channels arrive at once and movies and shows from
   the internet a moment later, above them; the list used to keep the channels in view, so the best matches were above

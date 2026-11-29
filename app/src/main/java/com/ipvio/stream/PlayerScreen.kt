@@ -561,6 +561,8 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
      * and continue at the same position. Their streams become the new alternatives, so later failures switch among them.
      */
     var stremioTried by remember { mutableStateOf(false) }
+    // The addons are being asked again right now (see StartWatchLogic.addonFallback, WAIT)
+    var stremioAsking by remember { mutableStateOf(false) }
     // ---------------------------------------------------------------- Addon sources of the exact title/episode playing
     // The source picker hands over the list for this very movie/episode (NowSources); every switch below uses it, so a
     // fallback can never land on another show of the same name.
@@ -644,18 +646,22 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
             // else and playback gave up ("This stream does not start", Inside Man on Resume): ask the addons now, once.
             val w = NowSources.want
             val imdb = NowSources.imdb
-            when (StartWatchLogic.addonFallback(next != null, stremioTried, Stremio.addons.any { it.streams }, w != null && imdb != null)) {
+            when (StartWatchLogic.addonFallback(next != null, stremioTried, Stremio.addons.any { it.streams }, w != null && imdb != null, stremioAsking)) {
                 StartWatchLogic.Step.PLAY_NEXT -> { playSource(next!!, "Trying another copy", revert = false); return true }
+                StartWatchLogic.Step.WAIT -> return true
                 StartWatchLogic.Step.GIVE_UP -> return false
                 StartWatchLogic.Step.ASK_ADDONS -> {}
             }
             if (w == null || imdb == null) return false
             stremioTried = true
+            stremioAsking = true
             scope.launch {
-                val fresh = runCatching {
-                    // Fresh answers (new links), not the 10-minute cache that may hold the same expired ones
-                    Stremio.lookupStreams(if (w.series) Kind.SERIES else Kind.MOVIE, imdb, w.season.coerceAtLeast(1), w.ep.coerceAtLeast(1), refresh = true).sources
-                }.getOrDefault(emptyList()).filter { it.url.isNotBlank() || it.hash != null }
+                val fresh = try {
+                    runCatching {
+                        // Fresh answers (new links), not the 10-minute cache that may hold the same expired ones
+                        Stremio.lookupStreams(if (w.series) Kind.SERIES else Kind.MOVIE, imdb, w.season.coerceAtLeast(1), w.ep.coerceAtLeast(1), refresh = true).sources
+                    }.getOrDefault(emptyList()).filter { it.url.isNotBlank() || it.hash != null }
+                } finally { stremioAsking = false }
                 NowSources.list = Stremio.rank((NowSources.list + fresh).distinctBy { it.key }, w, NowSources.contentId)
                 val n = nextAddonSource()
                 if (n != null) playSource(n, "Trying another copy", revert = false)
