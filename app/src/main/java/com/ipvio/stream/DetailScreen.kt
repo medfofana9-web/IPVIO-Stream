@@ -156,9 +156,14 @@ private fun DetailScreenFull(
     BackHandler(enabled = !embedded, onBack = onBack)
     // Catalog titles bring Cinemeta's picture and text, so the page is complete even without a TMDB key
     var meta by remember(item.id) { mutableStateOf(MetaRepo.cached(item) ?: Catalog.meta(item)) }
-    var metaDone by remember(item.id) { mutableStateOf(!MetaRepo.usable(item) || item.kind == Kind.LIVE) }
+    var metaDone by remember(item.id) { mutableStateOf(item.kind == Kind.LIVE) }
     LaunchedEffect(item.id) {
         MetaRepo.extended(ctx, item)?.let { meta = it }
+        // No TMDB key (or nothing found there): Cinemeta's description and pictures, which need no key
+        if (meta?.overview == null && item.kind != Kind.LIVE) Catalog.lookup(item)?.let { cm ->
+            meta = meta?.copy(overview = cm.overview, backdrop = meta?.backdrop ?: cm.backdrop, imdbId = meta?.imdbId ?: cm.imdbId,
+                imdbRating = meta?.imdbRating ?: cm.imdbRating) ?: cm
+        }
         metaDone = true
     }
     val credits by produceState<Credits?>(null, meta?.tmdbId) {
@@ -536,7 +541,7 @@ private fun DetailScreenFull(
                             }
                         } else Text(
                             raw = meta?.overview != null,
-                            text = meta?.overview ?: if (MetaRepo.usable(item)) "No description is available." else "Tip: Add a TMDB API key under Settings > API Keys to show descriptions, artwork, and ratings.",
+                            text = meta?.overview ?: "No description is available.",
                             color = Tok.TextMid, fontSize = spx(17), lineHeight = spx(25),
                             // Short and medium descriptions (up to about 800 characters) are shown completely, without "Read more".
                             // In the cinema preview (without buttons) it is at most 6 lines.

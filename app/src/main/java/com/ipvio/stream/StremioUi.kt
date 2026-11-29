@@ -252,7 +252,7 @@ internal fun SourceRow(s: Stremio.Source, match: Int, wrong: Boolean, lastGood: 
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        val q = when (s.q) { 3 -> "4K"; 2 -> "1080p"; 1 -> "720p"; else -> "—" }
+        val q = when (s.q) { 3 -> "4K"; 2 -> "1080p"; 1 -> "720p"; else -> if (s.addon.equals("Your IPTV", true)) "IPTV" else "—" }
         val ink = if (f) Color.Black else Color.White
         val soft = if (f) Color(0xFF555555) else Muted
         Text(q, color = ink, fontSize = 14.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(56.dp), raw = true)

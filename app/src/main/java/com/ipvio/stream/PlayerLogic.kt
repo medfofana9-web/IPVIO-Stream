@@ -101,9 +101,30 @@ object PlayerLocale {
 }
 
 fun trackLabel(f: Format, n: Int): String {
+    if (f.sampleMimeType?.let { androidx.media3.common.MimeTypes.isText(it) } == true || f.channelCount <= 0 && f.height <= 0 && f.width <= 0)
+        subtitleLabel(f)?.let { return it }
     val base = f.label ?: langLabel(f.language) ?: "Spur $n"
     val ch = if (f.channelCount > 0) channelLabel(f.channelCount) else ""
     return if (ch.isNotEmpty()) "$base · $ch" else base
+}
+
+/**
+ * Subtitle name with its language: a track named only "SDH", "CC" or "Forced" becomes "English (SDH)", "Spanish (SDH)"
+ * (the menu showed two rows called just "SDH"). Null when there is nothing better than the usual label.
+ */
+fun subtitleLabel(f: Format): String? {
+    val raw = f.label?.trim().orEmpty()
+    val kind = Regex("\\b(sdh|cc|forced)\\b", RegexOption.IGNORE_CASE).find(raw)?.value?.uppercase()
+        ?.let { if (it == "FORCED") "Forced" else it }
+        ?: if (f.roleFlags and (androidx.media3.common.C.ROLE_FLAG_CAPTION or androidx.media3.common.C.ROLE_FLAG_DESCRIBES_MUSIC_AND_SOUND) != 0) "SDH" else null
+    val lang = langLabel(f.language) ?: langLabel(TrackLogic.guess(null, raw))
+    val onlyKind = raw.isEmpty() || raw.replace(Regex("(?i)\\b(sdh|cc|forced)\\b|[()\\[\\]·,\\-]"), "").isBlank()
+    return when {
+        lang == null -> null
+        onlyKind && kind != null -> "$lang ($kind)"
+        raw.isEmpty() -> lang
+        else -> null
+    }
 }
 
 class TrackOpt(val label: String, val group: Tracks.Group, val idx: Int, val selected: Boolean)
@@ -124,6 +145,11 @@ fun collectTracks(player: Player, type: Int): List<TrackOpt> {
             val label = if (ok || type == C.TRACK_TYPE_VIDEO) base else "$base (evtl. nicht abspielbar)"
             out.add(TrackOpt(label, g, i, g.isTrackSelected(i)))
         }
+    }
+    // Two rows must never read the same: the second "English (SDH)" becomes "English (SDH) 2"
+    if (type == C.TRACK_TYPE_TEXT) {
+        val seen = HashMap<String, Int>()
+        return out.map { t -> val k = (seen[t.label] ?: 0) + 1; seen[t.label] = k; if (k == 1) t else TrackOpt("${t.label} $k", t.group, t.idx, t.selected) }
     }
     return out
 }

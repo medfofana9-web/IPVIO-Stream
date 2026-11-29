@@ -596,6 +596,32 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         }
     }
 
+    // Frozen picture: an addon copy whose sound and clock run on while no new picture has been shown for 10 s (a broken
+    // or placeholder video) is left for the next fitting copy, like a copy that never starts. Live TV is not checked.
+    LaunchedEffect(cur.url) {
+        if (cur.live || !NowSources.owns(cur.itemId, cur.season, cur.episode)) return@LaunchedEffect
+        val forUrl = cur.url
+        var frames = -1; var pos = -1L; var stuckMs = 0L
+        while (cur.url == forUrl) {
+            delay(2_000)
+            val c = player.videoDecoderCounters
+            if (c == null || !player.isPlaying || player.videoFormat == null || panel != Panel.NONE) { frames = -1; stuckMs = 0; continue }
+            c.ensureUpdated()
+            val f = c.renderedOutputBufferCount
+            val p = player.currentPosition
+            stuckMs = if (frames >= 0 && f == frames && p - pos >= 1_500) stuckMs + 2_000 else 0
+            frames = f; pos = p
+            if (stuckMs >= 10_000) {
+                val next = nextAddonSource() ?: return@LaunchedEffect
+                NowSources.currentKey?.let { SourceHealth.failed(ctx, NowSources.contentId, it) }
+                triedUrls.add(cur.url)
+                ReportCtx.crumb("frozen picture, next source")
+                playSource(next, "The picture froze – trying another copy", revert = false)
+                return@LaunchedEffect
+            }
+        }
+    }
+
     /** "Wrong content": remember this source as wrong for this title/episode and play the next fitting one. */
     fun wrongContent() {
         val key = NowSources.currentKey
@@ -2103,6 +2129,9 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                 PlayerView(c).apply {
                     useController = false
                     setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
+                    // Keep the last picture while the stream reopens at the same spot (adding or timing subtitles), instead
+                    // of a black screen
+                    setKeepContentOnPlayerReset(true)
                     this.player = player
                 }
             },

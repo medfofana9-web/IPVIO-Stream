@@ -275,7 +275,8 @@ fun PTimeRow(pos: () -> Long, dur: () -> Long, speed: (() -> Float)? = null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("−" + fmtTime(remain), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, style = TNUM, maxLines = 1)
             if (speed != null) Text(
-                "  ·  " + Lang.tr("Endet um") + " " + hhmm(endClockSec(System.currentTimeMillis(), remain, speed())),
+                // The dictionary has "Endet um {0}" (the bare "Endet um" has no translation and showed in German)
+                "  ·  " + Lang.tr("Endet um {0}").replace("{0}", hhmm(endClockSec(System.currentTimeMillis(), remain, speed()))),
                 color = PT.T2, fontSize = 16.sp, style = TNUM, maxLines = 1, raw = true
             )
         }

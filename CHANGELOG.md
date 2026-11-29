@@ -10,6 +10,13 @@
   (FFmpeg) instead of passing it to the TV, so it can hear the voices. Back to passthrough with the next video.
 - First sync try after 75 s, used when the match is already clear; otherwise after 150 s as before.
 - Shorter notice when online subtitles are turned on ("English subtitles on").
+- Subtitle rows show their language: "English (SDH)", "Spanish (SDH)" instead of two rows called "SDH"; rows never
+  repeat the same name.
+- The picture stays on screen while subtitles are added or re-timed (no black screen).
+- "Ends at 8:02 PM" in English (it showed the German "Endet um").
+- Detail pages without a TMDB key show Cinemeta's description instead of the "add a TMDB API key" tip.
+- "Your IPTV" sources show their quality (or "IPTV") instead of "—".
+- A movie or episode copy whose picture freezes for 10 s while the sound runs on is left for the next fitting copy.
 
 ## Unreleased – New search look
 

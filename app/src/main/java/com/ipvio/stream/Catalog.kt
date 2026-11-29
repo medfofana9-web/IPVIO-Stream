@@ -183,6 +183,28 @@ object Catalog {
         }
     }.getOrDefault(emptyList())
 
+    /**
+     * Cinemeta's text and pictures for any movie or series (also playlist titles), found by name: the detail page is
+     * complete without a TMDB key. Null when the title is not found.
+     */
+    suspend fun lookup(i: Item): Meta? {
+        if (i.kind != Kind.MOVIE && i.kind != Kind.SERIES) return null
+        meta(i)?.let { return it }
+        val imdb = runCatching { Stremio.imdbFor(i, i.id.removePrefix("stremio:")) }.getOrNull() ?: return null
+        metas["stremio:$imdb"]?.let { return it }
+        return withContext(Dispatchers.IO) {
+            runCatching {
+                val body = Net.base.newCall(Request.Builder().url("$CM/meta/${type(i.kind)}/$imdb.json").build()).execute()
+                    .use { r -> if (r.isSuccessful) r.body?.string() else null } ?: return@runCatching null
+                val o = JSONObject(body).optJSONObject("meta") ?: return@runCatching null
+                val f = infoOf(o) ?: return@runCatching null
+                val poster = o.optString("poster").takeIf { it.startsWith("http") }?.replace("/poster/small/", "/poster/medium/")
+                Meta(0, i.kind == Kind.SERIES, poster ?: i.logo, f.bg, f.desc, f.rating?.toDoubleOrNull(), f.year, f.genres,
+                    minutes(f.runtime), imdbId = imdb, imdbRating = f.rating).also { metas["stremio:$imdb"] = it }
+            }.getOrNull()
+        }
+    }
+
     private val found = ConcurrentHashMap<String, Pair<Long, List<Item>>>()
 
     /** Catalog search (Cinemeta) for movies or series; the same query is answered from memory for 10 minutes. */
