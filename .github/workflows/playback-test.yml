@@ -84,6 +84,10 @@ jobs:
             adb shell input keyevent 20; sleep 1; adb shell input keyevent 23; sleep 3
             adb shell input keyevent 23; sleep 20
             adb exec-out screencap -p > p_home.png
+            # What the app shows before the scenarios, and whether the test playlist loaded (a failed live scenario said
+            # "0 channels" without telling why)
+            adb shell uiautomator dump /sdcard/s.xml >/dev/null 2>&1; adb pull /sdcard/s.xml s.xml >/dev/null 2>&1; python3 .github/scripts/focused.py s.xml start "Top 10,Fixture Live A" || true
+            adb logcat -d -s FofProfile | grep -E "playlist|profile|rows" | head -20 || true
             bash scenarios.sh
             (adb shell pidof com.fof.tv > /dev/null && echo RUNNING || echo NOT-RUNNING) | tee alive.txt
             adb logcat -d > logcat.txt
@@ -92,6 +96,7 @@ jobs:
         run: |
           grep -n -A25 "FATAL EXCEPTION" logcat.txt | grep -A25 "com.fof.tv" | head -60 || true
           grep -E "FofPlay|FofCheck|PlaybackException" logcat.txt | tail -80 || true
+          echo "== playlist and profile"; grep -E "FofProfile|PlaylistStore|FofPlaylist" logcat.txt | head -40 || true
           tail -40 fixture.log || true
           # Screens in the log (artifacts are not always reachable): IMG-BEGIN <name> <base64 jpeg> IMG-END
           for f in p_home.png p_tt9000001.png p_tt9000005.png; do
