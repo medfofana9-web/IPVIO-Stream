@@ -469,6 +469,7 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.tileArt(id: Int, c:
 /** Channel card (design): logo, name, running show, start/end time and progress. */
 @Composable
 fun ChannelNowCard(item: Item, modifier: Modifier, onClick: () -> Unit) {
+    MainSampler.firstCard()   // any Home card counts as "home usable" (perf-test: home posters after restart)
     val ctx = LocalContext.current
     var f by remember { mutableStateOf(false) }
     val s by animateFloatAsState(if (f) focusScale(1.06f) else 1f, label = "chnow")
@@ -556,6 +557,7 @@ fun PosterTile(item: Item, modifier: Modifier, onClick: () -> Unit) {
 /** Landscape card (design picture 2): image, title below, genre, seasons or year and ★ rating. */
 @Composable
 fun LandscapeCard(item: Item, modifier: Modifier, onClick: () -> Unit) {
+    MainSampler.firstCard()   // any Home card counts as "home usable" (perf-test: home posters after restart)
     val st = rememberMetaState(item)
     val m = st.meta
     var f by remember { mutableStateOf(false) }
@@ -1097,6 +1099,7 @@ fun Top10Number(rank: Int) {
  */
 @Composable
 fun SpotlightCard(item: Item, modifier: Modifier, onClick: () -> Unit) {
+    MainSampler.firstCard()   // any Home card counts as "home usable" (perf-test: home posters after restart)
     val m = rememberMeta(item)
     val full = rememberFullMeta(item, m)
     var f by remember { mutableStateOf(false) }
