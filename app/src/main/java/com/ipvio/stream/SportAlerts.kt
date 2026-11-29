@@ -24,6 +24,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -360,9 +361,11 @@ private fun CloseGameCard(a: SportAlerts.Alert, g0: SportData.Game) {
                     Text(raw = true, text = "BACK  Not now", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
                 }
             }
-            Box(Modifier.fillMaxWidth().height(4.dp).background(Color(0x1AFFFFFF))) {
-                Box(Modifier.fillMaxWidth(left.value).height(4.dp).background(Color(0xFFE50914)))
-            }
+            // The countdown is read while drawing, not while composing: reading it here recomposed the whole card on
+            // every frame for 12 s, one close game after another (#85, #93: 55 fps on the player with no key pressed)
+            Box(Modifier.fillMaxWidth().height(4.dp).background(Color(0x1AFFFFFF)).drawBehind {
+                drawRect(Color(0xFFE50914), size = size.copy(width = size.width * left.value.coerceIn(0f, 1f)))
+            })
         }
     }
 }

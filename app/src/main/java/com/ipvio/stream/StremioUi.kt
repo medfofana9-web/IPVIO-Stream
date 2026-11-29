@@ -360,21 +360,24 @@ internal fun PlayerSourcePicker(
         // playing) first, the rest behind "Show all"
         val shape = RoundedCornerShape(PT.PanelRadius)
         var showAll by remember { mutableStateOf(false) }
-        val playingSrc = list.firstOrNull { it.key == currentKey }
-        val shown = if (showAll || list.size <= 4) list else (list.take(3) + listOfNotNull(playingSrc)).distinctBy { it.key }
-        val hidden = list.size - shown.size
+        // The list can hold the same stream twice (same addon and label, e.g. two lookups merged): the rows are keyed
+        // by Source.key, and a repeated key crashed the app (#84, "Key … was already used")
+        val all = remember(list) { list.distinctBy { it.key } }
+        val playingSrc = all.firstOrNull { it.key == currentKey }
+        val shown = if (showAll || all.size <= 4) all else (all.take(3) + listOfNotNull(playingSrc)).distinctBy { it.key }
+        val hidden = all.size - shown.size
         Column(
             Modifier.padding(end = 32.dp).width(600.dp).heightIn(max = 600.dp).clip(shape)
                 .background(PT.PanelBg).border(1.dp, Color(0x1AFFFFFF), shape).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text("Sources", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, raw = true)
-            Text(want.title + (if (want.series) "  ·  S${want.season} E${want.ep}" else "") + "  ·  " + list.size + (if (list.size == 1) " source" else " sources"),
+            Text(want.title + (if (want.series) "  ·  S${want.season} E${want.ep}" else "") + "  ·  " + all.size + (if (all.size == 1) " source" else " sources"),
                 color = PT.Hint, fontSize = 15.sp, maxLines = 1, raw = true, modifier = Modifier.padding(bottom = 6.dp))
             if (busy) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Spinner(Accent2, Modifier.size(20.dp)); Text("Opening the source …", color = Muted, fontSize = 14.sp, raw = true)
             }
-            if (list.isEmpty()) Text("No other sources for this title.", color = Muted, fontSize = 15.sp, raw = true)
+            if (all.isEmpty()) Text("No other sources for this title.", color = Muted, fontSize = 15.sp, raw = true)
             val startAt = shown.indexOfFirst { it.key == currentKey }.coerceAtLeast(0)
             androidx.compose.foundation.lazy.LazyColumn(
                 state = androidx.compose.foundation.lazy.rememberLazyListState(maxOf(startAt - 2, 0)),
@@ -386,7 +389,7 @@ internal fun PlayerSourcePicker(
                         if (i == startAt) Modifier.focusRequester(first) else Modifier, active = s.key == currentKey) { onPick(s) }
                 }
                 if (hidden > 0) item(key = "all") {
-                    PPanelRow("Show all " + list.size + " sources", false, chevron = true, raw = true) { showAll = true }
+                    PPanelRow("Show all " + all.size + " sources", false, chevron = true, raw = true) { showAll = true }
                 }
             }
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {

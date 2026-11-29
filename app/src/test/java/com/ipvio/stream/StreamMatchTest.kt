@@ -55,4 +55,11 @@ class StreamMatchTest {
         assertTrue("Dolby Vision" in f && "Atmos" in f && "5.1" in f && "12.4 GB" in f)
         assertEquals(emptyList<String>(), StremioLogic.facts("Stream 1080p"))
     }
+
+    @Test fun accentsAndSymbolsStillMatchAfterTheRegexesAreCompiledOnce() {
+        // #83: words() now uses precompiled patterns; the results must stay the same
+        assertEquals(VERIFIED, StremioLogic.matchCheck("Am\u00e9lie.2001.1080p.BluRay.mkv", false, "Amélie", 2001, 0, 0))
+        assertEquals(VERIFIED, ep("🐧 PenguPlay 🧊 1080p • 2Peckle · 📡 Power S02E02 (2014) • S02E02", 2, 2, "Power", 2014))
+        assertEquals(MISMATCH, ep("Power S02E03 (2014)", 2, 2, "Power", 2014))
+    }
 }

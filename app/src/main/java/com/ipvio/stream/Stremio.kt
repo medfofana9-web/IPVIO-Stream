@@ -301,15 +301,19 @@ object Stremio {
         val qOrder = mapOf(2 to 0, 1 to 1, 3 to 2, 0 to 3)
         // Resuming a saved spot: a server that cannot jump into the file is tried after the others
         val resuming = (AppNav.autoResume?.third ?: 0L) > 0L
+        // The match check runs regexes over each source's text: once per source, not twice per comparison
+        // (#83: a title page froze 3.7 s in matchCheck while sorting the sources)
+        val checked = java.util.IdentityHashMap<Source, Int>()
+        fun fit(s: Source): Int = checked.getOrPut(s) { match(s, w) }
         return l.sortedWith(compareBy<Source>(
             { if (SourceMemory.isWrong(contentId, it.key)) 1 else 0 },
             // Did not start lately (in the player or the background check): after the others, whatever the addon
             { SourceHealth.penalty(contentId, it.key, resuming) },
             // Another title/episode always last, whatever the addon
-            { if (match(it, w) == StremioLogic.MISMATCH) 1 else 0 },
+            { if (fit(it) == StremioLogic.MISMATCH) 1 else 0 },
             // DragonStreams, then Your IPTV, ahead of every other addon
             { StremioLogic.sourcePriority(it.addon) },
-            { -match(it, w) },
+            { -fit(it) },
             { if (it.key == good) 0 else 1 },
             { if (it.hash != null) 1 else 0 },
             { qOrder[it.q] ?: 4 }

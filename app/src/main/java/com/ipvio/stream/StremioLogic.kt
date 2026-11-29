@@ -161,9 +161,13 @@ object StremioLogic {
     private val YEAR = Regex("(?<![0-9])(19[3-9]\\d|20[0-4]\\d)(?![0-9])")
     private val STOP = setOf("the", "a", "an", "and", "of", "de", "la", "le", "el")
 
+    // Compiled once: words() runs for every source on every sort comparison (#83: PatternNative.compileImpl)
+    private val RX_MARKS = Regex("\\p{M}+")
+    private val RX_NOT_WORD = Regex("[^a-z0-9]+")
+
     private fun words(s: String): List<String> =
-        java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
-            .replace("&", " and ").split(Regex("[^a-z0-9]+")).filter { it.isNotEmpty() }
+        java.text.Normalizer.normalize(s.lowercase(), java.text.Normalizer.Form.NFD).replace(RX_MARKS, "")
+            .replace("&", " and ").split(RX_NOT_WORD).filter { it.isNotEmpty() }
 
     /** Season/episode pairs named in a stream's text ("S04E01", "4x01", "Season 4 Episode 1"). */
     fun episodesIn(text: String): Set<Pair<Int, Int>> {

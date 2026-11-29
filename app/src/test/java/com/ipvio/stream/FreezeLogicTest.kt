@@ -44,6 +44,15 @@ class FreezeLogicTest {
         assertTrue(FreezeLogic.idle(listOf(e("android.os.MessageQueue", "nativePollOnce", null, -2))))
     }
 
+    @Test fun theWatchOwnHeartbeatIsNoFreezeLocation() {
+        // #94: the only sample was the heartbeat itself running, i.e. the main thread was already free again
+        assertTrue(FreezeLogic.idle(listOf(
+            e("com.ipvio.stream.FreezeWatch\$\$ExternalSyntheticLambda0", "run", null, 0),
+            e("android.os.Handler", "dispatchMessage", "Handler.java", 958),
+            e("android.os.Looper", "loop", "Looper.java", 200))))
+        assertTrue(!FreezeLogic.idle(listOf(e("com.ipvio.stream.SportData", "normLegacy", "SportData.kt", 537))))
+    }
+
     @Test fun aWatchThreadThatOversleptMeansTheProcessWasPaused() {
         assertTrue(!FreezeLogic.paused(500))
         assertTrue(!FreezeLogic.paused(1_900))

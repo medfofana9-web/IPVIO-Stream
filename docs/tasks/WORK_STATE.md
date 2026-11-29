@@ -1,5 +1,19 @@
 # Work state
 
+## 29 Nov 2026 – daily auto-report run
+- `SportAlerts.CloseGameCard`: countdown read in `drawBehind` instead of composition (#85/#93: the card recomposed every
+  frame, 55 fps on the player; one close game after another on a college Saturday).
+- `SportFavs.has`: `normCached` + a cache for `normLegacy` (#88/#92/#93 samples in `SportData.normLegacy` from
+  `isFavGame` while composing). Same keys, nothing stored changes.
+- `Stremio.rank`: match check memoized per source (IdentityHashMap) instead of twice per comparison;
+  `StremioLogic.words` regexes compiled once (#83). Test case in StreamMatchTest.
+- `PlayerSourcePicker`: list deduplicated by `Source.key` before the keyed LazyColumn (#84 crash).
+- `FreezeLogic.idle`: a sample whose top frame is FreezeWatch's heartbeat counts as idle (#94). Test in FreezeLogicTest.
+- Ran: StreamMatchTest + FreezeLogicTest with kotlinc 2.1 and JUnit 4 (15 tests OK); kotlinc parse of the changed files.
+- Not run here: Gradle, emulator, any TV (CI checks on auto-fix-reports, see the run report).
+- Left open with causes: #49/#56 (GPU-bound navigation, Med's design decision), #50/#80/#89 (player idle redraws),
+  #91/#95 (wait for reports from this version), #92 (PlayerView inflation in DualView), #96 (ambient), #81 (promotion).
+
 ## 29 Nov 2026 – fallback may take a confirmed DragonStreams MP4 (decided by Med)
 - tt9000004 failed again ("No working source"); the new scenario log showed the addon lookup returned Dragon's copy but
   `nextAddonSource` refused it: `StremioLogic.safeForAutomaticPlay` rejected every LAST_RESORT (Dragon MP4) label, while
@@ -15,6 +29,7 @@
 - `perf-test.yml` Summary: `set +e` inside the `{ … } | tee checks.txt` block, so a grep that finds nothing gives a FAIL
   line instead of ending the block. Posters after restart, Live TV guide categories, playlist loaded, smooth Home and
   search finds channels count again for releases (promote.yml needs perf-test passed).
+
 
 ## 28 Nov 2026 (6) – Mac audit fixes (baseline main 21d1ffae9d7d = Mac renderer Med audited)
 - Changed: `SportEvidence.kt` (new, auto-start rule and order), `SportWatch.kt` (uses it; network channel after feeds

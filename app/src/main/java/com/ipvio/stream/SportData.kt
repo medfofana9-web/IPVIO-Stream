@@ -728,7 +728,16 @@ object SportFavs {
 
     fun key(t: SportData.Team) = SportData.norm(t.name)
     private fun legacyKey(t: SportData.Team) = SportData.normLegacy(t.name)
-    fun has(t: SportData.Team) = t.name.isNotBlank() && (key(t) in keys || legacyKey(t) in keys)
+    // has() runs for every game card while composing (Sports page, close-game card, score box): both names are
+    // normalized with regexes, which froze the main thread on Fire TV (#88, #92, #93: SportData.normLegacy). Same
+    // results, each name normalized once.
+    private val legacyCache = java.util.concurrent.ConcurrentHashMap<String, String>()
+    private fun legacyCached(name: String): String {
+        legacyCache[name]?.let { return it }
+        if (legacyCache.size > 5_000) legacyCache.clear()
+        return SportData.normLegacy(name).also { legacyCache[name] = it }
+    }
+    fun has(t: SportData.Team) = t.name.isNotBlank() && (SportData.normCached(t.name) in keys || legacyCached(t.name) in keys)
     fun isFavGame(g: SportData.Game) = !g.solo && (has(g.home) || has(g.away))
 
     fun toggle(c: Context, t: SportData.Team) {

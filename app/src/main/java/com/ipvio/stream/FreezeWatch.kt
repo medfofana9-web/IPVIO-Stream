@@ -102,8 +102,16 @@ object FreezeLogic {
      * Where the main thread is stuck: the first app frames (com.ipvio.*), else the first frames that are not the
      * looper/JDK plumbing, as "File.kt:line method" joined by " < " (innermost first). Empty when nothing useful.
      */
-    /** The main thread is waiting for work (the freeze already ended). */
-    fun idle(trace: List<StackTraceElement>): Boolean = trace.firstOrNull()?.methodName == "nativePollOnce"
+    /**
+     * The main thread is waiting for work, or is running this watch's own heartbeat: either way the freeze already
+     * ended and the sample cannot show what blocked it (#94: "freeze · FreezeWatch$$ExternalSyntheticLambda0 run").
+     */
+    fun idle(trace: List<StackTraceElement>): Boolean {
+        val top = trace.firstOrNull() ?: return false
+        return top.methodName == "nativePollOnce" || top.className.startsWith(BEAT)
+    }
+
+    private const val BEAT = "com.ipvio.stream.FreezeWatch"
 
     /**
      * Raw frames for retracing (R8 renames library classes and moves inlined lines): "class.method(File:line)"
