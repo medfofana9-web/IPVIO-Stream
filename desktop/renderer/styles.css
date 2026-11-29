@@ -96,6 +96,8 @@ input { font: inherit; }
 .card .ph { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 12px; font-weight: 700; font-size: 16px; color: #ddd; background: linear-gradient(160deg, #2a0a0e, #141414); }
 .card:hover { transform: scale(1.07); outline-color: #fff; z-index: 2; box-shadow: 0 10px 30px rgba(0,0,0,.6); }
 .card.wide { width: 320px; aspect-ratio: 16/9; }
+.card .cw-det { position: absolute; top: 8px; right: 8px; z-index: 3; border: 0; border-radius: 6px; padding: 5px 10px; font: 700 12px/1 inherit; background: rgba(0,0,0,.62); color: #fff; cursor: pointer; opacity: 0; transition: opacity .15s; }
+.card:hover .cw-det, .card:focus-within .cw-det, .card .cw-det:focus { opacity: 1; }
 .card .cap { position: absolute; left: 0; right: 0; bottom: 0; padding: 26px 12px 10px; background: linear-gradient(0deg, rgba(0,0,0,.9), transparent); font-size: 14px; font-weight: 700; }
 .card .cap div { color: #bbb; font-weight: 500; font-size: 12px; margin-top: 2px; }
 .card .prog { position: absolute; left: 10px; right: 10px; bottom: 6px; height: 4px; background: rgba(255,255,255,.4); border-radius: 2px; overflow: hidden; }

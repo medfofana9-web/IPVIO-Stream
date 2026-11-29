@@ -54,8 +54,8 @@ import androidx.compose.ui.window.Dialog
 object SportWatch {
     /** [why]: 0 = chosen by hand, 1 = TV guide, 2 = channel name, 3 = network, 4 = team channel, 5 = learned. [show] = detail text. */
     class Hit(val ch: Item, val why: Int, val show: String) {
-        /** Hand pick, guide, channel name, ESPN-listed network, team channel and learned pick play automatically; 6 (rights guesses) stays manual. */
-        val autoEligible: Boolean get() = why in 0..5
+        /** Hand pick, guide, channel name and ESPN-listed network play automatically; team, learned and guesses stay manual ([SportEvidence]). */
+        val autoEligible: Boolean get() = SportEvidence.autoEligible(why)
     }
 
     /**
@@ -63,7 +63,7 @@ object SportWatch {
      * then event channels naming both teams, then TV guide matches (a guide entry can be wrong: a channel listed the
      * game but showed another match), learned picks, team channels, guesses.
      */
-    private fun prio(why: Int) = when (why) { 0 -> 0; 3 -> 1; 2 -> 2; 1 -> 3; 5 -> 4; 4 -> 5; else -> 6 }
+    private fun prio(why: Int) = SportEvidence.prio(why)
 
     /** Sports shows from the TV guide (now and the next 48 h), computed by the hub once a minute. */
     @Volatile var slots: List<SportLogic.Slot> = emptyList()
@@ -256,8 +256,8 @@ object SportWatch {
 
     /** 0 = a channel of a network listed for the game that is sure to show it (event feed naming both teams, or the network itself). */
     private fun netRank(g: SportData.Game, h: Hit): Int {
+        // Only feeds that name the game get the network boost; the network channel itself follows them (it may show another game)
         if (g.nets.isEmpty()) return 1
-        if (h.why == 3) return 0
         if (h.why != 2 && h.why != 1) return 1
         val ck = SportNet.key(SportNet.stripPrefix(h.ch.title))
         return if (SportNet.keys(g.nets).any { k -> k.length >= 3 && ck.contains(k) }) 0 else 1
@@ -285,7 +285,7 @@ object SportWatch {
      * Never channels of other matches.
      */
     fun pickerChannels(g: SportData.Game, live: List<Item>): List<Item> =
-        resolve(g, live).filter { it.autoEligible || it.show.endsWith(" feed") }.map { it.ch }
+        resolve(g, live).filter { it.autoEligible || it.why in 4..5 || it.show.endsWith(" feed") }.map { it.ch }
 
     fun resolve(g: SportData.Game, live0: List<Item>): List<Hit> {
         // Today's channel names from the provider (event channels are renamed every day)

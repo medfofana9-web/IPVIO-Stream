@@ -1,5 +1,17 @@
 # Work state
 
+## 28 Nov 2026 (6) – Mac audit fixes (baseline main 21d1ffae9d7d = Mac renderer Med audited)
+- Changed: `SportEvidence.kt` (new, auto-start rule and order), `SportWatch.kt` (uses it; network channel after feeds
+  naming both teams; picker keeps team/learned hits), `SportSession.kt` (MAX_AUTO = 4 automatic feed changes per game),
+  `PlayerScreen.kt` (message "matched feed for this game didn't play"), `ScoreSpoilerLogic.kt` (new),
+  `SportAlerts.kt` (score box off by default; score popups filtered in playback), `MultiView.kt` (tile score gated),
+  `MainActivity.kt` (Back cancels a pending Resume), `desktop/renderer/app.js` + `styles.css` (game feeds, failover,
+  score bar, play token, Continue Watching resume), `desktop/test/sports-feed.test.js` (new fixture test).
+- Ran: ScoreSpoilerLogicTest, SportEvidenceTest, SportsStartupLogicTest (kotlinc + JUnit, no Android SDK here);
+  `node desktop/test/sports-feed.test.js`; `node --check app.js`; kotlinc parse check of the changed Android files.
+- Not run: Gradle build, emulator workflows, any device (onn 4K, Fire Stick, Mac app install). See the session report.
+- Open: frame pacing / D-pad profiling on devices, TiviMate comparison, sync conflict tests, guide labels.
+
 ## 28 Nov 2026 (6) – search list scrolled down after typing (Med)
 - Cause: the LazyColumn keeps the first visible keyed item in place; Live TV (playlist, instant) arrived before the
   catalog rows that are inserted above it, so "best"/"cmm" ended up above the viewport. The 1.3.297 fix only scrolled
