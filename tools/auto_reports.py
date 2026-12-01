@@ -160,7 +160,29 @@ if not KEY:
     print("FOF_SUPABASE_SERVICE_KEY is not set - nothing to do")
     sys.exit(0)
 
-since = (datetime.datetime.utcnow() - datetime.timedelta(hours=HOURS)).strftime("%Y-%m-%dT%H:%M:%SZ")
+def last_scheduled_start():
+    """Start time of the previous successful scheduled run, or None. GitHub runs the hourly schedule only every few
+    hours at times (29-30 Nov: 6-9 h apart), so a fixed 2 h window lost reports, e.g. the freeze that held 1.3.309."""
+    r = gh("api", f"repos/{REPO}/actions/workflows/auto-reports.yml/runs?event=schedule&status=success&per_page=5")
+    try:
+        runs = json.loads(r.stdout or "{}").get("workflow_runs", [])
+    except ValueError:
+        return None
+    me = os.environ.get("GITHUB_RUN_ID", "")
+    for run in runs:
+        if str(run.get("id")) != me and run.get("run_started_at"):
+            return datetime.datetime.strptime(run["run_started_at"], "%Y-%m-%dT%H:%M:%SZ")
+    return None
+
+
+now = datetime.datetime.utcnow()
+start = now - datetime.timedelta(hours=HOURS)
+if os.environ.get("GITHUB_EVENT_NAME") == "schedule" and not DRY:
+    prev = last_scheduled_start()
+    # Read from the previous run's start on (at most 72 h back): no gap and no report posted twice
+    if prev is not None:
+        start = max(prev, now - datetime.timedelta(hours=72))
+since = start.strftime("%Y-%m-%dT%H:%M:%SZ")
 q = urllib.parse.urlencode({"select": "kind,version,device,profile,happened_at", "happened_at": "gte." + since,
                             "order": "happened_at.desc", "limit": "1500"})
 req = urllib.request.Request(f"{URL}/rest/v1/fof_reports?{q}", headers={"apikey": KEY, "Authorization": "Bearer " + KEY})

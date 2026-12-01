@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The main player's picture (PlayerScreen). Same as Media3's default PlayerView, but its inner layout
+     (fof_player_content) has no controller placeholder, so PlayerView does not build the hidden PlayerControlView
+     (two freezes of 2.7-3.0 s on Fire TV when opening the player: PlayerControlView.<init> and
+     HorizontalScrollView/EdgeEffect inflation, PlayerScreen.kt). The app draws its own controls in Compose. -->
+<androidx.media3.ui.PlayerView xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    app:player_layout_id="@layout/fof_player_content"
+    app:use_controller="false"
+    app:show_buffering="never"
+    app:keep_content_on_player_reset="true" />

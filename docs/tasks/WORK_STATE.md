@@ -1,5 +1,21 @@
 # Work state
 
+## 1 Dec 2026 – daily auto-report run
+- #81 held 1.3.309 for one freeze that never became an issue: `auto_reports.py` read only the last 2 h, but GitHub ran
+  the hourly schedule every 6-9 h (29-30 Nov). Found with a dry run over 60 h (workflow_dispatch hours=60 dry_run=1).
+- Freeze (30 Nov 02:22, Fire TV, up 0m, 3.0 s on tab0/detail): `PlayerScreen.kt:2141` `PlayerView(c)` inflates
+  `PlayerControlView` (HorizontalScrollView/EdgeEffect); same cause as the 1.3.298 freeze at PlayerScreen.kt:2069
+  (`PlayerControlView.<init>`). Fix: `res/layout/fof_player_view.xml` (PlayerView with `player_layout_id`) +
+  `fof_player_content.xml` (Media3 1.11.1 `exo_player_view.xml` without the controller placeholder and the unused error
+  text). Checked in the Media3 1.11.1 source: no placeholder → `controller = null`; every controller use is null-safe.
+- `auto_reports.py`: scheduled runs read from the previous successful scheduled run's start (max 72 h).
+- Not covered by a new scenario: every existing playback scenario opens the main player and needs a picture near 1:00.
+- Ran: `py_compile` of auto_reports.py, XML parse of the two layouts. Not run: Gradle, emulator, any TV.
+- Seen in the 60 h dry run, no issue (filed by the next scheduled run or not app-caused): addon "111477 stremio" HTTP 429
+  (the addon's server limits requests), PenguPlay cannot seek (addon server; SourceHealth already orders it last for
+  Resume), "no channel ahead" for 3 games (not in the playlist), background memory closes (not alerts), idle-draw on the
+  player with `LoadLine` (StremioUi.kt:441, 50 fps during a 2.4 h live game; low confidence, one app sample).
+
 ## 29 Nov 2026 (2) – remaining report fixes (Med: "fix what needs to be fixed")
 - `DualView.kt`: `SecondStream` uses `VideoOnlyView` (FrameLayout > AspectRatioFrameLayout > SurfaceView, aspect from
   `onVideoSizeChanged`) instead of Media3 `PlayerView`, whose constructor always builds `PlayerControlView` (checked in

@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased – Player opens without the hidden control bar (1 Dec 2026)
+
+- The player no longer builds Media3's hidden control bar when it opens; it shows the video and subtitles as before.
+  Opening a title froze for 2.7-3.0 s on the Fire TV right after a restart (1.3.298 and 1.3.309; this freeze held
+  1.3.309 on the early channel, #81).
+- Problem reports: the hourly report job now reads every report since its previous run instead of only the last 2 hours
+  (GitHub ran it only every 6-9 hours, so reports were lost, among them the freeze above).
+
 ## Unreleased – Lighter preview pictures, caption count in reports (29 Nov 2026)
 
 - Sports and Live TV previews, Multi view tiles and the second picture no longer build a hidden control bar for every

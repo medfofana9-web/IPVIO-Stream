@@ -2138,11 +2138,12 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         val subPad = remember { floatArrayOf(-1f) }
         AndroidView(
             factory = { c ->
-                PlayerView(c).apply {
+                // From fof_player_view.xml: no controller placeholder, so the hidden PlayerControlView is not built
+                // (2.7-3.0 s freezes on Fire TV when the player opened). No controls, no buffering spinner, and the last
+                // picture stays while the stream reopens at the same spot (adding or timing subtitles), as before.
+                (android.view.LayoutInflater.from(c).inflate(R.layout.fof_player_view, android.widget.FrameLayout(c), false) as PlayerView).apply {
                     useController = false
                     setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
-                    // Keep the last picture while the stream reopens at the same spot (adding or timing subtitles), instead
-                    // of a black screen
                     setKeepContentOnPlayerReset(true)
                     this.player = player
                 }
