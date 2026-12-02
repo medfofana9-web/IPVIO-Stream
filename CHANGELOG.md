@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased – Premium look on Mac, iPhone and web (1 Dec 2026)
+
+- Apple-style finish: system font, pill buttons, frosted-glass bars, sheets, toasts and player controls.
+- Menu: a centered top bar on the Mac; a floating glass tab bar on phones with five tabs (Home, Sports, Live TV,
+  Library, Search). Library holds Movies, TV Shows, My List, Calendar, Downloads, sharing and profile switching.
+- One drawn icon set replaces text symbols and emoji.
+- Only real information on titles: the made-up "% Match" score and the fixed "HD" tag are gone; Play says
+  "Resume S1 E4" when a show is started. "Continue Watching for <name>" is now "Up Next".
+
 ## Unreleased – Player opens without the hidden control bar (1 Dec 2026)
 
 - The player no longer builds Media3's hidden control bar when it opens; it shows the video and subtitles as before.

@@ -181,7 +181,7 @@ function showWho() {
   // profile what it was last watching
   const lockOf = p => acct.pins[p.id] && acct.pins[p.id].pin_set;
   $('#app').innerHTML = `<div class="center who wv"><div class="wwall" id="wwall"></div><div class="wshade"></div><div class="wordmark">FOF TV</div><h1>Who's watching?</h1>
-    <div class="tiles">${acct.profiles.map((p, i) => `<button class="tile" data-i="${i}"><div class="av">${avatarHtml(p, i)}</div><span class="wn">${esc(p.name || 'Profile')}</span>${lockOf(p) ? '<div class="lock">&#x1F512; PIN</div>' : ''}<div class="wc" data-p="${esc(p.id)}"></div></button>`).join('')}</div>
+    <div class="tiles">${acct.profiles.map((p, i) => `<button class="tile" data-i="${i}"><div class="av">${avatarHtml(p, i)}</div><span class="wn">${esc(p.name || 'Profile')}</span>${lockOf(p) ? '<div class="lock"><i class=ic-lock></i>PIN</div>' : ''}<div class="wc" data-p="${esc(p.id)}"></div></button>`).join('')}</div>
     <button class="wso" id="so">Sign out</button></div>`;
   document.querySelectorAll('.tile').forEach(b => b.onclick = () => pickProfile(acct.profiles[+b.dataset.i]));
   $('#so').onclick = signOut;
@@ -282,32 +282,35 @@ const ttOf = id => (String(id || '').replace(/^stremio:/, '').match(/^tt\d+/) ||
 
 // ------------------------------------------------------------------ shell: left rail like the TV
 const ICONS = {
-  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>',
-  home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11 12 4l9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></svg>',
-  shows: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="6" width="18" height="13" rx="2"/><path d="m8 2 4 4 4-4"/></svg>',
-  movies: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M7 3v18M17 3v18M3 8h4M3 16h4M17 8h4M17 16h4"/></svg>',
-  sports: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></svg>',
-  mylist: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14"/></svg>',
-  calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg>',
-  live: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19 5a10 10 0 0 1 0 14M5 19A10 10 0 0 1 5 5"/></svg>',
-  downloads: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></svg>'
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="10.5" cy="10.5" r="6.5"/><path d="m15.5 15.5 5 5"/></svg>',
+  home: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M11.1 2.9a1.4 1.4 0 0 1 1.8 0l8 6.6c.3.3.5.7.5 1.1V19a2 2 0 0 1-2 2h-4.2v-6.2h-6.4V21H4.6a2 2 0 0 1-2-2v-8.4c0-.4.2-.8.5-1.1z"/></svg>',
+  shows: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8.3 2.6 12 5.6l3.7-3 1.2 1.4L14.6 6H19a3 3 0 0 1 3 3v8.5a3 3 0 0 1-3 3H5a3 3 0 0 1-3-3V9a3 3 0 0 1 3-3h4.4L7.1 4z"/></svg>',
+  movies: '<svg viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zm-.5 3.5v2h2v-2zm0 4.5v2h2v-2zm0 4.5v2h2v-2zm11-9v2h2v-2zm0 4.5v2h2v-2zm0 4.5v2h2v-2z"/></svg>',
+  sports: '<svg viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm-1 2.1a8 8 0 0 0-4.3 1.8A9.9 9.9 0 0 1 9 11h2zm2 0V11h2a9.9 9.9 0 0 1 2.3-5.1A8 8 0 0 0 13 4.1zM18.7 7.3A7.9 7.9 0 0 0 17 11h2.9a8 8 0 0 0-1.2-3.7zM5.3 7.3A8 8 0 0 0 4.1 11H7a7.9 7.9 0 0 0-1.7-3.7zM4.1 13a8 8 0 0 0 1.2 3.7A7.9 7.9 0 0 0 7 13zm2.6 5.1A8 8 0 0 0 11 19.9V13H9a9.9 9.9 0 0 1-2.3 5.1zM13 19.9a8 8 0 0 0 4.3-1.8A9.9 9.9 0 0 1 15 13h-2zm5.7-3.2a8 8 0 0 0 1.2-3.7H17a7.9 7.9 0 0 0 1.7 3.7z"/></svg>',
+  mylist: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 2.5h10A2.5 2.5 0 0 1 19.5 5v15.6c0 .8-.9 1.3-1.6.8L12 17.3l-5.9 4.1c-.7.5-1.6 0-1.6-.8V5A2.5 2.5 0 0 1 7 2.5z"/></svg>',
+  calendar: '<svg viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M7 2.5a1 1 0 0 1 1 1V5h8V3.5a1 1 0 1 1 2 0V5h.5A2.5 2.5 0 0 1 21 7.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18.5v-11A2.5 2.5 0 0 1 5.5 5H6V3.5a1 1 0 0 1 1-1zM5 10v8.5c0 .3.2.5.5.5h13c.3 0 .5-.2.5-.5V10z"/></svg>',
+  live: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/></svg>',
+  library: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="9" width="18" height="12" rx="2.6"/><rect x="5" y="5.5" width="14" height="2" rx="1"/><rect x="7" y="2.5" width="10" height="1.8" rx=".9"/></svg>',
+  downloads: '<svg viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm1 5.5a1 1 0 1 0-2 0v6.1l-2.3-2.3a1 1 0 0 0-1.4 1.4l4 4a1 1 0 0 0 1.4 0l4-4a1 1 0 0 0-1.4-1.4L13 13.6z"/></svg>'
 };
 // The same screens run as the phone web app (no Mac shell there)
 const WEB = !window.fof && !NATIVE;
 const HERE = NATIVE ? 'iPhone' : WEB ? 'phone' : 'Mac';
 const DL = window.fof && window.fof.downloads;
-const NAV = [['search', 'Search'], ['home', 'Home'], ['shows', 'TV Shows'], ['movies', 'Movies'], ['sports', 'Sports'], ['calendar', 'Calendar'], ['live', 'Live TV'], ['mylist', 'My List'], ...(DL ? [['downloads', 'Downloads']] : [])];
+const NAV = [['search', 'Search'], ['home', 'Home'], ['shows', 'TV Shows'], ['movies', 'Movies'], ['sports', 'Sports'], ['calendar', 'Calendar'], ['live', 'Live TV'], ['mylist', 'My List'], ['library', 'Library'], ...(DL ? [['downloads', 'Downloads']] : [])];
 let current = 'home';
 const navStack = [];
 
 function renderShell(tab) {
   const p = acct.profile;
-  $('#app').innerHTML = `<div class="shell"><nav class="rail"><img class="mark" src="mark.png">
-    ${NAV.map(([k, l]) => `<a data-k="${k}" class="${k === tab ? 'on' : ''}">${ICONS[k]}<span>${l}</span></a>`).join('')}
+  $('#app').innerHTML = `<div class="shell"><nav class="rail"><img class="mark" src="mark.png"><div class="tabs">
+    ${NAV.map(([k, l]) => `<a data-k="${k}" class="${k === tab ? 'on' : ''}" title="${l}">${ICONS[k]}<span>${l}</span></a>`).join('')}</div><div class="tend">
     <a class="shr" id="shr"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg><span></span></a>
-    <a class="me" id="me" title="Switch profile"><div class="av">${avatarHtml(p, 0)}</div><span>${esc(p.name)}</span></a></nav>
+    <a class="me" id="me" title="Switch profile"><div class="av">${avatarHtml(p, 0)}</div><span>${esc(p.name)}</span></a></div></nav>
     <main class="page" id="page"></main></div>`;
   document.querySelectorAll('.rail a[data-k]').forEach(a => a.onclick = () => go(a.dataset.k));
+  // The bar turns to frosted glass once the page scrolls under it
+  $('#page').addEventListener('scroll', e => { const n = $('.rail'); if (n) n.classList.toggle('solid', e.target.scrollTop > 8); }, { passive: true });
   $('#me').onclick = () => { acct.profile = null; store.del('profile'); showWho(); };
   const shr = () => { const on = sharing(), a = $('#shr'); a.classList.toggle('off', !on); a.title = on ? 'Sharing what you watch with your other profiles. Click to stop.' : 'Not sharing what you watch. Click to share.'; $('span', a).textContent = on ? 'Sharing' : 'Private'; };
   shr(); $('#shr').onclick = () => { const on = !sharing(); store.set(shareKey(), on); acct.shareW = on; saveProfile(files => { (files.fof_share = files.fof_share || {}).watching = ['b', on]; }).catch(() => {}); if (!on && acct.profile) sb('/rest/v1/fof_presence?profile_id=eq.' + acct.profile.id, { method: 'DELETE' }).catch(() => {}); shr(); toast(on ? 'Others on your account can see what you watch' : 'What you watch is private now'); };
@@ -316,8 +319,9 @@ function renderShell(tab) {
 }
 function go(tab, arg) {
   current = tab; setGlow(null);
-  document.querySelectorAll('.rail a[data-k]').forEach(a => a.classList.toggle('on', a.dataset.k === tab));
-  const pg = $('#page'); pg.scrollTop = 0;
+  document.querySelectorAll('.rail a[data-k]').forEach(a => a.classList.toggle('on', a.dataset.k === tab || (a.dataset.k === 'library' && LIB_TABS.includes(tab))));
+  const pg = $('#page'); pg.scrollTop = 0; pg.dataset.tab = tab;
+  const n = $('.rail'); if (n) n.classList.remove('solid');
   if (tab === 'home') renderHome(pg);
   else if (tab === 'movies') renderCategory(pg, 'movie');
   else if (tab === 'shows') renderCategory(pg, 'series');
@@ -328,6 +332,20 @@ function go(tab, arg) {
   else if (tab === 'search') renderSearch(pg);
   else if (tab === 'downloads') renderDownloads(pg);
   else if (tab === 'detail') renderDetail(pg, arg);
+  else if (tab === 'library') renderLibrary(pg);
+}
+// Phones keep five tabs (Home, Sports, Live TV, Library, Search); Library holds the rest, like the Apple TV app
+const LIB_TABS = ['movies', 'shows', 'mylist', 'calendar', 'downloads'];
+function renderLibrary(pg) {
+  const row = (k, l, sub) => `<button class="lrow" data-k="${k}"><span class="li">${ICONS[k] || ''}</span><span class="lt"><b>${l}</b>${sub ? `<small>${sub}</small>` : ''}</span><i class=ic-chevr></i></button>`;
+  const p = acct.profile || {};
+  pg.innerHTML = `<div class="lib"><h1>Library</h1>
+    <div class="lgrp">${row('movies', 'Movies')}${row('shows', 'TV Shows')}${row('mylist', 'My List', acct.mylist.length ? acct.mylist.length + ' saved' : '')}${row('calendar', 'Calendar')}${DL ? row('downloads', 'Downloads') : ''}</div>
+    <div class="lgrp"><button class="lrow" id="lshare"><span class="li"><i class=ic-eye></i></span><span class="lt"><b>Share what I watch</b><small>${sharing() ? 'On · other profiles can see it' : 'Off'}</small></span><span class="sw ${sharing() ? 'on' : ''}"><i></i></span></button>
+    <button class="lrow" id="lwho"><span class="li av">${avatarHtml(p, 0)}</span><span class="lt"><b>${esc(p.name || 'Profile')}</b><small>Switch profile</small></span><i class=ic-chevr></i></button></div></div>`;
+  pg.querySelectorAll('.lrow[data-k]').forEach(b => b.onclick = () => go(b.dataset.k));
+  $('#lshare').onclick = () => { const s = $('#shr'); if (s) s.click(); setTimeout(() => current === 'library' && renderLibrary(pg), 50); };
+  $('#lwho').onclick = () => $('#me').click();
 }
 function openTitle(type, id, play) { navStack.push(current); go('detail', { type, id, play: !!play }); }
 
@@ -344,7 +362,7 @@ function cardHtml(m, type, opts = {}) {
 }
 function rowHtml(title, inner, more) {
   return `<section class="row"><h2>${esc(title)}</h2>
-    <div class="strip"><button class="arrow l">&#x2039;</button><div class="track">${inner}${more ? `<div class="card nv seeall" data-more="${esc(more)}" tabindex="0">See all</div>` : ''}</div><button class="arrow r">&#x203A;</button></div></section>`;
+    <div class="strip"><button class="arrow l"><i class=ic-chevl></i></button><div class="track">${inner}${more ? `<div class="card nv seeall" data-more="${esc(more)}" tabindex="0">See all</div>` : ''}</div><button class="arrow r"><i class=ic-chevr></i></button></div></section>`;
 }
 function wireRows(root) {
   root.querySelectorAll('.strip').forEach(s => {
@@ -365,11 +383,11 @@ function wireRows(root) {
 function heroHtml(m, type, idx, total) {
   const tt = ttOf(m.id);
   return `<div class="hero"><div class="bg" style="background-image:url('${esc(m.background || (tt ? bgOf(tt) : ''))}')"></div><div class="shade"></div>
-    <div class="info"><div class="kicker"><b>F</b>${type === 'series' ? 'SERIES' : 'FILM'}</div>
+    <div class="info">
       ${tt ? `<img class="logo" src="${esc(logoOf(tt))}" onerror="this.outerHTML='<h1 class=htitle>${esc(m.name).replace(/'/g, '&#39;')}</h1>'">` : `<h1 class="htitle">${esc(m.name)}</h1>`}
-      <div class="meta">${m.imdbRating ? `<span class="match">${matchPct(m)}% Match</span>` : ''}<span>${esc(m.releaseInfo || m.year || '')}</span>${(m.genres || []).slice(0, 2).map(g => `<span>${esc(g)}</span>`).join('')}<span class="q">HD</span></div>
+      <div class="meta">${m.imdbRating ? `` : ''}<span>${esc(m.releaseInfo || m.year || '')}</span>${(m.genres || []).slice(0, 2).map(g => `<span>${esc(g)}</span>`).join('')}</div>
       <p class="desc">${esc(m.description || '')}</p>
-      <div class="btns"><button class="btn primary" id="hplay">&#x25B6;&nbsp; Play</button><button class="btn" id="hinfo">&#x24D8;&nbsp; More Info</button></div>
+      <div class="btns"><button class="btn primary" id="hplay"><i class=ic-play></i>Play</button><button class="btn" id="hinfo">Details</button></div>
     </div>${total > 1 ? `<div class="dots">${Array.from({ length: total }, (_, i) => `<i class="${i === idx ? 'on' : ''}"></i>`).join('')}</div>` : ''}</div>`;
 }
 // Netflix: after a few seconds on the big picture the trailer fades in over it, muted, and loops
@@ -395,7 +413,7 @@ function matchPct(m) { const r = parseFloat(m.imdbRating); return isNaN(r) ? 90 
 
 function continueRow() {
   if (!acct.watch.length) return '';
-  return rowHtml('Continue Watching for ' + acct.profile.name, acct.watch.slice(0, 20).map((w, i) => {
+  return rowHtml('Up Next', acct.watch.slice(0, 20).map((w, i) => {
     const tt = ttOf(w.id); const pr = w.dur > 0 && !w.next ? Math.min(100, Math.round(w.pos * 100 / w.dur)) : 0;
     const sub = w.s || w.e ? `S${w.s} E${w.e}${w.next ? ' · Up next' : ''}` : (w.dur ? Math.max(1, Math.round((w.dur - w.pos) / 60000)) + ' min left' : '');
     return `<div class="card wide" data-w="${i}"><div class="ph">${esc(w.title)}</div>${tt ? `<img loading="lazy" src="${esc(bgOf(tt))}" onerror="if(!this.dataset.p){this.dataset.p=1;this.src='${esc(posterOfId(tt))}'}else this.remove()">` : ''}
@@ -426,7 +444,7 @@ function handoff(pg) {
   if (!w || !tt || w.next || !w.ts || Date.now() - w.ts > 60 * 60 * 1000 || (w.dur && w.pos > w.dur * 0.93)) return;
   const b = document.createElement('div'); b.className = 'handoff';
   const left = w.dur ? Math.max(1, Math.round((w.dur - w.pos) / 60000)) + ' min left' : '';
-  b.innerHTML = `<img src="${esc(bgOf(tt))}" onerror="this.remove()"><div class="hx"><small>KEEP WATCHING ON THIS ${HERE.toUpperCase()}</small><b>${esc(w.title)}</b><span>${esc(left)}</span></div><button class="btn primary">&#x25B6;&nbsp; Resume</button><button class="x" title="Close">&#x2715;</button>`;
+  b.innerHTML = `<img src="${esc(bgOf(tt))}" onerror="this.remove()"><div class="hx"><small>Keep watching on this ${HERE}</small><b>${esc(w.title)}</b><span>${esc(left)}</span></div><button class="btn primary"><i class=ic-play></i>Resume</button><button class="x" title="Close"><i class=ic-x></i></button>`;
   document.body.appendChild(b);
   setTimeout(() => b.classList.add('on'), 50);
   const close = () => { b.classList.remove('on'); setTimeout(() => b.remove(), 300); };
@@ -496,7 +514,7 @@ async function drawWatchNow() {
   const ini = esc(String(w.name || '?').slice(0, 1).toUpperCase());
   box.innerHTML = `<div class="wnb"><span class="wnav">${ini}</span><div class="wnart" style="${img ? `background-image:url('${esc(img)}')` : ''}"><i style="width:${pr}%"></i></div>
     <div class="wntx"><small><b class="wndot"></b>${esc(w.name)} is watching now${w.device ? ' · ' + esc(w.device) : ''}</small><h3>${esc(w.title)}</h3><span>${[w.season || w.ep ? `S${w.season} E${w.ep}` : '', left ? left + ' min left' : ''].filter(Boolean).join(' · ')}</span></div>
-    ${tt ? `<button class="btn primary" id="wnjoin">&#x25B6;&nbsp; Join ${esc(w.name)}</button>` : '<span class="wnna">Opens on the TV</span>'}</div>`;
+    ${tt ? `<button class="btn primary" id="wnjoin"><i class=ic-play></i>Join ${esc(w.name)}</button>` : '<span class="wnna">Opens on the TV</span>'}</div>`;
   const j = $('#wnjoin'); if (j) j.onclick = () => openTitle(w.season || w.ep ? 'series' : 'movie', tt);
 }
 (function wnStyle() {
@@ -602,15 +620,14 @@ async function renderDetail(pg, { type, id, play }) {
   let season = resume && resume.s && seasons.includes(resume.s) ? resume.s : seasons[0];
   const runtime = m.runtime ? esc(m.runtime) : '';
   pg.innerHTML = `<div class="detail"><div class="hero"><div class="bg" style="background-image:url('${esc(m.background || bgOf(id))}')"></div><div class="shade"></div>
-    <div class="info"><button class="btn" id="back" style="margin-bottom:22px;height:40px;padding:0 16px">&#x2190; Back</button>
-      <div class="kicker"><b>F</b>${type === 'series' ? 'SERIES' : 'FILM'}</div>
+    <div class="info"><button class="btn gl round" id="back" title="Back" aria-label="Back"><i class=ic-chevl></i></button>
       <img class="logo" src="${esc(m.logo || logoOf(id))}" onerror="this.outerHTML='<h1 class=htitle>${esc(m.name).replace(/'/g, '&#39;')}</h1>'">
-      <div class="meta">${m.imdbRating ? `<span class="match">${matchPct(m)}% Match</span>` : ''}<span>${esc(m.releaseInfo || m.year || '')}</span>${runtime ? `<span>${runtime}</span>` : ''}${seasons.length ? `<span>${seasons.length} Season${seasons.length > 1 ? 's' : ''}</span>` : ''}${m.imdbRating ? `<span>IMDb ${esc(m.imdbRating)}</span>` : ''}<span class="q">HD</span></div>
+      <div class="meta">${m.imdbRating ? `` : ''}<span>${esc(m.releaseInfo || m.year || '')}</span>${runtime ? `<span>${runtime}</span>` : ''}${seasons.length ? `<span>${seasons.length} Season${seasons.length > 1 ? 's' : ''}</span>` : ''}${m.imdbRating ? `<span>IMDb ${esc(m.imdbRating)}</span>` : ''}</div>
       <p class="desc">${esc(m.description || '')}</p>
-      <div class="btns"><button class="btn primary" id="dplay">&#x25B6;&nbsp; ${resume ? (resume.s ? `Resume S${resume.s} E${resume.e}` : 'Resume') : 'Play'}</button><button class="btn" id="mlb">${acct.mylist.includes('stremio:' + id) ? '&#x2713;&nbsp; My List' : '+&nbsp; My List'}</button>${m.trailers && m.trailers.length ? '<button class="btn" id="trl">Trailer</button>' : ''}</div>
+      <div class="btns"><button class="btn primary" id="dplay"><i class=ic-play></i>${resume ? (resume.s ? `Resume S${resume.s} E${resume.e}` : 'Resume') : 'Play'}</button><button class="btn" id="mlb">${acct.mylist.includes('stremio:' + id) ? '<i class=ic-check></i>In My List' : '<i class=ic-plus></i>My List'}</button>${m.trailers && m.trailers.length ? '<button class="btn" id="trl">Trailer</button>' : ''}</div>
       <div class="cast">${(m.genres || []).length ? `<b>Genres:</b> ${esc(m.genres.join(', '))}<br>` : ''}${(m.cast || []).length ? `<b>Cast:</b> ${esc(m.cast.slice(0, 6).join(', '))}` : ''}</div>
     </div></div>
-    ${type === 'series' ? `<div class="section epc"><h3>Episodes</h3><div class="seasons" id="seasons"></div><div class="strip"><button class="arrow l">&#x2039;</button><div class="track" id="eplist"></div><button class="arrow r">&#x203A;</button></div><div class="epinfo" id="epinfo"></div></div>` : ''}
+    ${type === 'series' ? `<div class="section epc"><h3>Episodes</h3><div class="seasons" id="seasons"></div><div class="strip"><button class="arrow l"><i class=ic-chevl></i></button><div class="track" id="eplist"></div><button class="arrow r"><i class=ic-chevr></i></button></div><div class="epinfo" id="epinfo"></div></div>` : ''}
     <div id="more"></div><div style="height:60px"></div></div>`;
   $('#back').onclick = () => go(navStack.pop() || 'home');
   trailerIn($('.detail .hero', pg), type, id);
@@ -619,7 +636,7 @@ async function renderDetail(pg, { type, id, play }) {
     const ep = type === 'series' ? (resume && resume.s ? { season: resume.s, episode: resume.e } : (m.videos || []).filter(v => v.season === season).sort((a, b) => a.episode - b.episode)[0]) : null;
     if (type !== 'series' || ep) setTimeout(() => streamsFor({ type, id, season: ep && ep.season, episode: ep && ep.episode }).catch(() => {}), 300);
   }
-  $('#mlb').onclick = async () => { const on = await toggleMyList('stremio:' + id); $('#mlb').innerHTML = on ? '&#x2713;&nbsp; My List' : '+&nbsp; My List'; toast(on ? 'Added to My List' : 'Removed from My List', 1800); };
+  $('#mlb').onclick = async () => { const on = await toggleMyList('stremio:' + id); $('#mlb').innerHTML = on ? '<i class=ic-check></i>In My List' : '<i class=ic-plus></i>My List'; toast(on ? 'Added to My List' : 'Removed from My List', 1800); };
   if (m.trailers && m.trailers.length) $('#trl').onclick = () => window.open('https://www.youtube.com/watch?v=' + m.trailers[0].source);
   const epsOf = s => (m.videos || []).filter(v => v.season === s).sort((a, b) => a.episode - b.episode);
   // Same as the TV (layout C): seasons across the top, one row of wide episode cards with the title on the picture,
@@ -790,21 +807,21 @@ async function sources(req) {
   const bg = document.createElement('div'); bg.className = 'sheet-bg';
   const label = req.type === 'series' ? `${req.name} · S${req.season} E${req.episode}` : req.name;
   const skel = '<div class="skel"></div>'.repeat(6);
-  bg.innerHTML = `<div class="sheet"><button class="sx" title="Close">&#x2715;</button><small class="kick">Sources</small><h2>${esc(label)}</h2><div class="sub">Looking…</div>${skel}</div>`;
+  bg.innerHTML = `<div class="sheet"><button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">Sources</small><h2>${esc(label)}</h2><div class="sub">Looking…</div>${skel}</div>`;
   document.body.appendChild(bg);
   requestAnimationFrame(() => bg.classList.add('on'));
   const shut = () => { bg.remove(); document.removeEventListener('keydown', close); };
   bg.onclick = e => { if (e.target === bg || e.target.closest('.sx')) shut(); };
   const close = e => { if (e.key === 'Escape') shut(); };
   document.addEventListener('keydown', close);
-  if (!acct.addons.length) { $('.sheet', bg).innerHTML = `<button class="sx" title="Close">&#x2715;</button><small class="kick">Sources</small><h2>No addons yet</h2><div class="sub">Add Stremio addons on the TV (Settings › Stremio addons). They come to this ${HERE} through your account.</div>`; return; }
+  if (!acct.addons.length) { $('.sheet', bg).innerHTML = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">Sources</small><h2>No addons yet</h2><div class="sub">Add Stremio addons on the TV (Settings › Stremio addons). They come to this ${HERE} through your account.</div>`; return; }
   const list = await streamsFor(req);
   if (!document.body.contains(bg)) return;
-  if (!list.length) { $('.sheet', bg).innerHTML = `<button class="sx" title="Close">&#x2715;</button><small class="kick">Sources</small><h2>${esc(label)}</h2><div class="sub">Nothing playable for this right now.</div>`; return; }
-  $('.sheet', bg).innerHTML = `<button class="sx" title="Close">&#x2715;</button><small class="kick">Sources</small><h2>${esc(label)}</h2><div class="sub">${list.length} available · best first</div>${list.map((s, i) => `<div class="src" data-i="${i}"><span class="q">${esc(s.quality || '—')}</span><div class="nm2"><b>${esc(s.addonName)}</b><small>${esc(s.file)}</small></div>${s.risky ? '<span class="warn" title="Uses a format this player often cannot play">may not play</span>' : ''}<span class="sz">${esc(s.size)}</span>${DL && canDownload(s.url) ? `<button class="dl" data-d="${i}" title="Download to watch offline">&#x2B73;</button>` : ''}</div>`).join('')}`;
+  if (!list.length) { $('.sheet', bg).innerHTML = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">Sources</small><h2>${esc(label)}</h2><div class="sub">Nothing playable for this right now.</div>`; return; }
+  $('.sheet', bg).innerHTML = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">Sources</small><h2>${esc(label)}</h2><div class="sub">${list.length} available · best first</div>${list.map((s, i) => `<div class="src" data-i="${i}"><span class="q">${esc(s.quality || '—')}</span><div class="nm2"><b>${esc(s.addonName)}</b><small>${esc(s.file)}</small></div>${s.risky ? '<span class="warn" title="Uses a format this player often cannot play">may not play</span>' : ''}<span class="sz">${esc(s.size)}</span>${DL && canDownload(s.url) ? `<button class="dl" data-d="${i}" title="Download to watch offline">&#x2B73;</button>` : ''}</div>`).join('')}`;
   bg.querySelectorAll('.dl').forEach(b => b.onclick = e => {
     e.stopPropagation(); const s = list[+b.dataset.d];
-    DL.start(s.url, label, req.id); b.disabled = true; b.innerHTML = '&#x2713;';
+    DL.start(s.url, label, req.id); b.disabled = true; b.innerHTML = '<i class=ic-check></i>';
     toast('Downloading “' + label + '” – see Downloads', 2600);
   });
   bg.querySelectorAll('.src').forEach(el => el.onclick = () => { shut(); play({ url: list[+el.dataset.i].url, title: req.name, sub: req.type === 'series' ? `S${req.season} E${req.episode}` : '', start: req.start || 0, list, idx: +el.dataset.i, req }); });
@@ -856,7 +873,7 @@ function drawDownloads(pg) {
       const tt = ttOf(d.id); const pr = d.size > 0 ? Math.round(d.got * 100 / d.size) : 0;
       return `<div class="dlrow" data-k="${esc(d.key)}"><div class="dlimg">${tt ? `<img loading="lazy" src="${esc(bgOf(tt))}" onerror="this.remove()">` : ''}</div>
         <div class="dlx"><b>${esc(d.title)}</b><span>${d.state === 'running' ? `Downloading · ${pr}% of ${mb(d.size)}` : d.state === 'done' ? mb(d.size || d.got) : 'Download failed'}</span>${d.state === 'running' ? `<div class="prog"><i style="width:${pr}%"></i></div>` : ''}</div>
-        ${d.state === 'done' ? '<button class="btn primary" data-a="play">&#x25B6;&nbsp; Play</button><button class="btn" data-a="show">Show</button>' : ''}
+        ${d.state === 'done' ? '<button class="btn primary" data-a="play"><i class=ic-play></i>Play</button><button class="btn" data-a="show">Show</button>' : ''}
         <button class="btn" data-a="${d.state === 'running' ? 'cancel' : 'del'}">${d.state === 'running' ? 'Cancel' : 'Delete'}</button></div>`;
     }).join('') : '<div class="empty" style="padding:30px 0">Nothing downloaded yet. On a title, pick a source and press the download arrow next to it.</div>'}</div>`;
   pg.querySelectorAll('.dlrow button').forEach(b => b.onclick = () => {
@@ -919,7 +936,7 @@ function myCategories(pg) {
     $('#mcl', bg).innerHTML = list.map(c => `<label class="mcrow" style="display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid #1f1f1f;cursor:pointer"><input type="checkbox" data-n="${esc(c.name)}" ${chosen.has(c.name) ? 'checked' : ''} style="width:20px;height:20px;accent-color:#E50914"><span style="flex:1">${esc(c.name)}</span><small style="color:#888">${c.n || ''}</small></label>`).join('');
     bg.querySelectorAll('#mcl input').forEach(i => i.onchange = () => { if (i.checked) chosen.add(i.dataset.n); else chosen.delete(i.dataset.n); $('#mcn', bg).textContent = chosen.size ? chosen.size + ' chosen' : 'All categories'; });
   };
-  bg.innerHTML = `<div class="sheet" style="display:flex;flex-direction:column"><button class="sx" title="Close">&#x2715;</button><small class="kick">Live TV</small><h2>My categories</h2>
+  bg.innerHTML = `<div class="sheet" style="display:flex;flex-direction:column"><button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">Live TV</small><h2>My categories</h2>
     <div class="sub">Every TV on your account loads only these, so it starts fast and fits small TVs. Nothing chosen = all.</div>
     <div style="display:flex;gap:8px;margin:10px 0"><input id="mcf" placeholder="Find a category" style="flex:1;height:38px;background:#1a1a1a;border:1px solid #333;border-radius:6px;color:#fff;padding:0 12px">
     <button class="btn" id="mcs" style="height:38px;padding:0 12px;font-size:14px">Suggested</button><button class="btn" id="mcc" style="height:38px;padding:0 12px;font-size:14px">Clear</button></div>
@@ -984,7 +1001,7 @@ async function renderLive(pg) {
   }
   if (current !== 'live') return;
   if (!live.cat) live.cat = (live.cats.find(c => /sport/i.test(c.name)) || live.cats[0] || {}).id;
-  pg.innerHTML = `<div class="livepage"><div class="cats"><input id="lf" placeholder="Find a category"><div class="viewsw"><button id="vg" class="${store.get('liveView', 'grid') === 'grid' ? 'on' : ''}">Channels</button><button id="vl" class="${store.get('liveView', 'grid') === 'guide' ? 'on' : ''}">Guide</button></div><button id="mycats" class="mycats" title="Choose which categories your TVs load">&#x2699;&#xFE0E; My categories${live.keep && live.keep.length ? ' (' + live.keep.length + ')' : ''}</button><div id="cl"></div></div><div class="chgrid ${store.get('liveView', 'grid') === 'guide' ? 'guide' : ''}" id="cg"></div></div>`;
+  pg.innerHTML = `<div class="livepage"><div class="cats"><input id="lf" placeholder="Find a category"><div class="viewsw"><button id="vg" class="${store.get('liveView', 'grid') === 'grid' ? 'on' : ''}">Channels</button><button id="vl" class="${store.get('liveView', 'grid') === 'guide' ? 'on' : ''}">Guide</button></div><button id="mycats" class="mycats" title="Choose which categories your TVs load">My categories${live.keep && live.keep.length ? ' (' + live.keep.length + ')' : ''}</button><div id="cl"></div></div><div class="chgrid ${store.get('liveView', 'grid') === 'guide' ? 'guide' : ''}" id="cg"></div></div>`;
   $('#vg').onclick = () => { store.set('liveView', 'grid'); renderLive(pg); };
   $('#mycats').onclick = () => myCategories(pg);
   $('#vl').onclick = () => { store.set('liveView', 'guide'); renderLive(pg); };
@@ -1018,7 +1035,7 @@ async function renderLive(pg) {
       const c = l[i]; if (!c) return; live.selCh = c.url;
       $('#cg').querySelectorAll('.lvr').forEach(el => el.classList.toggle('sel', +el.dataset.i === i));
       stopPreview(); clearTimeout(previewT);
-      $('#lvp').innerHTML = `<div class="lvbig"><div class="lg">${c.logo ? `<img src="${esc(c.logo)}">` : `<b>${esc(chMark(c.name))}</b>`}</div><div class="lvon" id="lvon"><span class="live">LIVE</span><b>${esc(c.name)}</b></div></div><div class="lvnext" id="lvnx"></div><button class="btn primary" id="lvplay">&#x25B6;&nbsp; Watch</button>`;
+      $('#lvp').innerHTML = `<div class="lvbig"><div class="lg">${c.logo ? `<img src="${esc(c.logo)}">` : `<b>${esc(chMark(c.name))}</b>`}</div><div class="lvon" id="lvon"><span class="live">LIVE</span><b>${esc(c.name)}</b></div></div><div class="lvnext" id="lvnx"></div><button class="btn primary" id="lvplay"><i class=ic-play></i>Watch</button>`;
       $('#lvplay').onclick = () => { stopPreview(); play({ url: c.url, title: c.name, sub: 'Live TV', live: true, zap: l, zi: i }); };
       epgOf(c).then(e => {
         if (live.selCh !== c.url || !$('#lvon')) return;
@@ -1117,7 +1134,7 @@ function spPanel(g) {
   const live = g.state === 'in';
   p.innerHTML = `<div class="spbig"><div class="spbg"><div style="background:linear-gradient(180deg,${teamCol(g.away.color)},#0c1018)">${g.away.logo ? `<img src="${esc(g.away.logo)}">` : ''}</div><div style="background:linear-gradient(180deg,${teamCol(g.home.color)},#0c1018)">${g.home.logo ? `<img src="${esc(g.home.logo)}">` : ''}</div></div><div class="lg" id="spv"></div>
     <div class="spsc"><div>${[g.away, g.home].map(t => `<div class="spr">${esc(t.short || t.name)}${g.state !== 'pre' ? `<b>${esc(t.score || '0')}</b>` : ''}</div>`).join('')}</div><div class="spw">${live ? '<span class="live">LIVE</span>' : ''}<b>${esc(live ? g.detail : g.state === 'post' ? 'Final' : new Date(g.date).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}</b></div></div></div>
-    <div class="spinfo"><div><small>GAME</small>${esc([g.league, g.away.name + ' at ' + g.home.name].filter(Boolean).join(' · '))}</div><div><small>WATCHING ON</small><span id="spch">${esc(g.nets.join(' · ') || '—')}</span></div><button class="btn primary" id="spwatch">&#x25B6;&nbsp; ${live ? 'Watch' : 'Game options'}</button></div>`;
+    <div class="spinfo"><div><small>Game</small>${esc([g.league, g.away.name + ' at ' + g.home.name].filter(Boolean).join(' · '))}</div><div><small>Watching on</small><span id="spch">${esc(g.nets.join(' · ') || '—')}</span></div><button class="btn primary" id="spwatch"><i class=ic-play></i>${live ? 'Watch' : 'Game options'}</button></div>`;
   $('#spwatch').onclick = () => { stopPreview(); quickGame(g); };
   // A live game plays muted in the big picture after a moment (Mac only; the phone keeps its data)
   if (live && HOVER && !WEB) setTimeout(async () => {
@@ -1149,7 +1166,7 @@ function pinPanel(x, el) {
   const col = pinCol(x.c ? x.c.name : x.p); setGlow(col, col);
   p.innerHTML = `<div class="spbig"><div class="spbg"><div style="background:linear-gradient(160deg,${col},#0c1018)">${x.c && x.c.logo ? `<img src="${esc(x.c.logo)}">` : ''}</div></div><div class="lg" id="spv"></div>
     <div class="spsc"><div><div class="spr">${esc(pinLabel(x.p, x.c))}</div></div><div class="spw"><b>Pinned channel</b></div></div></div>
-    <div class="spinfo"><div><small>CHANNEL</small>${esc(x.c ? x.c.name : 'Not in your playlist')}</div><div><small>PINNED</small>Click to watch · &#x2715; to unpin</div>${x.c ? '<button class="btn primary" id="spwatch">&#x25B6;&nbsp; Watch</button>' : ''}</div>`;
+    <div class="spinfo"><div><small>Channel</small>${esc(x.c ? x.c.name : 'Not in your playlist')}</div><div><small>Pinned</small>Click to watch · <i class=ic-x></i> to unpin</div>${x.c ? '<button class="btn primary" id="spwatch"><i class=ic-play></i>Watch</button>' : ''}</div>`;
   if (x.c) {
     $('#spwatch').onclick = () => { stopPreview(); play({ url: x.c.url, title: x.c.name, live: true }); };
     if (HOVER && !WEB) setTimeout(() => { if ($('#spv') && el.classList.contains('sel')) startPreview($('#spv').parentNode, x.c); }, 900);
@@ -1158,7 +1175,7 @@ function pinPanel(x, el) {
 function pinPicker(done) {
   const bg = document.createElement('div'); bg.className = 'sheet-bg';
   const chans = ((live && live.chans) || []).filter(c => /sport|espn|nba|nfl|nhl|mlb|fox|tnt|tbs|dazn|bein|sky/i.test(c.name + ' ' + (c.cat || '')));
-  bg.innerHTML = `<div class="sheet"><button class="sx" title="Close">&#x2715;</button><h2>Pin a channel</h2><input class="pinq" placeholder="Search channels" style="width:100%;padding:10px 14px;border-radius:10px;border:1px solid #333;background:#141a26;color:#fff;font-size:15px;margin:8px 0 12px"><div class="chlist"></div></div>`;
+  bg.innerHTML = `<div class="sheet"><button class="sx" title="Close"><i class=ic-x></i></button><h2>Pin a channel</h2><input class="pinq" placeholder="Search channels" style="width:100%;padding:10px 14px;border-radius:10px;border:1px solid #333;background:#141a26;color:#fff;font-size:15px;margin:8px 0 12px"><div class="chlist"></div></div>`;
   document.body.appendChild(bg);
   const close = () => bg.remove();
   bg.onclick = e => { if (e.target === bg || e.target.closest('.sx')) close(); };
@@ -1208,8 +1225,8 @@ function tvRemoteHtml(idx) {
   return `<div class="tvr"><div class="tvr-top" style="${g ? `background:linear-gradient(90deg,${teamCol(g.away.color)},${teamCol(g.home.color)})` : ''}">
     ${g ? `<b>${esc(g.away.short)}</b><div class="tvr-mid"><span id="tvr-sc">${esc((g.away.score || 0) + ' – ' + (g.home.score || 0))}</span><small id="tvr-dt">${esc(g.state === 'post' ? 'Final' : g.detail)}</small></div><b>${esc(g.home.short)}</b>`
       : `<div class="tvr-mid"><small>Tap “Watch on TV” on any game</small></div>`}</div>
-    <div class="tvr-on">● Playing on ${esc(castTV.name)}</div>
-    <div class="tvr-btns"><button data-c="pause">&#x23EF; Pause</button><button data-c="skip" data-v="-10">&#x21BA; 10s</button><button data-c="vol" data-v="-1">Vol &#x2212;</button><button data-c="vol" data-v="1">Vol +</button></div>
+    <div class="tvr-on"><span class=livedot></span>Playing on ${esc(castTV.name)}</div>
+    <div class="tvr-btns"><button data-c="pause"><i class=ic-pause></i>Pause</button><button data-c="skip" data-v="-10"><i class=ic-back10></i>10s</button><button data-c="vol" data-v="-1">Vol &#x2212;</button><button data-c="vol" data-v="1">Vol +</button></div>
     <div class="tvr-h">OTHER GAMES · TAP TO SWITCH THE TV</div></div>`;
 }
 function tvRemoteWire() {
@@ -1246,8 +1263,8 @@ async function renderSports(pg) {
   // Pins need the channel list: never hold the games back for it, draw again once it is there
   if (!live.loaded && acct.playlist && !renderSports.wait) { renderSports.wait = 1; loadLive().then(() => { renderSports.wait = 0; if (current === 'sports') renderSports(pg); }).catch(() => { renderSports.wait = 0; }); }
   const pins = pinList().map(p => ({ p, c: pinResolve(p) }));
-  const pinHtml = `<h3 class="spsec">YOUR CHANNELS</h3>${pins.map((x, i) => `<div class="pinc" data-p="${i}" tabindex="0"><span class="pinlg" style="background:${pinCol(x.c ? x.c.name : x.p)}">${x.c && x.c.logo ? `<img src="${esc(x.c.logo)}" onerror="this.remove()">` : ''}<b>${esc(pinLabel(x.p, x.c))}</b></span><div class="pinnm"><b>${esc(pinLabel(x.p, x.c))}</b><small>${x.c ? esc(x.c.name) : live.loaded ? 'Not in your playlist' : 'Finding channel…'}</small></div><button class="pinx" title="Unpin">&#x2715;</button></div>`).join('')}<button class="pinadd">+ Pin a channel</button>`;
-  const listHtml = pinHtml + groups.filter(([, l]) => l.length).map(([h, l]) => `<h3 class="spsec">${h === 'Live Now' ? '<i></i>' : ''}${h.toUpperCase()}<small>${l.length} ${l.length === 1 ? 'game' : 'games'}</small></h3>${l.map(g => { idx.push(g); return spCard(g, n++); }).join('')}`).join('');
+  const pinHtml = `<h3 class="spsec">Your Channels</h3>${pins.map((x, i) => `<div class="pinc" data-p="${i}" tabindex="0"><span class="pinlg" style="background:${pinCol(x.c ? x.c.name : x.p)}">${x.c && x.c.logo ? `<img src="${esc(x.c.logo)}" onerror="this.remove()">` : ''}<b>${esc(pinLabel(x.p, x.c))}</b></span><div class="pinnm"><b>${esc(pinLabel(x.p, x.c))}</b><small>${x.c ? esc(x.c.name) : live.loaded ? 'Not in your playlist' : 'Finding channel…'}</small></div><button class="pinx" title="Unpin"><i class=ic-x></i></button></div>`).join('')}<button class="pinadd">+ Pin a channel</button>`;
+  const listHtml = pinHtml + groups.filter(([, l]) => l.length).map(([h, l]) => `<h3 class="spsec">${h === 'Live Now' ? '<i></i>' : ''}${h}<small>${l.length} ${l.length === 1 ? 'game' : 'games'}</small></h3>${l.map(g => { idx.push(g); return spCard(g, n++); }).join('')}`).join('');
   if (!listHtml) { $('#sg').innerHTML = '<div class="empty" style="padding:30px 0">No games today in this league.</div>'; return; }
   // Split view (same as the TV): games on the left, the selected one large on the right
   const keep = renderSports.sel;
@@ -1380,7 +1397,7 @@ function playGame(g, list, i, o = {}) {
 }
 async function watchGame(g) {
   const bg = document.createElement('div'); bg.className = 'sheet-bg';
-  const head = `<button class="sx" title="Close">&#x2715;</button><small class="kick">${esc(g.league || 'Watch')}</small><h2>${esc(g.away.short)} at ${esc(g.home.short)}</h2>`;
+  const head = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">${esc(g.league || 'Watch')}</small><h2>${esc(g.away.short)} at ${esc(g.home.short)}</h2>`;
   bg.innerHTML = `<div class="sheet">${head}<div class="sub">Finding channels…</div>${'<div class="skel"></div>'.repeat(5)}</div>`;
   document.body.appendChild(bg);
   const close = () => { bg.remove(); document.removeEventListener('keydown', esck); };
@@ -1399,15 +1416,15 @@ async function watchGame(g) {
   const mid = `<div class="wh-m">${live ? '<span class="live">LIVE</span>' : ''}<b>${pre ? esc(new Date(g.date).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) : esc((g.away.score || '0') + ' – ' + (g.home.score || '0'))}</b><small>${esc([live ? g.detail : g.state === 'post' ? 'Final' : new Date(g.date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }), g.nets.length ? 'On ' + g.nets.join(', ') : ''].filter(Boolean).join(' · '))}</small></div>`;
   const why = c => c.sc >= 12 ? 'This game' : c.sc >= 9 ? 'Team channel · may show something else' : 'National broadcast · check it carries this game';
   $('.sheet', bg).classList.add('wl');
-  $('.sheet', bg).innerHTML = `<button class="sx" title="Close">&#x2715;</button><small class="kick">${esc(g.league || 'Watch')}</small><div class="wh">${side(g.away, '135deg')}${mid}${side(g.home, '225deg')}</div>` +
-    (list.length ? `<div class="wl-h">Sources <small>${list.length} found · best first</small></div><div class="chlist">${list.map((c, i) => `<div class="src" data-i="${i}" tabindex="0"><span class="wl-lg">${c.logo ? `<img loading="lazy" src="${esc(c.logo)}" onerror="this.remove()">` : ''}</span><div class="nm2"><b>${esc(chShort(c.name))}</b><small>${why(c)}</small></div><span class="wl-cs">${i === 0 ? '<span class="wl-c best">BEST PICK</span>' : ''}${c.last ? '<span class="wl-c ok">&#x2713; Worked before</span>' : '<span class="wl-c">Available</span>'}</span></div>`).join('')}</div>`
+  $('.sheet', bg).innerHTML = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">${esc(g.league || 'Watch')}</small><div class="wh">${side(g.away, '135deg')}${mid}${side(g.home, '225deg')}</div>` +
+    (list.length ? `<div class="wl-h">Sources <small>${list.length} found · best first</small></div><div class="chlist">${list.map((c, i) => `<div class="src" data-i="${i}" tabindex="0"><span class="wl-lg">${c.logo ? `<img loading="lazy" src="${esc(c.logo)}" onerror="this.remove()">` : ''}</span><div class="nm2"><b>${esc(chShort(c.name))}</b><small>${why(c)}</small></div><span class="wl-cs">${i === 0 ? '<span class="wl-c best">Best pick</span>' : ''}${c.last ? '<span class="wl-c ok">Worked before</span>' : '<span class="wl-c">Available</span>'}</span></div>`).join('')}</div>`
       : `<div class="sub">${!acct.playlist ? 'Add your IPTV playlist to watch games.' : !live.loaded ? 'Your playlist could not be loaded right now. Check the connection and open the game again.' : 'No reliable match for this game in your playlist. Try the league\'s category in Live TV.'}</div>`);
   bg.querySelectorAll('.src').forEach(el => el.onclick = () => { close(); const i = +el.dataset.i; if (castTV) store.set('castGame', g.id); const pk = store.get('gamePick', {}); lastK.forEach(k => pk[k] = list[i].url); store.set('gamePick', pk); playGame(g, list, i); });
   // Follow a team (its games first, a score bar while you watch something else, a notification when they start),
   // Add to Calendar for later games, and a second game in the corner of the player
   const tools = document.createElement('div'); tools.className = 'gtools';
-  const teamBtn = t => `<button class="btn" data-team="${esc(teamKey(g, t))}">${followed(teamKey(g, t)) ? '&#x2605; Following ' : '&#x2606; Follow '}${esc(t.short)}</button>`;
-  tools.innerHTML = teamBtn(g.away) + teamBtn(g.home) + (g.state === 'pre' ? '<button class="btn" data-cal="1">&#x1F4C5; Add to Calendar</button>' : '') +
+  const teamBtn = t => `<button class="btn" data-team="${esc(teamKey(g, t))}">${followed(teamKey(g, t)) ? '<i class=ic-star></i>Following ' : '<i class=ic-staro></i>Follow '}${esc(t.short)}</button>`;
+  tools.innerHTML = teamBtn(g.away) + teamBtn(g.home) + (g.state === 'pre' ? '<button class="btn" data-cal="1"><i class=ic-cal></i>Add to Calendar</button>' : '') +
     `<button class="btn" data-sco="1">Score in player: ${scoreOverlayOn() ? 'On' : 'Off'}</button>`;
   tools.querySelector('[data-sco]').onclick = ev => { store.set('scoreOverlay', !scoreOverlayOn()); ev.currentTarget.textContent = 'Score in player: ' + (scoreOverlayOn() ? 'On' : 'Off'); };
   $('.sheet', bg).appendChild(tools);
@@ -1487,7 +1504,7 @@ function startCorner(url, title) {
   const xt = /\/live\/[^/]+\/[^/]+\/\d+\.ts(\?|$)/.test(url);
   const u = xt ? url.replace(/\.ts(\?|$)/, '.m3u8$1') : url;
   const box = document.createElement('div'); box.id = 'corner';
-  box.innerHTML = `<video muted playsinline></video><div class="ct">${esc(title)}<button title="Close">&#x2715;</button></div>`;
+  box.innerHTML = `<video muted playsinline></video><div class="ct">${esc(title)}<button title="Close"><i class=ic-x></i></button></div>`;
   $('#player').appendChild(box);
   const v = $('video', box);
   if (window.Hls && Hls.isSupported() && /m3u8/i.test(u)) { const h = new Hls({ maxBufferLength: 20, enableWorker: true }); h.loadSource(u); h.attachMedia(v); corner = { h, url, title }; }
@@ -1515,7 +1532,7 @@ function drawRecent() {
   const box = $('#srec'); if (!box) return;
   const all = searchList(), low = all.map(x => x.toLowerCase());
   const l = all.filter((x, i) => !low.some((y, j) => j !== i && y.length > low[i].length && y.startsWith(low[i]))).slice(0, 12);
-  box.innerHTML = l.length ? `<div class="rch">${l.map((x, i) => `<span class="rc"><button data-rq="${i}">${esc(x)}</button><button class="rx" data-rx="${i}" aria-label="Remove">&#x2715;</button></span>`).join('')}</div>` : '';
+  box.innerHTML = l.length ? `<div class="rch">${l.map((x, i) => `<span class="rc"><button data-rq="${i}">${esc(x)}</button><button class="rx" data-rx="${i}" aria-label="Remove"><i class=ic-x></i></button></span>`).join('')}</div>` : '';
   box.querySelectorAll('[data-rq]').forEach(b => b.onclick = () => { const v = l[+b.dataset.rq]; $('#sq').value = v; runSearch(v); rememberSearch(v); });
   box.querySelectorAll('[data-rx]').forEach(b => b.onclick = () => forgetSearch(l[+b.dataset.rx]));
 }
@@ -1621,7 +1638,7 @@ function castButton() {
   if (!castTV) { if (bar) bar.remove(); return; }
   if (bar) return;
   const b = document.createElement('div'); b.id = 'castbar';
-  b.innerHTML = `<div class="nm"><b>${esc(castTV.name)}</b>Playing on TV</div><button data-c="skip" data-v="-10" title="Back 10 s">&#x21BA;</button><button data-c="pause" title="Play / Pause">&#x23EF;</button><button data-c="skip" data-v="10" title="Forward 10 s">&#x21BB;</button><button data-z="-1" title="Channel down">CH&#x2212;</button><button data-z="1" title="Channel up">CH+</button><button data-c="vol" data-v="-1" title="Quieter">&#x2212;</button><button data-c="vol" data-v="1" title="Louder">+</button><button data-c="stop" title="Stop">&#x25A0;</button><button class="x" title="Disconnect">&#x2715;</button>`;
+  b.innerHTML = `<div class="nm"><b>${esc(castTV.name)}</b>Playing on TV</div><button data-c="skip" data-v="-10" title="Back 10 s"><i class=ic-back10></i></button><button data-c="pause" title="Play / Pause"><i class=ic-pause></i></button><button data-c="skip" data-v="10" title="Forward 10 s"><i class=ic-fwd10></i></button><button data-z="-1" title="Channel down">CH&#x2212;</button><button data-z="1" title="Channel up">CH+</button><button data-c="vol" data-v="-1" title="Quieter">&#x2212;</button><button data-c="vol" data-v="1" title="Louder">+</button><button data-c="stop" title="Stop"><i class=ic-stop></i></button><button class="x" title="Disconnect"><i class=ic-x></i></button>`;
   b.querySelectorAll('[data-c]').forEach(x => x.onclick = () => castSend({ t: 'ctl', c: x.dataset.c, v: x.dataset.v || '' }));
   b.querySelector('.x').onclick = () => { castTV = null; store.del('castTV'); castButton(); toast('Playing here again', 1800); };
   b.querySelectorAll('[data-z]').forEach(x => x.onclick = () => {
@@ -1634,7 +1651,7 @@ function castButton() {
 async function castPick(onPicked) {
   const bg = document.createElement('div'); bg.className = 'sheet-bg';
   bg.style.zIndex = 95;   // above the player (80): the TV list also opens from the player's TV button
-  bg.innerHTML = `<div class="sheet"><button class="sx" title="Close">&#x2715;</button><small class="kick">Play on TV</small><h2>Choose a TV</h2><div class="sub">Looking for your TVs…</div></div>`;
+  bg.innerHTML = `<div class="sheet"><button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">Play on TV</small><h2>Choose a TV</h2><div class="sub">Looking for your TVs…</div></div>`;
   document.body.appendChild(bg); requestAnimationFrame(() => bg.classList.add('on'));
   const shut = () => bg.remove();
   bg.onclick = e => { if (e.target === bg || e.target.closest('.sx')) shut(); };
@@ -1651,11 +1668,11 @@ async function castPick(onPicked) {
   const canAir = !!((window.fof && window.fof.airplay) || NATIVE);
   const airBtn = () => $('#pl-airmac') || $('#pl-air');
   const sh = $('.sheet', bg); if (!sh) return;
-  sh.innerHTML = `<button class="sx" title="Close">&#x2715;</button><small class="kick">Play on TV</small><h2>Choose a TV</h2>` +
+  sh.innerHTML = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">Play on TV</small><h2>Choose a TV</h2>` +
     (canAir ? `<div class="tvpick" data-air="1"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 17H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-1"/><path d="M12 15l5 6H7z" fill="currentColor"/></svg><div><b>AirPlay TVs</b><small>Med's Fire TV, Samsung and any other AirPlay TV</small></div></div>` : '') +
     (shown.length ? `<div class="sub" style="margin-top:14px">With Fof TV on the TV (Fof TV has to be open there)</div>` + shown.map(d => { const i = tvs.indexOf(d); return `<div class="tvpick" data-i="${i}">${TV_ICON}<div style="flex:1"><b>${esc(d.name || d.kind)}</b><small>${esc(d.kind)}${tvOld(d) ? ' · update Fof TV on this TV first' : ''}${castTV && castTV.id === d.id ? ' · connected' : ''}</small></div><button class="hidetv" data-h="${i}" title="Hide this TV" style="color:#888;font-size:13px;padding:6px 8px">Hide</button></div>`; }).join('') : '') +
     (window.fof && window.fof.smartTv ? `<div class="sub" style="margin-top:14px">Smart TVs on your Wi-Fi (the TV plays it itself, even with this app closed)</div><div id="smarttvs"><div class="sub" style="opacity:.7">Looking for TVs…</div></div>` : '') +
-    (castTV ? `<div class="tvpick" data-i="-1"><span style="width:22px;text-align:center">&#x2715;</span><div><b>Play on this ${esc(HERE)}</b></div></div>` : '') +
+    (castTV ? `<div class="tvpick" data-i="-1"><span style="width:22px;text-align:center"><i class=ic-x></i></span><div><b>Play on this ${esc(HERE)}</b></div></div>` : '') +
     (hidden.length ? `<div class="sub" style="margin-top:14px"><a href="#" id="unhide" style="color:#aaa">Show hidden TVs (${hidden.length})</a></div>` : '') +
     (!shown.length && !canAir ? `<div class="sub">No TV is signed in to your account yet. Sign in to Fof TV on the TV (Settings › Account), then try again.</div>` : '');
   sh.querySelectorAll('.hidetv').forEach(b => b.onclick = ev => {
@@ -1852,14 +1869,14 @@ V.ontimeupdate = () => {
   const d = V.duration, p = V.currentTime;
   const live = !isFinite(d) || (cur && cur.live);
   $('#pl-seek').style.visibility = live ? 'hidden' : 'visible';
-  $('#pl-time').textContent = live ? '● LIVE' : fmt(p) + ' / ' + fmt(d);
+  $('#pl-time').innerHTML = live ? '<span class=livedot></span>Live' : fmt(p) + ' <span class=tsep>/</span> ' + fmt(d);
   if (!live && d > 0) {
     $('#pl-pos').style.width = (p / d * 100) + '%'; $('#pl-knob').style.left = (p / d * 100) + '%';
     if (V.buffered.length) $('#pl-buf').style.width = (V.buffered.end(V.buffered.length - 1) / d * 100) + '%';
   }
 };
-V.onplay = () => { $('#pl-play').innerHTML = '&#10074;&#10074;'; msg(''); };
-V.onpause = () => { $('#pl-play').innerHTML = '&#x25B6;'; poke(); };
+V.onplay = () => { $('#pl-play').innerHTML = '<i class=ic-pause></i>'; msg(''); };
+V.onpause = () => { $('#pl-play').innerHTML = '<i class=ic-play></i>'; poke(); };
 V.onwaiting = () => { clearTimeout(V.wt); V.wt = setTimeout(() => { if (V.readyState < 3 && cur) msg('Loading…'); }, 1500); };
 V.onplaying = () => { clearTimeout(V.wt); msg(''); starting(false); };
 // No sound: Chrome plays the picture of some MKV files but cannot decode their audio (AC3, E-AC3, DTS) and stays
@@ -1928,13 +1945,13 @@ function multiDraw() {
     if (!t) {
       t = document.createElement('div'); t.dataset.u = m.url;
       t.style.cssText = 'position:relative;background:#111;overflow:hidden;outline:4px solid transparent;outline-offset:-4px;cursor:pointer';
-      t.innerHTML = `<video muted playsinline style="width:100%;height:100%;object-fit:contain"></video><div style="position:absolute;left:10px;top:8px;right:44px;font-size:13px;font-weight:700;text-shadow:0 1px 3px #000">${esc(m.title)}<span style="display:block;font-weight:500;color:#bbb">${esc(m.sub || '')}</span></div><button class="mx" title="Close" style="position:absolute;right:8px;top:6px;width:30px;height:30px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:15px">&#x2715;</button>`;
+      t.innerHTML = `<video muted playsinline style="width:100%;height:100%;object-fit:contain"></video><div style="position:absolute;left:10px;top:8px;right:44px;font-size:13px;font-weight:700;text-shadow:0 1px 3px #000">${esc(m.title)}<span style="display:block;font-weight:500;color:#bbb">${esc(m.sub || '')}</span></div><button class="mx" title="Close" style="position:absolute;right:8px;top:6px;width:30px;height:30px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;font-size:15px"><i class=ic-x></i></button>`;
       box.appendChild(t);
       const v = $('video', t), xt = /\/live\/[^/]+\/[^/]+\/\d+\.ts(\?|$)/.test(m.url), u = xt ? m.url.replace(/\.ts(\?|$)/, '.m3u8$1') : m.url;
       if (window.Hls && Hls.isSupported() && /m3u8/i.test(u)) { const h = new Hls({ maxBufferLength: 12, enableWorker: true }); h.loadSource(u); h.attachMedia(v); t._h = h; } else v.src = u;
       v.play().catch(() => {});
       $('.mx', t).onclick = e => { e.stopPropagation(); const k = multi.findIndex(x => x.url === m.url); if (k >= 0) multi.splice(k, 1); multiDraw(); };
-      t.onclick = () => box.querySelectorAll('div[data-u]').forEach(o => { const on = o === t; $('video', o).muted = !on; o.style.outlineColor = on ? '#fff' : 'transparent'; let k = $('.snd', o); if (on && !k) { k = document.createElement('span'); k.className = 'snd'; k.textContent = '♪ SOUND'; k.style.cssText = 'position:absolute;right:48px;top:8px;background:#E50914;color:#fff;font-weight:800;font-size:12px;padding:3px 8px;border-radius:5px'; o.appendChild(k); } else if (!on && k) k.remove(); });
+      t.onclick = () => box.querySelectorAll('div[data-u]').forEach(o => { const on = o === t; $('video', o).muted = !on; o.style.outlineColor = on ? '#fff' : 'transparent'; let k = $('.snd', o); if (on && !k) { k = document.createElement('span'); k.className = 'snd'; k.textContent = 'Sound'; k.style.cssText = 'position:absolute;right:48px;top:8px;background:#E50914;color:#fff;font-weight:800;font-size:12px;padding:3px 8px;border-radius:5px'; o.appendChild(k); } else if (!on && k) k.remove(); });
       t.ondblclick = () => { const k = multi.findIndex(x => x.url === m.url); multi.splice(k, 1); multiDraw(); play({ url: m.url, title: m.title, sub: m.sub, live: true }); };
     }
   });
@@ -1984,7 +2001,7 @@ if (NATIVE) {
     const left = (new Date(i.expires) - Date.now()) / 864e5; if (left > 2) return;
     const b = document.createElement('div');
     b.style.cssText = 'position:fixed;left:12px;right:12px;top:calc(10px + env(safe-area-inset-top));z-index:999;background:#141414;border:1px solid #e50914;border-radius:12px;padding:12px 14px;display:flex;align-items:center;gap:12px;font-size:14px';
-    b.innerHTML = `<span style="flex:1">Fof TV needs a refresh ${left < 1 ? 'today' : 'in ' + Math.ceil(left) + ' days'} or it stops opening.</span><button class="btn primary" style="height:36px;padding:0 14px">Renew</button><button class="x" style="background:none;border:0;color:#aaa;font-size:18px">&#x2715;</button>`;
+    b.innerHTML = `<span style="flex:1">Fof TV needs a refresh ${left < 1 ? 'today' : 'in ' + Math.ceil(left) + ' days'} or it stops opening.</span><button class="btn primary" style="height:36px;padding:0 14px">Renew</button><button class="x" style="background:none;border:0;color:#aaa;font-size:18px"><i class=ic-x></i></button>`;
     b.querySelector('.btn').onclick = () => nat.openSideStore();
     b.querySelector('.x').onclick = () => b.remove();
     document.body.appendChild(b);
@@ -2012,7 +2029,7 @@ async function endOfTitle() {
     const nx = i >= 0 ? eps[i + 1] : null;
     if (nx) {
       let n = 8;
-      box.innerHTML = `<div class="nextcard">${nx.thumbnail ? `<img src="${esc(nx.thumbnail)}" onerror="this.remove()">` : ''}<div><small>NEXT EPISODE</small><b>S${nx.season} E${nx.episode} · ${esc(nx.name || nx.title || '')}</b></div><button class="btn primary" id="nxgo">&#x25B6;&nbsp; Play in <span id="nxn">${n}</span></button><button class="btn" id="nxno">Cancel</button></div>`;
+      box.innerHTML = `<div class="nextcard">${nx.thumbnail ? `<img src="${esc(nx.thumbnail)}" onerror="this.remove()">` : ''}<div><small>Next Episode</small><b>S${nx.season} E${nx.episode} · ${esc(nx.name || nx.title || '')}</b></div><button class="btn primary" id="nxgo"><i class=ic-play></i>Play in <span id="nxn">${n}</span></button><button class="btn" id="nxno">Cancel</button></div>`;
       const goNext = () => { clear(); watch({ type: 'series', id: req.id, name: req.name, season: nx.season, episode: nx.episode }); };
       $('#nxgo', box).onclick = goNext;
       $('#nxno', box).onclick = clear;
@@ -2117,8 +2134,8 @@ function followRailHtml() {
   const col = n => ['#1D428A', '#C8102E', '#2E9D5B', '#F08C2B', '#7C4DFF', '#00A3A3', '#552583'][[...String(n)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 0) % 7];
   const isMovie = id => { const c = (acct.catItems || {})[id]; return (c && c.s === false) || ((cal.kind || {})[ttOf(id)] === 'movie'); };
   const sh = shows.filter(id => !isMovie(id)), mv = shows.filter(isMovie);
-  const tRow = k => { const t = (acct.teamInfo || {})[k], nm = t ? t.name : teamCase(k); return `<div class="fr" title="${esc(nm)}"><i style="background:${col(nm)}">${t && t.logo ? `<img src="${esc(t.logo)}" onerror="this.remove()">` : ini(nm)}</i><b>${esc(nm)}</b><button class="fx" data-ut="${esc(k)}" title="Unfollow">&#x2715;</button></div>`; };
-  const sRow = id => { const tt = ttOf(id), c = (acct.catItems || {})[id], nm = (c && c.t) || (cal.names && cal.names[tt]) || 'Show'; return `<div class="fr s" title="${esc(nm)}"><i style="background:${col(nm)}"><img src="${esc(posterOfId(tt))}" onerror="this.remove()"></i><b data-nm="${esc(tt)}">${esc(nm)}</b><button class="fx" data-us="${esc(id)}" title="Unfollow">&#x2715;</button></div>`; };
+  const tRow = k => { const t = (acct.teamInfo || {})[k], nm = t ? t.name : teamCase(k); return `<div class="fr" title="${esc(nm)}"><i style="background:${col(nm)}">${t && t.logo ? `<img src="${esc(t.logo)}" onerror="this.remove()">` : ini(nm)}</i><b>${esc(nm)}</b><button class="fx" data-ut="${esc(k)}" title="Unfollow"><i class=ic-x></i></button></div>`; };
+  const sRow = id => { const tt = ttOf(id), c = (acct.catItems || {})[id], nm = (c && c.t) || (cal.names && cal.names[tt]) || 'Show'; return `<div class="fr s" title="${esc(nm)}"><i style="background:${col(nm)}"><img src="${esc(posterOfId(tt))}" onerror="this.remove()"></i><b data-nm="${esc(tt)}">${esc(nm)}</b><button class="fx" data-us="${esc(id)}" title="Unfollow"><i class=ic-x></i></button></div>`; };
   return `<aside class="frail"><h3>Following</h3><button class="fadd fadd1">+ Follow</button><div class="fh">TEAMS</div>${teams.length ? teams.map(tRow).join('') : '<div class="fn">No teams yet</div>'}<div class="fh">SHOWS</div>${sh.length ? sh.map(sRow).join('') : '<div class="fn">No shows yet</div>'}<div class="fh">MOVIES</div>${mv.length ? mv.map(sRow).join('') : '<div class="fn">No movies yet</div>'}<button class="fadd">+ Follow a team, show or movie</button></aside>`;
 }
 function followRailWire(box, changed) {
@@ -2169,11 +2186,11 @@ async function allTeams() {
 }
 function followPicker(changed) {
   const bg = document.createElement('div'); bg.className = 'sheet-bg'; let tab = 0, dirty = false, q = '', seq = 0;
-  bg.innerHTML = `<div class="sheet fpk"><button class="sx" title="Close">&#x2715;</button><h2>Follow a team, show or movie</h2><div class="ftabs"><button data-t="0" class="on">Teams</button><button data-t="1">Shows</button><button data-t="2">Movies</button></div><input class="pinq" placeholder="Search teams" style="width:100%;padding:10px 14px;border-radius:10px;border:1px solid #333;background:#141a26;color:#fff;font-size:15px;margin:0 0 12px"><div class="chlist"><div class="sub">Loading…</div></div></div>`;
+  bg.innerHTML = `<div class="sheet fpk"><button class="sx" title="Close"><i class=ic-x></i></button><h2>Follow a team, show or movie</h2><div class="ftabs"><button data-t="0" class="on">Teams</button><button data-t="1">Shows</button><button data-t="2">Movies</button></div><input class="pinq" placeholder="Search teams" style="width:100%;padding:10px 14px;border-radius:10px;border:1px solid #333;background:#141a26;color:#fff;font-size:15px;margin:0 0 12px"><div class="chlist"><div class="sub">Loading…</div></div></div>`;
   document.body.appendChild(bg);
   const close = () => { bg.remove(); if (dirty) changed(); };
   bg.onclick = e => { if (e.target === bg || e.target.closest('.sx')) close(); };
-  const row = (img, nm, sub, on, i) => `<div class="src" data-i="${i}">${img ? `<img loading="lazy" src="${esc(img)}" onerror="this.style.visibility='hidden'">` : ''}<div class="nm2"><b>${esc(nm)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div><span class="st${on ? ' on' : ''}">${on ? '&#x2713; Following' : '+ Follow'}</span></div>`;
+  const row = (img, nm, sub, on, i) => `<div class="src" data-i="${i}">${img ? `<img loading="lazy" src="${esc(img)}" onerror="this.style.visibility='hidden'">` : ''}<div class="nm2"><b>${esc(nm)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div><span class="st${on ? ' on' : ''}">${on ? '<i class=ic-check></i>Following' : '<i class=ic-plus></i>Follow'}</span></div>`;
   const draw = async () => {
     const my = ++seq, list = $('.chlist', bg);
     let l;
@@ -2193,7 +2210,7 @@ function followPicker(changed) {
     list.querySelectorAll('.src').forEach(el => el.onclick = async () => {
       const x = l[+el.dataset.i]; dirty = true;
       const on = tab === 0 ? await followTeam(favKey(x.name), x) : await followShow(x.id, x.meta);
-      const st = $('.st', el); st.className = 'st' + (on ? ' on' : ''); st.innerHTML = on ? '&#x2713; Following' : '+ Follow';
+      const st = $('.st', el); st.className = 'st' + (on ? ' on' : ''); st.innerHTML = on ? '<i class=ic-check></i>Following' : '<i class=ic-plus></i>Follow';
     });
   };
   bg.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tab = +b.dataset.t; bg.querySelectorAll('[data-t]').forEach(x => x.classList.toggle('on', x === b)); $('.pinq', bg).placeholder = ['Search teams', 'Search shows', 'Search movies'][tab]; draw(); });
@@ -2289,18 +2306,20 @@ async function renderCalendar(pg) {
 }
 
 // ------------------------------------------------------------------ Nuvio look (same as the TV): billboard and wide cards
-function bbHtml() { return '<div id="bb" class="bb"><div class="bbbg"></div><div class="bbin"><div class="bbk"></div><h1 class="bbt"></h1><div class="bbm"></div><p class="bbd"></p><div class="btns bbb"><button class="btn primary" id="bbplay">&#x25B6;&nbsp; Play</button><button class="btn" id="bbinfo">&#x24D8;&nbsp; More Info</button></div></div></div>'; }
+function bbHtml() { return '<div id="bb" class="bb"><div class="bbbg"></div><div class="bbin"><div class="bbk"></div><h1 class="bbt"></h1><div class="bbm"></div><p class="bbd"></p><div class="btns bbb"><button class="btn primary" id="bbplay"><i class=ic-play></i>Play</button><button class="btn" id="bbinfo">Details</button></div></div></div>'; }
 function bbShow(m) {
   const b = $('#bb'); if (!b || !m) return;
   const tt = ttOf(m.id);
   $('.bbbg', b).style.backgroundImage = `url('${esc(m.background || (tt ? bgOf(tt) : ''))}')`;
   glowArt(m.background || (tt ? bgOf(tt) : ''));
-  $('.bbk', b).textContent = m.type === 'series' ? 'SERIES' : 'MOVIE';
+  $('.bbk', b).textContent = '';
   $('.bbt', b).innerHTML = tt ? `<img src="${esc(logoOf(tt))}" alt="${esc(m.name)}" onerror="this.outerHTML='${esc(m.name).replace(/'/g, '&#39;')}'">` : esc(m.name);
-  $('.bbm', b).innerHTML = [m.genres && m.genres[0], m.runtime, m.releaseInfo || m.year].filter(Boolean).map(esc).join(' &bull; ') + (m.imdbRating ? ` <span class="imdb">IMDb</span> ${esc(m.imdbRating)}` : '');
+  $('.bbm', b).innerHTML = [m.genres && m.genres[0], m.runtime, m.releaseInfo || m.year].filter(Boolean).map(esc).join(' · ') + (m.imdbRating ? ` · IMDb ${esc(m.imdbRating)}` : '');
   $('.bbd', b).textContent = m.description || '';
   const type = m.type === 'series' ? 'series' : 'movie';
-  $('#bbplay', b).onclick = () => openTitle(type, m.id, true);
+  const rs = acct.watch.find(w => ttOf(w.id) === tt);
+  $('#bbplay', b).innerHTML = '<i class=ic-play></i>' + (rs ? (rs.s ? `Resume S${rs.s} E${rs.e}` : 'Resume') : 'Play');
+  $('#bbplay', b).onclick = () => rs ? watch(cwReq(rs, tt)) : openTitle(type, m.id, true);
   $('#bbinfo', b).onclick = () => openTitle(type, m.id);
 }
 function bbWire(pg, first) {
@@ -2425,5 +2444,229 @@ body{--g1:#3a0b12;--g2:#161a2a;background:radial-gradient(ellipse 65% 75% at 82%
 .wv .wc{font-size:14px;color:#9a9a9a;max-width:260px;line-height:1.35;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:18px;margin-top:-6px;text-align:center}
 .wso{margin-top:60px;color:#888;font-size:16px;letter-spacing:3px;text-transform:uppercase}.wso:hover{color:#fff}
 @media (max-width: 820px), (hover: none) and (pointer: coarse){.wv .tiles{gap:26px}.wv .tile{width:150px}.wv .tile .av{width:130px;height:130px;font-size:56px}.wv h1{font-size:32px}.wwall{grid-template-columns:repeat(3,1fr)}.wv .wc{max-width:150px;font-size:12px}}`;
+  document.head.appendChild(st);
+})();
+
+// ------------------------------------------------------------------ Premium look (B+): Apple-style type, glass, one icon set
+// Loaded last so it settles every earlier style. Icons are drawn shapes (masks), never text characters or emoji, so they
+// look the same on the Mac, the iPhone and the web app.
+(function premiumStyle() {
+  const S = 'stroke="#000" fill="none" stroke-linecap="round" stroke-linejoin="round"';
+  const IC = {
+    play: '<path d="M7.5 4.9v14.2c0 1 1.1 1.6 1.9 1.1l11.2-7.1c.8-.5.8-1.7 0-2.2L9.4 3.8c-.8-.5-1.9.1-1.9 1.1z"/>',
+    pause: '<rect x="5.5" y="4" width="4.6" height="16" rx="1.5"/><rect x="13.9" y="4" width="4.6" height="16" rx="1.5"/>',
+    back10: '<path d="M12 4V1.6L7.4 5l4.6 3.4V6a7 7 0 1 1-7 7H3a9 9 0 1 0 9-9z"/><text x="12" y="16.4" font-size="7.4" font-weight="700" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">10</text>',
+    fwd10: '<path transform="matrix(-1 0 0 1 24 0)" d="M12 4V1.6L7.4 5l4.6 3.4V6a7 7 0 1 1-7 7H3a9 9 0 1 0 9-9z"/><text x="12" y="16.4" font-size="7.4" font-weight="700" text-anchor="middle" font-family="-apple-system,Helvetica,Arial,sans-serif">10</text>',
+    x: `<path d="M6.5 6.5l11 11M17.5 6.5l-11 11" ${S} stroke-width="2.4"/>`,
+    plus: `<path d="M12 5v14M5 12h14" ${S} stroke-width="2.4"/>`,
+    check: `<path d="M5 12.6l4.4 4.4L19 7.4" ${S} stroke-width="2.6"/>`,
+    chevl: `<path d="M15 4.5 7.5 12l7.5 7.5" ${S} stroke-width="2.6"/>`,
+    chevr: `<path d="M9 4.5l7.5 7.5L9 19.5" ${S} stroke-width="2.6"/>`,
+    lock: `<rect x="5" y="10.5" width="14" height="10.5" rx="2.8"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" ${S} stroke-width="2.2"/>`,
+    cal: '<path fill-rule="evenodd" d="M7 2.5a1 1 0 0 1 1 1V5h8V3.5a1 1 0 1 1 2 0V5h.5A2.5 2.5 0 0 1 21 7.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18.5v-11A2.5 2.5 0 0 1 5.5 5H6V3.5a1 1 0 0 1 1-1zM5 10v8.5c0 .3.2.5.5.5h13c.3 0 .5-.2.5-.5V10z"/>',
+    star: '<path d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.4L12 17.3l-5.8 3.1 1.1-6.4-4.7-4.6 6.5-.9z" stroke="#000" stroke-width="1.2" stroke-linejoin="round"/>',
+    staro: `<path d="M12 3.4l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.6l-5.2 2.8 1-5.8-4.2-4.1 5.8-.8z" ${S} stroke-width="1.9"/>`,
+    stop: '<rect x="6" y="6" width="12" height="12" rx="2.6"/>',
+    eye: '<path fill-rule="evenodd" d="M12 5c5.5 0 9.5 5.4 10.2 6.4.3.4.3.8 0 1.2C21.5 13.6 17.5 19 12 19S2.5 13.6 1.8 12.6a1 1 0 0 1 0-1.2C2.5 10.4 6.5 5 12 5zm0 3.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/>',
+    pip: `<rect x="2.5" y="4.5" width="19" height="15" rx="3.2" ${S} stroke-width="2"/><rect x="11.5" y="11" width="7.5" height="6" rx="1.6"/>`,
+    full: `<path d="M4 9V6.5A2.5 2.5 0 0 1 6.5 4H9M15 4h2.5A2.5 2.5 0 0 1 20 6.5V9M20 15v2.5a2.5 2.5 0 0 1-2.5 2.5H15M9 20H6.5A2.5 2.5 0 0 1 4 17.5V15" ${S} stroke-width="2.3"/>`,
+    info: `<circle cx="12" cy="12" r="9" ${S} stroke-width="2"/><rect x="11" y="10.4" width="2" height="6.6" rx="1"/><circle cx="12" cy="7.5" r="1.3"/>`
+  };
+  const url = b => `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${b}</svg>`)}")`;
+  const icons = Object.entries(IC).map(([k, b]) => `.ic-${k}{-webkit-mask-image:${url(b)};mask-image:${url(b)}}`).join('\n');
+  const st = document.createElement('style');
+  st.id = 'premium';
+  st.textContent = `${icons}
+[class^="ic-"]{display:inline-block;width:1em;height:1em;flex:none;background:currentColor;vertical-align:-.14em;-webkit-mask-size:contain;mask-size:contain;-webkit-mask-repeat:no-repeat;mask-repeat:no-repeat;-webkit-mask-position:center;mask-position:center;font-style:normal}
+.livedot{display:inline-block;width:7px;height:7px;border-radius:50%;background:#FF3B30;margin-right:6px;vertical-align:1px}
+:root{--font:-apple-system,BlinkMacSystemFont,"SF Pro Text","SF Pro Display",Inter,system-ui,sans-serif;--ease:cubic-bezier(.2,.8,.2,1);--glass:rgba(30,30,32,.62);--hair:rgba(255,255,255,.1)}
+html,body,button,input,select,textarea{font-family:var(--font)!important}
+body{letter-spacing:-.003em}
+h1,h2,h3,.htitle,.bbt,.who h1{letter-spacing:-.022em!important}
+.kicker,.bbk,.sheet .kick,.handoff .hx small,.nextcard small,.spinfo small{letter-spacing:0!important;text-transform:none!important}
+.bbk:empty,.kicker{display:none}
+::selection{background:rgba(255,255,255,.25)}
+
+/* Buttons: pills. White for the one main action, glass for the rest */
+.btn{border-radius:999px!important;gap:8px;font-weight:600!important;letter-spacing:-.01em;transition:transform .2s var(--ease),background .2s,color .2s}
+.btn [class^="ic-"]{font-size:.95em}
+.btn:not(.primary){background:rgba(255,255,255,.14)!important;color:#fff!important;-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%)}
+.btn:not(.primary):hover{background:rgba(255,255,255,.24)!important}
+.btn.primary{background:#fff!important;color:#000!important}
+.btn.primary:hover{background:#fff!important;transform:scale(1.03)}
+.btn.round{width:44px;height:44px!important;padding:0!important;justify-content:center;font-size:18px}
+.btn-outline,.wso{border:0!important;border-radius:999px!important;letter-spacing:0!important;text-transform:none!important;background:rgba(255,255,255,.12)!important;color:#fff!important;padding:11px 26px!important;font-weight:600}
+
+/* Menu: centered top bar on the Mac (like the Apple TV app), floating glass tab bar on phones */
+.shell{display:block!important;position:relative}
+.rail,.rail:hover{position:fixed!important;top:0;left:0;right:0;width:auto!important;height:64px;z-index:40;flex-direction:row!important;align-items:center;justify-content:space-between;gap:0!important;padding:0 72px 0 92px!important;border:0!important;background:transparent!important;-webkit-app-region:drag;transition:background .3s,box-shadow .3s;overflow:visible!important}
+.rail.solid{background:rgba(12,12,14,.72)!important;-webkit-backdrop-filter:blur(30px) saturate(180%);backdrop-filter:blur(30px) saturate(180%);box-shadow:inset 0 -.5px 0 var(--hair)}
+.rail .mark{width:auto!important;height:30px!important;margin:0!important;align-self:center!important;border-radius:7px}
+.rail .tabs{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:4px;border-radius:999px;background:rgba(255,255,255,.1);-webkit-backdrop-filter:blur(24px) saturate(170%);backdrop-filter:blur(24px) saturate(170%)}
+.rail a{-webkit-app-region:no-drag;height:34px!important;margin:0!important;padding:0 15px!important;border-radius:999px!important;gap:0!important;font-size:14px!important;font-weight:600;color:rgba(255,255,255,.72)!important;background:transparent!important;transition:background .2s,color .2s}
+.rail .tabs a svg{display:none}
+.rail .tabs a span{opacity:1!important}
+.rail .tabs a[data-k="search"]{order:99;padding:0 12px!important}
+.rail .tabs a[data-k="search"] svg{display:block;width:17px;height:17px}
+.rail .tabs a[data-k="search"] span,.rail .tabs a[data-k="library"]{display:none!important}
+.rail .tabs a:hover{color:#fff!important;background:rgba(255,255,255,.1)!important}
+.rail .tabs a.on{background:#fff!important;color:#000!important}
+.rail .tend{display:flex;align-items:center;gap:6px;-webkit-app-region:no-drag}
+.rail .tend a{padding:0 10px!important;height:36px!important;color:rgba(255,255,255,.75)!important}
+.rail .tend a>span{display:none}
+.rail .tend a svg{width:20px;height:20px}
+.rail .tend a.off{opacity:.45}
+.rail .me{margin:0!important;padding:0 4px!important}
+.rail .me .av{width:32px!important;height:32px!important;border-radius:50%!important}
+.rail .me .av span{opacity:1!important}
+.detail .section .track{padding-left:0!important;padding-right:0!important}
+#castbtn{top:12px!important;width:40px!important;height:40px!important;background:rgba(255,255,255,.1)!important;-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}
+#castbtn.on{background:#E60023!important}
+.page{height:100vh!important}
+.page:not([data-tab="home"]):not([data-tab="movies"]):not([data-tab="shows"]):not([data-tab="detail"]){padding-top:64px}
+.livepage{height:calc(100vh - 64px)!important}
+
+/* Billboard: full-bleed picture, the title big and quiet, one line of real facts */
+.bb{height:min(80vh,780px)!important;margin-bottom:-90px!important}
+.bbbg{width:100%!important;-webkit-mask-image:linear-gradient(0deg,transparent 0,#000 38%)!important;mask-image:linear-gradient(0deg,transparent 0,#000 38%)!important;transition:background-image .5s var(--ease)!important}
+.bbbg:after{background:linear-gradient(90deg,rgba(0,0,0,.62) 0,rgba(0,0,0,.25) 38%,transparent 62%)!important}
+.bbin{top:auto!important;bottom:140px!important;left:64px!important;width:min(560px,48%)!important}
+.bbt{font-size:56px!important;font-weight:700!important;line-height:1!important;margin:0 0 12px!important}
+.bbt img{max-height:120px!important;max-width:420px!important}
+.bbm{color:rgba(255,255,255,.66)!important;font-size:15px!important;font-weight:500}
+.bbd{color:rgba(255,255,255,.82)!important;font-size:16px!important;line-height:1.45!important;-webkit-line-clamp:3!important}
+.bbb{margin-top:20px!important;gap:10px!important}
+.bbb .btn{height:46px!important;padding:0 24px!important;font-size:16px!important}
+.nvgen{padding:110px 64px 0!important}
+.nvgen .nvname{font-size:34px!important;font-weight:700!important;letter-spacing:-.025em}
+.nvgen button{border:0!important;background:rgba(255,255,255,.1)!important;border-radius:999px!important;font-weight:600!important;color:rgba(255,255,255,.85)!important}
+.nvgen button:hover,.nvgen button.on{background:#fff!important;color:#000!important}
+
+/* Title page: same full-bleed picture, a round back button */
+.detail .hero{margin:0!important;border-radius:0!important;height:86vh!important;min-height:560px!important}
+.detail .hero .bg{-webkit-mask-image:linear-gradient(0deg,transparent 0,#000 30%);mask-image:linear-gradient(0deg,transparent 0,#000 30%)}
+.detail .hero .shade{background:linear-gradient(90deg,rgba(0,0,0,.66) 0,rgba(0,0,0,.2) 42%,transparent 65%)!important}
+.detail .hero .info{left:64px!important;bottom:72px!important;max-width:580px!important}
+.detail #back{position:fixed;top:10px;left:136px;z-index:41;margin:0!important}
+.detail .hero{background:transparent!important}
+.detail .section{margin-left:64px!important;margin-right:64px!important}.detail .section h3{margin-left:0!important}
+#pl-seek[style*="hidden"]{display:none!important}
+.htitle{font-weight:700!important;font-size:56px!important;line-height:1!important}
+.meta{color:rgba(255,255,255,.66)!important;font-size:15px!important;font-weight:500;gap:0!important}
+.meta span+span:before{content:'·';margin:0 7px;color:rgba(255,255,255,.4)}
+.desc{color:rgba(255,255,255,.82)!important;font-size:16px!important}
+.cast{color:rgba(255,255,255,.5)!important;font-size:13px!important}
+.cast b{color:rgba(255,255,255,.7)!important;font-weight:600!important}
+
+/* Rows and cards: soft corners, a calm lift with a white ring on hover/focus */
+.row h2,.section h3{font-size:21px!important;font-weight:700!important;color:#fff!important;margin-left:64px!important}
+.track{padding-left:64px!important;padding-right:64px!important;gap:14px!important}
+.card,.card.nv{border-radius:12px!important;outline:0!important;box-shadow:0 0 0 0 transparent;transition:transform .35s var(--ease),box-shadow .35s var(--ease)!important}
+.card:hover,.card:focus,.card.nv:hover,.card.nv:focus{transform:scale(1.045)!important;box-shadow:0 0 0 3px #fff,0 18px 40px rgba(0,0,0,.55)!important;z-index:3}
+.card.nv .nt{font-weight:700!important;font-size:17px!important;letter-spacing:-.015em}
+.card .prog{height:3px!important;background:rgba(255,255,255,.3)!important;left:12px!important;right:12px!important;bottom:9px!important}
+.card .prog i{background:#fff!important}
+.card .cw-det{border-radius:999px!important;background:rgba(30,30,32,.7)!important;-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px);font-weight:600!important}
+.tag10{display:none!important}
+.arrow{width:44px!important;height:44px!important;border-radius:50%!important;background:rgba(30,30,32,.7)!important;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);font-size:18px!important;display:flex!important;align-items:center;justify-content:center;color:#fff}
+
+/* Sheets and toasts: frosted glass */
+.sheet{background:rgba(24,24,26,.82)!important;-webkit-backdrop-filter:blur(40px) saturate(180%);backdrop-filter:blur(40px) saturate(180%);border:0!important;box-shadow:0 30px 80px rgba(0,0,0,.55)!important}
+.sheet-bg .sheet{border-radius:22px!important;height:calc(100% - 24px)!important;margin:12px!important}
+.sheet .kick{font-size:13px!important;font-weight:600!important;color:rgba(255,255,255,.5)!important}
+.sheet .sx{background:rgba(255,255,255,.1)!important;width:32px!important;height:32px!important;font-size:13px!important;display:flex;align-items:center;justify-content:center;color:rgba(255,255,255,.8)!important}
+.sheet .src{border-radius:12px!important;border-bottom-color:var(--hair)!important}
+.sheet .src:hover{background:rgba(255,255,255,.07)!important}
+#toast{border-radius:999px!important;background:rgba(36,36,38,.86)!important;-webkit-backdrop-filter:blur(30px);backdrop-filter:blur(30px);font-weight:500;box-shadow:0 12px 40px rgba(0,0,0,.5)!important}
+.handoff,.nextcard{border-radius:20px!important;background:rgba(30,30,32,.78)!important;-webkit-backdrop-filter:blur(30px) saturate(170%);backdrop-filter:blur(30px) saturate(170%)}
+.handoff .hx small,.nextcard small{color:rgba(255,255,255,.55)!important;font-weight:600!important;font-size:12px!important}
+.handoff img,.nextcard img{border-radius:10px!important}
+
+/* Player: controls on one floating glass panel, white progress, drawn icons */
+#pl-ui .pl-top{background:linear-gradient(180deg,rgba(0,0,0,.6),transparent)}
+#pl-back{font-size:0}#pl-back:before{content:'';display:inline-block;width:20px;height:20px;background:#fff;-webkit-mask:${url(IC.chevl)} center/contain no-repeat;mask:${url(IC.chevl)} center/contain no-repeat}
+#pl-back{background:rgba(30,30,32,.55)!important;-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px)}
+#pl-title{font-weight:700!important;letter-spacing:-.02em}
+.pl-bottom{margin:0 24px 24px;padding:14px 18px 10px!important;border-radius:24px;background:rgba(30,30,32,.55);-webkit-backdrop-filter:blur(30px) saturate(170%);backdrop-filter:blur(30px) saturate(170%);box-shadow:inset 0 0 0 .5px var(--hair)}
+.pl-icon{font-size:24px!important;width:44px!important;height:44px!important;color:#fff}
+.pl-icon:hover{background:rgba(255,255,255,.12)!important}
+#pl-play{font-size:28px!important}
+.pl-pill{border-radius:999px!important;background:rgba(255,255,255,.14)!important;font-weight:600!important;height:36px!important}
+.pl-pill:hover{background:rgba(255,255,255,.26)!important;color:#fff!important}
+#pl-pos,#pl-knob{background:#fff!important}
+#pl-seek:before{height:4px!important;background:rgba(255,255,255,.22)!important}
+#pl-buf{background:rgba(255,255,255,.32)!important}
+#pl-time{font-variant-numeric:tabular-nums;color:rgba(255,255,255,.75);font-size:13px;font-weight:500}
+#pl-time .tsep{color:rgba(255,255,255,.35)}
+#pl-vol{accent-color:#fff}
+.ps-line i{background:#fff!important}
+
+/* Library (phones) */
+.lib{padding:22px 16px 40px;max-width:720px;margin:0 auto}
+.lib h1{font-size:34px;font-weight:700;margin:6px 4px 18px}
+.lgrp{background:rgba(255,255,255,.07);border-radius:14px;overflow:hidden;margin-bottom:22px}
+.lrow{display:flex;align-items:center;gap:14px;width:100%;padding:12px 16px;text-align:left;color:#fff}
+.lrow+.lrow{box-shadow:inset 58px .5px 0 -58px var(--hair)}
+.lrow+.lrow{border-top:.5px solid var(--hair)}
+.lrow .li{width:30px;height:30px;border-radius:8px;background:rgba(255,255,255,.12);display:flex;align-items:center;justify-content:center;flex:none;overflow:hidden}
+.lrow .li svg{width:18px;height:18px}.lrow .li [class^="ic-"]{font-size:17px}
+.lrow .li.av>*{width:100%;height:100%;font-weight:700}
+.lrow .lt{flex:1;min-width:0;display:flex;flex-direction:column}
+.lrow .lt b{font-size:16px;font-weight:500}.lrow .lt small{font-size:13px;color:rgba(255,255,255,.5);margin-top:1px}
+.lrow>.ic-chevr{font-size:14px;color:rgba(255,255,255,.35)}
+.sw{width:50px;height:30px;border-radius:15px;background:rgba(255,255,255,.18);position:relative;flex:none;transition:background .2s}
+.sw i{position:absolute;top:2px;left:2px;width:26px;height:26px;border-radius:50%;background:#fff;transition:transform .25s var(--ease);box-shadow:0 2px 6px rgba(0,0,0,.3)}
+.sw.on{background:#34C759}.sw.on i{transform:translateX(20px)}
+
+@media (min-width:821px) and (hover:hover){.rail .tabs a[data-k="library"]{display:none!important}}
+@media (max-width:820px),(hover:none) and (pointer:coarse){
+  .rail,.rail:hover{top:auto!important;left:12px!important;right:12px!important;bottom:calc(8px + env(safe-area-inset-bottom))!important;height:62px!important;padding:0 6px!important;border-radius:31px;background:rgba(28,28,30,.74)!important;-webkit-backdrop-filter:blur(30px) saturate(180%);backdrop-filter:blur(30px) saturate(180%);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.12),0 10px 30px rgba(0,0,0,.45)!important}
+  .rail .mark,.rail .tend{display:none!important}
+  .rail .tabs{position:static;transform:none;width:100%;background:transparent;-webkit-backdrop-filter:none;backdrop-filter:none;padding:0;justify-content:space-around}
+  .rail .tabs a{flex:1;flex-direction:column!important;justify-content:center;height:56px!important;padding:0!important;gap:2px!important;font-size:10px!important;font-weight:600;color:rgba(255,255,255,.48)!important;background:transparent!important}
+  .rail .tabs a svg{display:block!important;width:24px!important;height:24px!important}
+  .rail .tabs a span{display:block!important;font-size:10px!important}
+  .rail .tabs a[data-k="search"]{order:99;padding:0!important}
+  .rail .tabs a[data-k="shows"],.rail .tabs a[data-k="movies"],.rail .tabs a[data-k="calendar"],.rail .tabs a[data-k="mylist"],.rail .tabs a[data-k="downloads"]{display:none!important}
+  .rail .tabs a[data-k="library"]{display:flex!important}
+  .rail .tabs a[data-k="search"] span{display:block!important}
+  body::after{content:"";position:fixed;left:0;right:0;bottom:0;height:calc(110px + env(safe-area-inset-bottom));background:linear-gradient(0deg,rgba(0,0,0,.85),transparent);pointer-events:none;z-index:39}
+  #player:not(.hidden)~#toast{bottom:24px!important}
+  .rail .tabs a.on,.rail .tabs a:hover{background:transparent!important;color:#fff!important}
+  .rail .tabs a.on svg{filter:drop-shadow(0 0 10px rgba(255,255,255,.25))}
+  .page,.page:not([data-tab="home"]):not([data-tab="movies"]):not([data-tab="shows"]):not([data-tab="detail"]){height:100%!important;padding-top:env(safe-area-inset-top)}
+  .page{padding-bottom:calc(96px + env(safe-area-inset-bottom))!important}
+  .livepage{height:auto!important}
+  #castbtn{top:calc(10px + env(safe-area-inset-top))!important}
+  .bb{height:min(74vh,620px)!important;margin-bottom:-30px!important}
+  .bbbg{opacity:1!important;-webkit-mask-image:linear-gradient(0deg,transparent 0,#000 46%)!important;mask-image:linear-gradient(0deg,transparent 0,#000 46%)!important}
+  .bbbg:after{background:linear-gradient(0deg,rgba(0,0,0,.55) 0,transparent 55%)!important}
+  .bbin{left:18px!important;right:18px!important;bottom:52px!important;width:auto!important}
+  .bbt{font-size:36px!important}.bbt img{max-height:76px!important;max-width:78%!important}
+  .bbm{font-size:13px!important}.bbd{display:none!important}
+  .bbb{display:flex!important;flex-wrap:nowrap!important}
+  .bbb #bbplay{flex:1;justify-content:center;height:48px!important;border-radius:14px!important;font-size:16px!important}
+  .bbb #bbinfo{width:48px;height:48px!important;padding:0!important;border-radius:14px!important;font-size:0!important;justify-content:center}
+  .bbb #bbinfo:before{content:'';width:22px;height:22px;background:#fff;-webkit-mask:${url(IC.info)} center/contain no-repeat;mask:${url(IC.info)} center/contain no-repeat}
+  .nvgen{padding:calc(70px + env(safe-area-inset-top)) 16px 0!important}
+  .nvgen .nvname{font-size:28px!important}
+  .row h2,.section h3{font-size:19px!important;margin-left:16px!important}
+  .track{padding-left:16px!important;padding-right:16px!important;gap:10px!important}
+  .card:hover,.card:focus,.card.nv:hover,.card.nv:focus{transform:none!important;box-shadow:none!important}
+  .card.nv{border-radius:10px!important}
+  .detail .hero{height:auto!important;min-height:600px!important}
+  .detail .hero .info{left:auto!important;bottom:auto!important;padding:300px 18px 24px!important;max-width:none!important}
+  .detail .hero .shade{background:linear-gradient(0deg,#000 0,rgba(0,0,0,.4) 45%,transparent 70%)!important}
+  .detail #back{left:14px;top:calc(10px + env(safe-area-inset-top))}
+  .detail .section{margin-left:16px!important;margin-right:16px!important}
+  .htitle{font-size:36px!important}
+  .detail .btns{flex-wrap:nowrap}
+  .detail #dplay{flex:1;justify-content:center;border-radius:14px!important;height:48px!important}
+  .detail #mlb,.detail #trl{border-radius:14px!important;height:48px!important}
+  .sheet-bg .sheet{border-radius:22px 22px 0 0!important;height:auto!important;margin:0!important}
+  .pl-bottom{margin:0 10px calc(10px + env(safe-area-inset-bottom))!important;padding:12px 14px 8px!important}
+  #toast{bottom:calc(92px + env(safe-area-inset-bottom))!important}
+  .handoff{bottom:calc(84px + env(safe-area-inset-bottom))!important}
+}`;
   document.head.appendChild(st);
 })();
