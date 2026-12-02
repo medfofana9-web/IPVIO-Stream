@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased – Addon check: "too many requests" is not a broken link (2 Dec 2026)
+
+- The daily addon check and the Continue watching check no longer count an addon server's "too many requests" answer
+  (HTTP 429) as a link that does not open: it was reported as a broken addon (#99, 111477 stremio) and put those links
+  last for Resume for 6 hours. Such a link is now left unjudged and the check asks that server nothing more this round.
+
 ## Unreleased – Premium look on Mac, iPhone and web (1 Dec 2026)
 
 - Apple-style finish: system font, pill buttons, frosted-glass bars, sheets, toasts and player controls.

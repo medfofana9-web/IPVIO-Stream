@@ -1,5 +1,16 @@
 # Work state
 
+## 2 Dec 2026 – daily auto-report run
+- #99 (addon "111477 stremio" HTTP 429 ×2): `SourceCheckLogic.state` counted 429 as FAILED, so the daily addon check
+  reported a broken addon and the Continue watching check marked those links failed in `SourceHealth` for 6 h. Now 429 =
+  UNKNOWN: not marked, not judged in `addonVerdict`, and the resume check stops probing for that title this round.
+  Test `SourceCheckLogicTest.rateLimitIsNotABrokenLink`.
+- Closed without code change: #100 (PenguPlay answers range requests with the whole file: addon server), #101 (NBA
+  Pelicans at Kings: no guide listing or team channel in the playlist), #102 (Android closed the cached app in the
+  background; `MainActivity.onTrimMemory` already trims), #98 (screensaver, 2 slow frames in 35 min, same cause as #96).
+- Ran: SourceCheckLogicTest + SourceHealthLogicTest with kotlinc 2.1 / JUnit 4 (6 tests OK). Not run: Gradle, emulator,
+  any TV (CI on auto-fix).
+
 ## 1 Dec 2026 – daily auto-report run
 - #81 held 1.3.309 for one freeze that never became an issue: `auto_reports.py` read only the last 2 h, but GitHub ran
   the hourly schedule every 6-9 h (29-30 Nov). Found with a dry run over 60 h (workflow_dispatch hours=60 dry_run=1).

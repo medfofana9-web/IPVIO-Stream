@@ -71,10 +71,11 @@ object SourceCheck {
                 if (AppNav.playing) return
                 val r = probe(s.url)
                 val state = SourceCheckLogic.state(r)
-                SourceHealth.mark(c, cid, s.key, state)
+                // "Too many requests" (HTTP 429) says nothing about the link: keep what Play/Resume learned, ask no further
+                if (state != SourceHealthLogic.UNKNOWN) SourceHealth.mark(c, cid, s.key, state)
                 results.add(s.addon + " " + SourceCheckLogic.describe(r))
                 // A working link that can seek is enough; the rest are checked next time
-                if (state == SourceHealthLogic.OK || (state == SourceHealthLogic.NO_SEEK && !resuming)) break
+                if (state == SourceHealthLogic.OK || (state == SourceHealthLogic.NO_SEEK && !resuming) || state == SourceHealthLogic.UNKNOWN) break
             }
             if (results.isNotEmpty()) ReportCtx.crumb("checked " + results.size + " src")
             android.util.Log.i("FofCheck", "resume " + cid + ": " + results.joinToString("; "))
@@ -133,6 +134,8 @@ object SourceCheckLogic {
         p.code == 200 && p.bytes > 0 -> SourceHealthLogic.NO_SEEK
         // Range past the end of a short file: the link works
         p.code == 416 -> SourceHealthLogic.OK
+        // The server asks to wait (rate limit, often after this check's own requests): the link is not judged (#99)
+        p.code == 429 -> SourceHealthLogic.UNKNOWN
         else -> SourceHealthLogic.FAILED
     }
 
@@ -144,12 +147,16 @@ object SourceCheckLogic {
     }
 
     /** Problem of an addon from its answers for well-known movies, or null when it is fine (or cannot be checked). */
-    fun addonVerdict(sources: Int, probes: List<Probe>): String? = when {
-        sources == 0 -> "finds no streams for well-known movies"
-        probes.isEmpty() -> null   // only Real-Debrid torrents: not opened (that would add them to the account)
-        probes.all { state(it) == SourceHealthLogic.FAILED } ->
-            "links do not open (" + probes.joinToString(", ") { describe(it) } + ")"
-        probes.none { state(it) == SourceHealthLogic.OK } -> "cannot jump into files (Resume has to read up to the spot)"
-        else -> null
+    fun addonVerdict(sources: Int, probes: List<Probe>): String? {
+        val judged = probes.filter { state(it) != SourceHealthLogic.UNKNOWN }
+        return when {
+            sources == 0 -> "finds no streams for well-known movies"
+            // Only Real-Debrid torrents (not opened: that would add them to the account), or every link answered HTTP 429
+            judged.isEmpty() -> null
+            judged.all { state(it) == SourceHealthLogic.FAILED } ->
+                "links do not open (" + judged.joinToString(", ") { describe(it) } + ")"
+            judged.none { state(it) == SourceHealthLogic.OK } -> "cannot jump into files (Resume has to read up to the spot)"
+            else -> null
+        }
     }
 }

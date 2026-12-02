@@ -24,4 +24,14 @@ class SourceCheckLogicTest {
         assertTrue(SourceCheckLogic.addonVerdict(5, listOf(p(200), p(200)))!!.startsWith("cannot jump"))
         assertNull(SourceCheckLogic.addonVerdict(5, listOf(p(403), p(206))))
     }
+
+    /** #99: "111477 stremio · links do not open (HTTP 429, HTTP 429)" – the server only asked to wait. */
+    @Test fun rateLimitIsNotABrokenLink() {
+        assertEquals(SourceHealthLogic.UNKNOWN, SourceCheckLogic.state(p(429)))
+        assertNull(SourceCheckLogic.addonVerdict(5, listOf(p(429), p(429))))
+        // The links that did answer still decide
+        assertEquals("links do not open (HTTP 403)", SourceCheckLogic.addonVerdict(5, listOf(p(429), p(403))))
+        assertTrue(SourceCheckLogic.addonVerdict(5, listOf(p(429), p(200)))!!.startsWith("cannot jump"))
+        assertNull(SourceCheckLogic.addonVerdict(5, listOf(p(429), p(206))))
+    }
 }
