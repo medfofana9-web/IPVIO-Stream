@@ -8,6 +8,9 @@
 - One drawn icon set replaces text symbols and emoji.
 - Only real information on titles: the made-up "% Match" score and the fixed "HD" tag are gone; Play says
   "Resume S1 E4" when a show is started. "Continue Watching for <name>" is now "Up Next".
+- TV: the menu moves to the centered bar at the top (one time; left or right stay in Settings), just the FOF mark
+  beside it; no "% Match"; no star or note symbols in Sports, Multiview and Dual view.
+- Sign in (Mac, phone, web): glass card, soft fields, white pill button.
 
 ## Unreleased – Player opens without the hidden control bar (1 Dec 2026)
 

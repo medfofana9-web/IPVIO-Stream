@@ -974,7 +974,6 @@ private fun PreviewInfo(item: Item, base: Meta, load: Boolean, modifier: Modifie
     Column(modifier, verticalArrangement = Arrangement.spacedBy(dpx(8))) {
         TitleOrLogo(item, m)
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dpx(14))) {
-            matchPercent(LocalContext.current, m)?.let { Text(raw = true, text = "$it% Match", color = Color(0xFF46D369), fontSize = spx(19), fontWeight = FontWeight.Bold) }
             ScoreRow(m, 18)
             (m.year ?: item.year?.toString())?.let { Text(raw = true, text = it, color = soft, fontSize = spx(19), fontWeight = FontWeight.Medium) }
             if (item.kind == Kind.SERIES) Text(seriesCountText(item), color = soft, fontSize = spx(19), maxLines = 1)

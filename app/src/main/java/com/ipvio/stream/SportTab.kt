@@ -317,7 +317,7 @@ fun SportTab(live: List<Item>, onPlay: (Item, List<Item>) -> Unit) {
                         Text("OK auf einem Team merkt es oder entfernt es wieder. Es erscheinen die Teams der Spiele des gewählten Tages.", color = Muted, fontSize = spx(15))
                         teams.chunked(3).forEach { row ->
                             Row(horizontalArrangement = Arrangement.spacedBy(dpx(8))) {
-                                row.forEach { t -> FilterPill((if (SportFavs.has(t)) "★ " else "") + t.short, SportFavs.has(t)) { SportFavs.toggle(ctx, t) } }
+                                row.forEach { t -> FilterPill(t.short, SportFavs.has(t)) { SportFavs.toggle(ctx, t) } }
                             }
                         }
                     }

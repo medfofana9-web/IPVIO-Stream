@@ -160,7 +160,7 @@ fun MultiViewScreen(live: List<Item>, start: List<Item>? = null, onExit: ((Item?
                             onFailed = { nextChannel(i, item) })
                     }
                     if (item != null && audio == i) Box(Modifier.align(Alignment.TopEnd).padding(12.dp).background(Color(0xFFE50914), RoundedCornerShape(6.dp)).padding(horizontal = 10.dp, vertical = 4.dp)) {
-                        Text(raw = true, text = "♪ SOUND", fontSize = 14.sp, color = Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold)
+                        Text(raw = true, text = "Sound", fontSize = 14.sp, color = Color.White, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold)
                     }
                     if (item != null) TileScore(item, live, Modifier.align(Alignment.BottomStart).padding(14.dp))
                     else Text("OK = pick a channel", color = Color(0xFFA0A6B8), fontSize = 16.sp, modifier = Modifier.align(Alignment.Center))

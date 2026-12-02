@@ -165,6 +165,9 @@ object SidebarPrefs {
         // Netflix on TV: a slim icon rail on the left that opens with labels; the top pill stays as an option
         // One-time (Mac look): the slim icon rail on the left, like the Mac app
         if (!p.getBoolean("mac_v1", false)) p.edit().putInt("pos", LEFT).putBoolean("labels", false).putBoolean("mac_v1", true).apply()
+        // One-time (premium look, Dec 2026): the menu as the centered bar at the top, like the Apple TV app and the Mac app.
+        // Left or right stay available in Settings.
+        if (!p.getBoolean("premium_v1", false)) p.edit().putInt("pos", TOP).putBoolean("premium_v1", true).apply()
         pos = p.getInt("pos", LEFT).coerceIn(LEFT, TOP)
         labels = p.getBoolean("labels", false)
     }
@@ -242,14 +245,13 @@ fun Sidebar(tab: Int, onTab: (Int) -> Unit, modifier: Modifier, activeFocus: Foc
         // at the end), no bar behind it – the page shows through
         Box(modifier.fillMaxWidth().height(TopBarH).padding(horizontal = dpx(40))) {
             Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
-                BrandMark(Modifier.size(dpx(34)))
-                Spacer(Modifier.width(dpx(10)))
-                Text("FOF TV", color = Accent1, fontSize = spx(26), fontWeight = FontWeight.Black, letterSpacing = (-0.5).sp, maxLines = 1, raw = true)
+                // Just the mark: quieter than a red word next to the menu
+                BrandMark(Modifier.size(dpx(36)))
             }
             val pill = RoundedCornerShape(50)
             Row(
                 Modifier.align(Alignment.Center).widthIn(max = dpx(1180)).height(dpx(52)).clip(pill)
-                    .background(Color(0xA61C1C1C)).border(1.dp, Color(0x1AFFFFFF), pill)
+                    .background(Color(0xB81C1C1E)).border(1.dp, Color(0x14FFFFFF), pill)
                     .then(group)
                     .horizontalScroll(androidx.compose.foundation.rememberScrollState())
                     .padding(horizontal = dpx(5)),

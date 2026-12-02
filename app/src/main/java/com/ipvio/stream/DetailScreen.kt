@@ -512,9 +512,8 @@ private fun DetailScreenFull(
                         // Cinematic detail identity stays consistent with Home, Player and Sports.
                         // Netflix-style: the official title logo when there is one, otherwise the title in large type
                         HeroTitle(item, meta, 84, dpx(620), dpx(170))
-                        // Netflix metadata line: green match, then year · genre · length, quality badge
+                        // Metadata line: year · genre · length, then the real quality badge (no made-up match score)
                         Row(horizontalArrangement = Arrangement.spacedBy(dpx(14)), verticalAlignment = Alignment.CenterVertically) {
-                            meta?.let { mm -> matchPercent(ctx, mm)?.let { Text("$it% Match", raw = true, color = Color(0xFF46D369), fontSize = spx(19), fontWeight = FontWeight.Bold) } }
                             HeroMetaLine(item, meta, dots = false)
                             qualityOf(item)?.let { PreviewQualityBadge(it) }
                             if (item.id in Top10.ids) Top10Tag()

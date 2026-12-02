@@ -2497,6 +2497,15 @@ h1,h2,h3,.htitle,.bbt,.who h1{letter-spacing:-.022em!important}
 .btn.round{width:44px;height:44px!important;padding:0!important;justify-content:center;font-size:18px}
 .btn-outline,.wso{border:0!important;border-radius:999px!important;letter-spacing:0!important;text-transform:none!important;background:rgba(255,255,255,.12)!important;color:#fff!important;padding:11px 26px!important;font-weight:600}
 
+/* Sign in: a quiet glass card, soft fields, one white pill */
+.signin{background:rgba(28,28,30,.72)!important;-webkit-backdrop-filter:blur(40px) saturate(180%);backdrop-filter:blur(40px) saturate(180%);border-radius:24px!important;box-shadow:inset 0 0 0 .5px var(--hair),0 30px 80px rgba(0,0,0,.5)}
+.signin h1{font-weight:700!important;font-size:30px!important}
+.field,.pin input{border:0!important;border-radius:12px!important;background:rgba(255,255,255,.08)!important;box-shadow:inset 0 0 0 .5px var(--hair)}
+.field:focus,.pin input:focus{box-shadow:inset 0 0 0 2px rgba(255,255,255,.7)!important}
+.btn-red{border-radius:999px!important;background:#fff!important;color:#000!important;font-weight:600!important}
+.btn-red:hover{background:rgba(255,255,255,.88)!important}
+.note{color:rgba(255,255,255,.5)!important}
+.wordmark{letter-spacing:-.02em!important}
 /* Menu: centered top bar on the Mac (like the Apple TV app), floating glass tab bar on phones */
 .shell{display:block!important;position:relative}
 .rail,.rail:hover{position:fixed!important;top:0;left:0;right:0;width:auto!important;height:64px;z-index:40;flex-direction:row!important;align-items:center;justify-content:space-between;gap:0!important;padding:0 72px 0 92px!important;border:0!important;background:transparent!important;-webkit-app-region:drag;transition:background .3s,box-shadow .3s;overflow:visible!important}
