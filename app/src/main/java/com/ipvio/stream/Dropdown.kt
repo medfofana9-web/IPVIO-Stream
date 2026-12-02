@@ -42,7 +42,7 @@ import androidx.compose.ui.window.PopupProperties
 @Composable
 fun FilterPill(text: String, active: Boolean, modifier: Modifier = Modifier, icon: FIcon? = null, caret: Boolean = false, aicon: AIcon? = null, raw: Boolean = false, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val s by animateFloatAsState(if (f) focusScale(1.06f) else 1f, label = "fp")
+    val s by animateFloatAsState(if (f) focusScale(1.06f) else 1f, FocusMotion, label = "fp")
     val shape = RoundedCornerShape(50)
     // Consistent with the buttons of the detail page (round 15): slightly transparent with a fine border, selection filled light
     val c = ButtonColors(
@@ -144,7 +144,7 @@ fun OptionRow(text: String, selected: Boolean, modifier: Modifier = Modifier, ic
 @Composable
 fun StepButton(plus: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val sc by animateFloatAsState(if (f) focusScale(1.1f) else 1f, label = "step")
+    val sc by animateFloatAsState(if (f) focusScale(1.1f) else 1f, FocusMotion, label = "step")
     val colors = buttonColors(f, primary = false)
     Box(
         modifier.size(38.dp).graphicsLayer { scaleX = sc; scaleY = sc }

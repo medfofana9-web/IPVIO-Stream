@@ -170,7 +170,7 @@ fun Modifier.focusGlow(focused: Boolean, shape: androidx.compose.ui.graphics.Sha
 @Composable
 fun FocusButton(text: String, modifier: Modifier = Modifier, primary: Boolean = false, compact: Boolean = false, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val s by animateFloatAsState(if (f) focusScale(1.07f) else 1f, label = "btn")
+    val s by animateFloatAsState(if (f) focusScale(1.07f) else 1f, FocusMotion, label = "btn")
     val shape = RoundedCornerShape(50)
     Box(
         modifier

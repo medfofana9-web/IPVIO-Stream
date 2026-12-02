@@ -398,7 +398,7 @@ private fun HubSportRow(label: String, count: Int, selected: Boolean, modifier: 
 @OptIn(ExperimentalFoundationApi::class)
 private fun GameCard(g: SportData.Game, chans: List<Item>, modifier: Modifier, onLong: () -> Unit = {}, showChans: Boolean = true, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val sc by animateFloatAsState(if (f) focusScale(1.04f) else 1f, label = "game")
+    val sc by animateFloatAsState(if (f) focusScale(1.04f) else 1f, FocusMotion, label = "game")
     val shape = RoundedCornerShape(DS.RadiusM)
     Column(
         modifier.width(dpx(330)).graphicsLayer { scaleX = sc; scaleY = sc }.clip(shape)
@@ -464,7 +464,7 @@ private fun SportRow(title: String, list: List<SportLogic.Slot>, first: Boolean,
 @Composable
 private fun SportCard(s: SportLogic.Slot, modifier: Modifier, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val sc by animateFloatAsState(if (f) focusScale(1.05f) else 1f, label = "sport")
+    val sc by animateFloatAsState(if (f) focusScale(1.05f) else 1f, FocusMotion, label = "sport")
     val shape = RoundedCornerShape(DS.RadiusM)
     Column(
         modifier.width(dpx(330)).graphicsLayer { scaleX = sc; scaleY = sc }.clip(shape)
@@ -500,7 +500,7 @@ private fun SportCard(s: SportLogic.Slot, modifier: Modifier, onClick: () -> Uni
 @Composable
 private fun SportChannelTile(c: Item, modifier: Modifier, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val sc by animateFloatAsState(if (f) focusScale(1.06f) else 1f, label = "sportch")
+    val sc by animateFloatAsState(if (f) focusScale(1.06f) else 1f, FocusMotion, label = "sportch")
     val shape = RoundedCornerShape(DS.RadiusM)
     Column(
         modifier.width(dpx(170)).graphicsLayer { scaleX = sc; scaleY = sc }.clip(shape)

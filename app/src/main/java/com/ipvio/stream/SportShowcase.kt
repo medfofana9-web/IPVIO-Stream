@@ -87,7 +87,7 @@ internal fun GameTileCard(g: SportData.Game, modifier: Modifier = Modifier, plac
     // on its copy in another row (the page jumped between rows)
     val fkey = "$place:game:" + g.key
     var f by remember { mutableStateOf(false) }
-    val sc by animateFloatAsState(if (f) focusScale(1.055f) else 1f, androidx.compose.animation.core.tween(150), label = "gametile")
+    val sc by animateFloatAsState(if (f) focusScale(1.055f) else 1f, FocusMotion, label = "gametile")
     val shape = RoundedCornerShape(dpx(18))
     val live = g.state == 1
     // Wider cinematic matchup tile: bigger logos, scoreboard and readable league context.
@@ -184,7 +184,7 @@ private fun TileSide(t: SportData.Team, modifier: Modifier) {
 internal fun MacGameCard(g: SportData.Game, hub: HubCtx, modifier: Modifier = Modifier, place: String = "grid") {
     val fkey = "$place:game:" + g.key
     var f by remember { mutableStateOf(false) }
-    val sc by animateFloatAsState(if (f) focusScale(1.02f) else 1f, androidx.compose.animation.core.tween(150), label = "macgame")
+    val sc by animateFloatAsState(if (f) focusScale(1.02f) else 1f, FocusMotion, label = "macgame")
     val shape = RoundedCornerShape(dpx(8))
     val live = g.state == 1
     Column(

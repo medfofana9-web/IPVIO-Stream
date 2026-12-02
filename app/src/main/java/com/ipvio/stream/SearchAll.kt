@@ -316,7 +316,7 @@ internal fun SearchShowRow(hits: List<GuideSearchLogic.Hit>, first: FocusRequest
 @Composable
 private fun SearchChip(title: String, sub: String, logo: String?, fallback: String, modifier: Modifier = Modifier, wide: Boolean = false, progress: Float? = null, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val sc by animateFloatAsState(if (f) focusScale(1.05f) else 1f, label = "searchchip")
+    val sc by animateFloatAsState(if (f) focusScale(1.05f) else 1f, FocusMotion, label = "searchchip")
     val shape = RoundedCornerShape(dpx(14))
     Row(
         modifier.width(dpx(if (wide) 340 else 280)).height(dpx(84)).graphicsLayer { scaleX = sc; scaleY = sc }

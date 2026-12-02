@@ -98,7 +98,7 @@ fun HeaderBar(
 @Composable
 private fun NavTab(t: HeaderTab, fixedReq: FocusRequester?) {
     var f by remember { mutableStateOf(false) }
-    val s by animateFloatAsState(if (f) focusScale(1.05f) else 1f, label = "navtab")
+    val s by animateFloatAsState(if (f) focusScale(1.05f) else 1f, FocusMotion, label = "navtab")
     val shape = RoundedCornerShape(50)
     // Back from "All …", "Newly added", "Top rated" or "Categories": highlight the same tab again
     // Only ONE focusRequester per element (two on one element: the return focus did not work for the first tab)

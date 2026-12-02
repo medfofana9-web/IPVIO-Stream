@@ -203,7 +203,7 @@ fun rememberFullMeta(item: Item, base: Meta?, enabled: Boolean = true): Meta? {
 fun HeroButton(text: String, icon: AIcon, primary: Boolean, modifier: Modifier = Modifier, h: Int = 50, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val pulse = rememberPulse()
-    val s by animateFloatAsState(if (f) focusScale(1.07f) else 1f, label = "herobtn")
+    val s by animateFloatAsState(if (f) focusScale(1.07f) else 1f, FocusMotion, label = "herobtn")
     val shape = RoundedCornerShape(dpx(6))
     // Make Watch/Resume a genuine primary action even before focus moves to it;
     // other actions stay translucent. Focus keeps a contrasting lavender ring.
@@ -229,7 +229,7 @@ fun HeroButton(text: String, icon: AIcon, primary: Boolean, modifier: Modifier =
 fun DetailPill(text: String, modifier: Modifier = Modifier, light: Boolean = false, icon: AIcon? = null, trailing: AIcon? = null, h: Int = 44, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val pulse = rememberPulse()
-    val s by animateFloatAsState(if (f) focusScale(1.06f) else 1f, label = "detpill")
+    val s by animateFloatAsState(if (f) focusScale(1.06f) else 1f, FocusMotion, label = "detpill")
     val shape = RoundedCornerShape(50)
     val ink = if (f) DS.FocusInk else Color.White
     Row(
@@ -370,7 +370,7 @@ fun QuickTiles(tiles: List<QuickTile>) {
 @Composable
 private fun QuickTileCard(t: QuickTile, modifier: Modifier) {
     var f by remember { mutableStateOf(false) }
-    val s by animateFloatAsState(if (f) focusScale(1.05f) else 1f, label = "qt")
+    val s by animateFloatAsState(if (f) focusScale(1.05f) else 1f, FocusMotion, label = "qt")
     val shape = RoundedCornerShape(dpx(12))
     Box(
         modifier.height(dpx(88)).graphicsLayer { scaleX = s; scaleY = s }.focusGlow(f, shape).clip(shape)
@@ -472,7 +472,7 @@ fun ChannelNowCard(item: Item, modifier: Modifier, onClick: () -> Unit) {
     MainSampler.firstCard()   // any Home card counts as "home usable" (perf-test: home posters after restart)
     val ctx = LocalContext.current
     var f by remember { mutableStateOf(false) }
-    val s by animateFloatAsState(if (f) focusScale(1.06f) else 1f, label = "chnow")
+    val s by animateFloatAsState(if (f) focusScale(1.06f) else 1f, FocusMotion, label = "chnow")
     val shape = RoundedCornerShape(dpx(6))
     val epg by produceState(emptyList<EpgEntry>(), item.id) { value = Epg.now(item) }
     val nowE = Epg.current(epg)
@@ -524,7 +524,7 @@ fun PosterTile(item: Item, modifier: Modifier, onClick: () -> Unit) {
     val st = rememberMetaState(item)
     val m = st.meta
     var f by remember { mutableStateOf(false) }
-    val s by animateFloatAsState(if (f) focusScale(1.07f) else 1f, label = "ptile")
+    val s by animateFloatAsState(if (f) focusScale(1.07f) else 1f, FocusMotion, label = "ptile")
     val shape = RoundedCornerShape(dpx(8))
     val rowF = LocalRowFocus.current
     val dimA by animateFloatAsState(if (rowF && !f && !FofPrefs.cleanLook) 0.5f else 1f, tween(if (Look.motion == 0) 0 else 320), label = "dim")
@@ -561,13 +561,13 @@ fun LandscapeCard(item: Item, modifier: Modifier, onClick: () -> Unit) {
     val st = rememberMetaState(item)
     val m = st.meta
     var f by remember { mutableStateOf(false) }
-    val s by animateFloatAsState(if (f) focusScale(1.045f) else 1f, label = "land")
+    val s by animateFloatAsState(if (f) focusScale(1.045f) else 1f, FocusMotion, label = "land")
     val shape = RoundedCornerShape(dpx(14))
     val rowF = LocalRowFocus.current
     val dimA by animateFloatAsState(if (rowF && !f && !FofPrefs.cleanLook) 0.5f else 1f, tween(if (Look.motion == 0) 0 else 320), label = "dim")
     val img = m?.backdrop?.let { cardBackdrop(it) } ?: m?.poster?.let { cardPoster(it) } ?: item.logo
     if (FofPrefs.cleanLook) {
-        val ns by animateFloatAsState(if (f) focusScale(1.06f) else 1f, if (Look.motion == 0) snap() else tween(120), label = "nv")
+        val ns by animateFloatAsState(if (f) focusScale(1.06f) else 1f, if (Look.motion == 0) snap() else FocusMotion, label = "nv")
         Box(
             modifier.aspectRatio(16f / 9f).graphicsLayer { scaleX = ns; scaleY = ns }.clip(shape).background(Surf2)
                 .then(if (f) Modifier.border(3.dp, Color.White, shape) else Modifier)
@@ -1027,7 +1027,7 @@ fun CardGridRows(list: List<Item>, style: Int, firstReq: FocusRequester?, onOpen
 fun ChannelDetailCard(item: Item, modifier: Modifier, onClick: () -> Unit) {
     val ctx = LocalContext.current
     var f by remember { mutableStateOf(false) }
-    val s by animateFloatAsState(if (f) focusScale(1.04f) else 1f, label = "chd")
+    val s by animateFloatAsState(if (f) focusScale(1.04f) else 1f, FocusMotion, label = "chd")
     val shape = RoundedCornerShape(dpx(12))
     val epg by produceState<List<EpgEntry>?>(null, item.id) { value = Epg.now(item) }
     val nowE = epg?.let { Epg.current(it) }
@@ -1112,7 +1112,7 @@ fun SpotlightCard(item: Item, modifier: Modifier, onClick: () -> Unit) {
     val m = rememberMeta(item)
     val full = rememberFullMeta(item, m)
     var f by remember { mutableStateOf(false) }
-    val s by animateFloatAsState(if (f) focusScale(1.035f) else 1f, label = "spot")
+    val s by animateFloatAsState(if (f) focusScale(1.035f) else 1f, FocusMotion, label = "spot")
     val shape = RoundedCornerShape(dpx(16))
     val rowF = LocalRowFocus.current
     val dimA by animateFloatAsState(if (rowF && !f && !FofPrefs.cleanLook) 0.55f else 1f, tween(if (Look.motion == 0) 0 else 320), label = "spotDim")

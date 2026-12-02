@@ -521,7 +521,7 @@ private fun ChannelLine(item: Item, modifier: Modifier, inList: ChList?, onNewLi
     val nowE = Epg.current(epg)
     val nextE = epg.firstOrNull { nowE != null && it.start >= nowE.end }
     // Round 17b: the selected channel floats forward as light glass with a shadow (instead of a frame)
-    val sc by androidx.compose.animation.core.animateFloatAsState(if (f) focusScale(1.03f) else 1f, label = "chl")
+    val sc by androidx.compose.animation.core.animateFloatAsState(if (f) focusScale(1.03f) else 1f, FocusMotion, label = "chl")
     Row(
         modifier.fillMaxWidth().height(100.dp)   // fixed height: rows no longer grow when guide data arrives, so the list never re-measures while scrolling
             .graphicsLayer { scaleX = sc; scaleY = sc; transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f) }
@@ -588,7 +588,7 @@ private fun ChannelCard(item: Item, modifier: Modifier, inList: ChList?, onNewLi
     }
     val nowE = Epg.current(epg)
     val nextE = epg.firstOrNull { nowE != null && it.start >= nowE.end }
-    val sc by androidx.compose.animation.core.animateFloatAsState(if (f) focusScale(1.04f) else 1f, tween(150), label = "chc")
+    val sc by androidx.compose.animation.core.animateFloatAsState(if (f) focusScale(1.04f) else 1f, FocusMotion, label = "chc")
     val ctx = LocalContext.current
     // The channel's own color (from its logo) washes the top of the card; Fof red until it is known
     val tint by produceState(0, item.logo) {

@@ -77,7 +77,7 @@ fun PRoundButton(
     content: @Composable (Color) -> Unit
 ) {
     var f by remember { mutableStateOf(false) }
-    val sc by animateFloatAsState(if (f) focusScale(1.06f) else 1f, animationSpec = tween(145), label = "pbtn")
+    val sc by animateFloatAsState(if (f) focusScale(1.06f) else 1f, FocusMotion, label = "pbtn")
     val shape = if (square) RoundedCornerShape(size * 0.28f) else CircleShape
     val button: @Composable () -> Unit = {
         Box(
@@ -138,7 +138,7 @@ fun PLiveChip(modifier: Modifier = Modifier, behindSec: Long = 0L) {
 @Composable
 fun PSkipPill(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val sc by animateFloatAsState(if (f) focusScale(1.05f) else 1f, animationSpec = tween(120), label = "skip")
+    val sc by animateFloatAsState(if (f) focusScale(1.05f) else 1f, FocusMotion, label = "skip")
     val shape = RoundedCornerShape(50)
     Row(
         modifier

@@ -520,7 +520,7 @@ private fun SearchRowHeader(title: String, count: Int, headerReq: FocusRequester
 @Composable
 private fun SearchAllTile(live: Boolean, w: Dp, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val s by animateFloatAsState(if (f) focusScale(1.08f) else 1f, label = "searchalltile")
+    val s by animateFloatAsState(if (f) focusScale(1.08f) else 1f, FocusMotion, label = "searchalltile")
     if (live) {
         val shape = RoundedCornerShape(DS.RadiusM)
         Column(
@@ -668,7 +668,7 @@ internal fun SearchKeyboard(
 @Composable
 private fun KbKey(label: String, modifier: Modifier, onFocusChange: (Boolean) -> Unit, onRight: (() -> Boolean)?, icon: AIcon? = null, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val sc by animateFloatAsState(if (f) focusScale(1.08f) else 1f, label = "kbkey")
+    val sc by animateFloatAsState(if (f) focusScale(1.08f) else 1f, FocusMotion, label = "kbkey")
     val shape = RoundedCornerShape(8.dp)
     Box(
         // Dark key boxes, light letters; the selected key is white with dark text
@@ -777,7 +777,7 @@ private fun kindLabel(i: Item) = when (i.kind) { Kind.MOVIE -> "Movie"; Kind.SER
 private fun TopResultCard(item: Item, modifier: Modifier, onFocus: (Item) -> Unit, onOpen: (Item) -> Unit) {
     val m = rememberMeta(item)
     var f by remember { mutableStateOf(false) }
-    val sc by animateFloatAsState(if (f) focusScale(1.03f) else 1f, label = "topres")
+    val sc by animateFloatAsState(if (f) focusScale(1.03f) else 1f, FocusMotion, label = "topres")
     val shape = RoundedCornerShape(14.dp)
     Box(
         modifier.restoreFocus(item.id).graphicsLayer { scaleX = sc; scaleY = sc }.clip(shape).background(Surf2)

@@ -137,6 +137,14 @@ object Look {
 
 /** Focus enlargement, depending on the chosen animation level. */
 // Light mode: focus grows less (fewer pixels to redraw while the highlight moves)
+/**
+ * One motion for every focus lift on the TV (cards, pills, tiles, player buttons): a soft spring that settles without
+ * bouncing, like the Apple TV home screen. Before, some places used the default spring and others a 120–150 ms tween,
+ * so moving across the screen felt uneven. Lite mode already shrinks the lift itself (see focusScale).
+ */
+val FocusMotion: androidx.compose.animation.core.AnimationSpec<Float> =
+    androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 420f)
+
 fun focusScale(target: Float): Float = ThemeMath.focusScale(target, if (Lite.on) minOf(Look.motion, 1) else Look.motion)
 
 /** The active profile is a kids profile (adult titles hidden by its lock): the app uses the kids look and menu. */

@@ -34,7 +34,7 @@ import kotlinx.coroutines.withContext
 @Composable
 fun PersonCard(p: Person, onClick: () -> Unit, modifier: Modifier = Modifier) {
     var f by remember { mutableStateOf(false) }
-    val s by animateFloatAsState(if (f) focusScale(1.08f) else 1f, label = "person")
+    val s by animateFloatAsState(if (f) focusScale(1.08f) else 1f, FocusMotion, label = "person")
     Column(
         modifier.width(116.dp).graphicsLayer { scaleX = s; scaleY = s }
             .onFocusChanged { f = it.isFocused }.clickable(onClick = onClick),

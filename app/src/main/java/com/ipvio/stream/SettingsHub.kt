@@ -221,7 +221,7 @@ private val SettingsIconInk = Color(0xFFE60023)
 @Composable
 private fun SettingsCard(cat: Cat, idx: Int, modifier: Modifier, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val s by animateFloatAsState(if (f) focusScale(1.035f) else 1f, label = "sc")
+    val s by animateFloatAsState(if (f) focusScale(1.035f) else 1f, FocusMotion, label = "sc")
     val shape = RoundedCornerShape(dpx(14))
     val ink = SettingsIconInk
     Row(
@@ -279,7 +279,7 @@ internal fun SectionTitle(text: String) {
 @Composable
 internal fun ChoiceChip(label: String, selected: Boolean, dots: List<Color> = emptyList(), modifier: Modifier = Modifier, onFocus: ((Boolean) -> Unit)? = null, check: Boolean = true, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val sc by animateFloatAsState(if (f) focusScale(1.05f) else 1f, label = "chip")
+    val sc by animateFloatAsState(if (f) focusScale(1.05f) else 1f, FocusMotion, label = "chip")
     val shape = RoundedCornerShape(50)
     // Focus like all buttons: white surface, dark text. Selected (without focus): lighter surface, light border and check mark.
     Row(
@@ -308,7 +308,7 @@ internal fun ViewChip(label: String, selected: Boolean, onFocus: (Boolean) -> Un
 @Composable
 private fun Swatch(rgb: Int, selected: Boolean, onFocus: ((Boolean) -> Unit)? = null, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val sc by animateFloatAsState(if (f) focusScale(1.18f) else 1f, label = "sw")
+    val sc by animateFloatAsState(if (f) focusScale(1.18f) else 1f, FocusMotion, label = "sw")
     val col = Color(0xFF000000.toInt() or rgb)
     Box(
         Modifier.graphicsLayer { scaleX = sc; scaleY = sc }.size(44.dp).clip(CircleShape).background(col)

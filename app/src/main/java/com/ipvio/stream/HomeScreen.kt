@@ -935,7 +935,7 @@ private fun CollectionsRow(onBrowse: (BrowseReq) -> Unit) {
             items(TmdbExtra.COLLECTIONS, key = { "coll" + it.id }) { c ->
                 val art by produceState<String?>(null, c.id) { value = TmdbExtra.collectionArt(c) }
                 var f by remember { mutableStateOf(false) }
-                val sc by animateFloatAsState(if (f) focusScale(1.05f) else 1f, tween(150), label = "coll")
+                val sc by animateFloatAsState(if (f) focusScale(1.05f) else 1f, FocusMotion, label = "coll")
                 val shape = RoundedCornerShape(dpx(12))
                 Box(
                     Modifier.size(dpx(380), dpx(214)).graphicsLayer { scaleX = sc; scaleY = sc }.focusGlow(f, shape).clip(shape)
@@ -1055,7 +1055,7 @@ private fun ResumeCard(item: Item, se: Pair<Int, Int>?, badge: String?, sub: Str
     }
     var f by remember { mutableStateOf(false) }
     val clean = FofPrefs.cleanLook
-    val sc by animateFloatAsState(if (f) focusScale(if (clean) 1.04f else 1.06f) else 1f, tween(150), label = "res")
+    val sc by animateFloatAsState(if (f) focusScale(if (clean) 1.04f else 1.06f) else 1f, FocusMotion, label = "res")
     val shape = RoundedCornerShape(DS.RadiusM)
     val still = ep?.still
     // Grey tiles fix: try every picture in turn (episode still, scene, poster, logo, then Cinemeta's pictures by IMDb id)

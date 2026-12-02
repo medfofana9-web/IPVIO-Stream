@@ -311,7 +311,7 @@ private fun TileMode(entries: List<Pair<String, List<Item>>>, sort: Int, firstFo
 @Composable
 private fun CatTile(name: String, items: List<Item>, modifier: Modifier, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val s by animateFloatAsState(if (f) focusScale(1.04f) else 1f, label = "tile")
+    val s by animateFloatAsState(if (f) focusScale(1.04f) else 1f, FocusMotion, label = "tile")
     val shape = RoundedCornerShape(DS.RadiusL)
     val picks = remember(items) { (if (isTopEntry(name)) items.take(3) else items.takeLast(3).reversed()) }
     val ver = Classifier.version

@@ -70,7 +70,7 @@ fun PostPlay(seed: Item?, title: String, onOpen: (Item) -> Unit, onClose: () -> 
 @Composable
 private fun PostPlayCard(item: Item, modifier: Modifier, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val sc by animateFloatAsState(if (f) focusScale(1.07f) else 1f, tween(150), label = "pp")
+    val sc by animateFloatAsState(if (f) focusScale(1.07f) else 1f, FocusMotion, label = "pp")
     val shape = RoundedCornerShape(dpx(6))
     val m = rememberMeta(item)
     Box(

@@ -61,7 +61,7 @@ fun rememberMeta(item: Item): Meta? = rememberMetaState(item).meta
 fun PillButton(text: String, modifier: Modifier = Modifier, light: Boolean = false, icon: AIcon? = null, trailing: AIcon? = null, raw: Boolean = false, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val pulse = rememberPulse()
-    val s by animateFloatAsState(if (f) focusScale(1.07f) else 1f, label = "pill")
+    val s by animateFloatAsState(if (f) focusScale(1.07f) else 1f, FocusMotion, label = "pill")
     val shape = RoundedCornerShape(50)
     val c = buttonColors(f, primary = light)
     Box(
@@ -80,7 +80,7 @@ fun PillButton(text: String, modifier: Modifier = Modifier, light: Boolean = fal
 fun SmallPill(text: String, modifier: Modifier = Modifier, icon: AIcon? = null, trailing: AIcon? = null, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val pulse = rememberPulse()
-    val s by animateFloatAsState(if (f) focusScale(1.07f) else 1f, label = "small")
+    val s by animateFloatAsState(if (f) focusScale(1.07f) else 1f, FocusMotion, label = "small")
     val shape = RoundedCornerShape(50)
     val c = buttonColors(f, primary = false)
     Box(
@@ -140,7 +140,7 @@ fun PosterCard(
     val st = rememberMetaState(item)
     val m = st.meta
     var f by remember { mutableStateOf(false) }
-    val s by animateFloatAsState(if (f) focusScale(1.08f) else 1f, label = "poster")
+    val s by animateFloatAsState(if (f) focusScale(1.08f) else 1f, FocusMotion, label = "poster")
     val border by animateColorAsState(if (f) Accent2 else Color.Transparent, label = "pborder")
     val shape = RoundedCornerShape(DS.RadiusM)
     val live = item.kind == Kind.LIVE
@@ -206,7 +206,7 @@ fun PosterCard(
 fun LiveCard(item: Item, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     var f by remember { mutableStateOf(false) }
-    val s by animateFloatAsState(if (f) focusScale(1.08f) else 1f, label = "live")
+    val s by animateFloatAsState(if (f) focusScale(1.08f) else 1f, FocusMotion, label = "live")
     val shape = RoundedCornerShape(6.dp)
     // Netflix Live card: flat dark tile, red LIVE tag, white frame on focus (no glow)
     Column(

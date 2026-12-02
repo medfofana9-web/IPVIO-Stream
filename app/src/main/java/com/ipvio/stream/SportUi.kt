@@ -260,7 +260,7 @@ internal fun FRow(
 @Composable
 internal fun HubCardBox(modifier: Modifier = Modifier, onLong: (() -> Unit)? = null, req: FocusRequester? = null, onClick: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val sc by animateFloatAsState(if (f) focusScale(1.05f) else 1f, label = "hubcard")
+    val sc by animateFloatAsState(if (f) focusScale(1.05f) else 1f, FocusMotion, label = "hubcard")
     val shape = RoundedCornerShape(DS.RadiusM)
     Column(
         modifier.graphicsLayer { scaleX = sc; scaleY = sc }.focusGlow(f, shape).clip(shape)
