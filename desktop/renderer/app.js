@@ -334,6 +334,8 @@ function go(tab, arg) {
   else if (tab === 'detail') renderDetail(pg, arg);
   else if (tab === 'library') renderLibrary(pg);
 }
+// Provider category names often carry emoji ("USA | Sports ⚽"): shown without them, the name itself is unchanged
+const noEmoji = s => String(s || '').replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '').replace(/\s{2,}/g, ' ').trim();
 // Phones keep five tabs (Home, Sports, Live TV, Library, Search); Library holds the rest, like the Apple TV app
 const LIB_TABS = ['movies', 'shows', 'mylist', 'calendar', 'downloads'];
 function renderLibrary(pg) {
@@ -1006,7 +1008,7 @@ async function renderLive(pg) {
   $('#mycats').onclick = () => myCategories(pg);
   $('#vl').onclick = () => { store.set('liveView', 'guide'); renderLive(pg); };
   const drawCats = f => {
-    $('#cl').innerHTML = live.cats.filter(c => !f || foldName(c.name).includes(foldName(f))).map(c => `<button data-c="${esc(c.id)}" class="${c.id === live.cat ? 'on' : ''}">${esc(c.name)}<span>${c.n}</span></button>`).join('');
+    $('#cl').innerHTML = live.cats.filter(c => !f || foldName(c.name).includes(foldName(f))).map(c => `<button data-c="${esc(c.id)}" class="${c.id === live.cat ? 'on' : ''}">${esc(noEmoji(c.name))}<span>${c.n}</span></button>`).join('');
     document.querySelectorAll('#cl button').forEach(b => b.onclick = () => { live.cat = b.dataset.c; drawCats(f); drawChans(); });
   };
   const drawChans = () => {
@@ -2511,8 +2513,8 @@ h1,h2,h3,.htitle,.bbt,.who h1{letter-spacing:-.022em!important}
 .rail,.rail:hover{position:fixed!important;top:0;left:0;right:0;width:auto!important;height:64px;z-index:40;flex-direction:row!important;align-items:center;justify-content:space-between;gap:0!important;padding:0 72px 0 92px!important;border:0!important;background:transparent!important;-webkit-app-region:drag;transition:background .3s,box-shadow .3s;overflow:visible!important}
 .rail.solid{background:rgba(12,12,14,.72)!important;-webkit-backdrop-filter:blur(30px) saturate(180%);backdrop-filter:blur(30px) saturate(180%);box-shadow:inset 0 -.5px 0 var(--hair)}
 .rail .mark{width:auto!important;height:30px!important;margin:0!important;align-self:center!important;border-radius:7px}
-.rail .tabs{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:4px;border-radius:999px;background:rgba(255,255,255,.1);-webkit-backdrop-filter:blur(24px) saturate(170%);backdrop-filter:blur(24px) saturate(170%)}
-.rail a{-webkit-app-region:no-drag;height:34px!important;margin:0!important;padding:0 15px!important;border-radius:999px!important;gap:0!important;font-size:14px!important;font-weight:600;color:rgba(255,255,255,.72)!important;background:transparent!important;transition:background .2s,color .2s}
+.rail .tabs{position:absolute;left:50%;transform:translateX(-50%);display:flex;align-items:center;gap:2px;padding:4px;border-radius:999px;background:rgba(22,22,24,.55);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.12);-webkit-backdrop-filter:blur(24px) saturate(170%);backdrop-filter:blur(24px) saturate(170%)}
+.rail a{-webkit-app-region:no-drag;height:34px!important;margin:0!important;padding:0 15px!important;border-radius:999px!important;gap:0!important;font-size:14px!important;font-weight:600;color:rgba(255,255,255,.82)!important;background:transparent!important;transition:background .2s,color .2s}
 .rail .tabs a svg{display:none}
 .rail .tabs a span{opacity:1!important}
 .rail .tabs a[data-k="search"]{order:99;padding:0 12px!important}
@@ -2538,7 +2540,8 @@ h1,h2,h3,.htitle,.bbt,.who h1{letter-spacing:-.022em!important}
 /* Billboard: full-bleed picture, the title big and quiet, one line of real facts */
 .bb{height:min(80vh,780px)!important;margin-bottom:-90px!important}
 .bbbg{width:100%!important;-webkit-mask-image:linear-gradient(0deg,transparent 0,#000 38%)!important;mask-image:linear-gradient(0deg,transparent 0,#000 38%)!important;transition:background-image .5s var(--ease)!important}
-.bbbg:after{background:linear-gradient(90deg,rgba(0,0,0,.62) 0,rgba(0,0,0,.25) 38%,transparent 62%)!important}
+.bbbg:after{background:linear-gradient(180deg,rgba(0,0,0,.55) 0,transparent 170px),linear-gradient(90deg,rgba(0,0,0,.82) 0,rgba(0,0,0,.55) 30%,rgba(0,0,0,.15) 55%,transparent 72%)!important}
+.bbm,.bbd,.meta,.desc,.cast{text-shadow:0 1px 14px rgba(0,0,0,.55)}
 .bbin{top:auto!important;bottom:140px!important;left:64px!important;width:min(560px,48%)!important}
 .bbt{font-size:56px!important;font-weight:700!important;line-height:1!important;margin:0 0 12px!important}
 .bbt img{max-height:120px!important;max-width:420px!important}
@@ -2554,7 +2557,9 @@ h1,h2,h3,.htitle,.bbt,.who h1{letter-spacing:-.022em!important}
 /* Title page: same full-bleed picture, a round back button */
 .detail .hero{margin:0!important;border-radius:0!important;height:86vh!important;min-height:560px!important}
 .detail .hero .bg{-webkit-mask-image:linear-gradient(0deg,transparent 0,#000 30%);mask-image:linear-gradient(0deg,transparent 0,#000 30%)}
-.detail .hero .shade{background:linear-gradient(90deg,rgba(0,0,0,.66) 0,rgba(0,0,0,.2) 42%,transparent 65%)!important}
+.detail .hero .shade{background:linear-gradient(180deg,rgba(0,0,0,.55) 0,transparent 170px),linear-gradient(90deg,rgba(0,0,0,.82) 0,rgba(0,0,0,.55) 30%,rgba(0,0,0,.15) 55%,transparent 72%)!important}
+.detail .hero::after{content:'';position:absolute;left:0;right:0;bottom:-1px;height:42%;background:linear-gradient(0deg,#0b0c10 0,rgba(11,12,16,.85) 30%,transparent);pointer-events:none;z-index:1}
+.detail .hero .info{z-index:2}
 .detail .hero .info{left:64px!important;bottom:72px!important;max-width:580px!important}
 .detail #back{position:fixed;top:10px;left:136px;z-index:41;margin:0!important}
 .detail .hero{background:transparent!important}
