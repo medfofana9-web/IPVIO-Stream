@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased – Smoother Sports page, no endless loading line on live TV (2 Dec 2026)
+
+- Player: the red loading line appears only after the picture has waited 600 ms. Live channels pause for a moment
+  again and again, and the line's animation then kept the TV drawing every frame for hours during a live game (#80, #89).
+- Sports page: the game lists are sorted once when the games change, not again on every move of the highlight (#91).
+
 ## Unreleased – Addon check: "too many requests" is not a broken link (2 Dec 2026)
 
 - The daily addon check and the Continue watching check no longer count an addon server's "too many requests" answer

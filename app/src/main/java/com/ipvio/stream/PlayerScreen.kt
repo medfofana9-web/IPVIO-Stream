@@ -2215,7 +2215,11 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         val coverA by androidx.compose.animation.core.animateFloatAsState(if (coverOn) 1f else 0f,
             androidx.compose.animation.core.tween(if (Lite.on) 180 else 320), label = "cover")
         if (coverA > 0.01f) StartCover.View(Modifier.fillMaxSize().graphicsLayer { alpha = coverA }, notice?.takeIf { it.startsWith("Trying") || it.startsWith("Reported") } ?: "Starting")
-        if (buffering && msg == null && !showGuide && !coverOn) {
+        // The line only after 600 ms of buffering: live channels rebuffer for a moment again and again, and the line's
+        // endless animation then kept the player drawing every frame for hours (#80/#89: 50 fps, LoadLine in the samples)
+        var lineOn by remember { mutableStateOf(false) }
+        LaunchedEffect(buffering) { lineOn = false; if (buffering) { delay(600); lineOn = true } }
+        if (buffering && lineOn && msg == null && !showGuide && !coverOn) {
             LoadLine(Modifier.align(Alignment.Center))
         }
         msg?.takeIf { !Boomer.enabled }?.let { m ->

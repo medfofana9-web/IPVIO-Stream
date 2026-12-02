@@ -54,11 +54,20 @@ import kotlinx.coroutines.withContext
 internal fun SportSplit(games0: List<SportData.Game>, hub: HubCtx) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val nowS = System.currentTimeMillis() / 1000
-    val games = games0.map { SportFeed.latest[it.key] ?: it }
-    val liveG = games.filter { it.state == 1 && !it.solo }.sortedWith(compareBy({ if (SportFavs.isFavGame(it) || SportHubFavs.isFavGame(it)) 0 else 1 }, { it.start }))
-    val soon = games.filter { it.state == 0 && !it.solo && it.start >= nowS - 3 * 3600 }.sortedBy { it.start }.take(30)
-    val finals = games.filter { it.state == 2 && !it.solo }.sortedByDescending { it.start }.take(20)
+    // The lists are sorted once per change of the games (and every 5 minutes), not on every move of the highlight: `sel`
+    // changes with each key and recomposes this page, which re-filtered and re-sorted every game each time (#91)
+    val tick = System.currentTimeMillis() / 300_000
+    val lists by remember(games0, tick) {
+        androidx.compose.runtime.derivedStateOf {
+            val nowS = System.currentTimeMillis() / 1000
+            val all = games0.map { SportFeed.latest[it.key] ?: it }
+            listOf(all,
+                all.filter { it.state == 1 && !it.solo }.sortedWith(compareBy({ if (SportFavs.isFavGame(it) || SportHubFavs.isFavGame(it)) 0 else 1 }, { it.start })),
+                all.filter { it.state == 0 && !it.solo && it.start >= nowS - 3 * 3600 }.sortedBy { it.start }.take(30),
+                all.filter { it.state == 2 && !it.solo }.sortedByDescending { it.start }.take(20))
+        }
+    }
+    val (games, liveG, soon, finals) = lists
     var sel by remember { mutableStateOf<SportData.Game?>(null) }
     // Pinned channels (ESPN, NBA TV …) at the top of the list; resting on one plays it in the big preview
     val pinVer = SportPins.version
