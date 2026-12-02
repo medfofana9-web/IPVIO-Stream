@@ -1,5 +1,16 @@
 # Work state
 
+## 2 Dec 2026 (2) – remaining report fixes (Med: "fix all that is wrong")
+- #99 fix above was released as 1.3.314.
+- `PlayerScreen.kt` (Messages): `LoadLine` only after 600 ms of `buffering` (`lineOn`, reset on every change) (#80/#89:
+  50 fps for 2.4 h on a live game, `LoadLine` the only app sample). Medium confidence; not observable in the playback
+  scenarios (they check the picture, not the overlay); perf-test checks the drawing.
+- `SportSplit.kt`: game lists in `derivedStateOf` keyed on `games0` and a 5-minute tick instead of re-filtering and
+  re-sorting on every recomposition caused by `sel` (#91).
+- Not changed: #95 (Search, one report from 1.3.298, no newer data), #96 (screensaver, low), #49/#56/#50 (GPU-bound
+  scrolling on Lite TVs; further gains need visible changes, Med's decision), #81 (promotion follows on its own).
+- Ran: kotlinc parse check of the two files (no syntax errors). Not run: Gradle, emulator, any TV (CI on auto-fix).
+
 ## 2 Dec 2026 – daily auto-report run
 - #99 (addon "111477 stremio" HTTP 429 ×2): `SourceCheckLogic.state` counted 429 as FAILED, so the daily addon check
   reported a broken addon and the Continue watching check marked those links failed in `SourceHealth` for 6 h. Now 429 =
