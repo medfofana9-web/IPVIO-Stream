@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -65,6 +66,9 @@ object SignInGate {
     fun skip(c: Context, v: Boolean) { prefs(c).edit().putBoolean("welcome_skipped", v).apply() }
 }
 
+private val FIT_W = 1120.dp
+private val FIT_H = 680.dp
+
 @Composable
 fun FofSignInScreen(start: String = "welcome", onSkip: (() -> Unit)?, onClose: (() -> Unit)? = null) {
     val ctx = LocalContext.current
@@ -72,12 +76,18 @@ fun FofSignInScreen(start: String = "welcome", onSkip: (() -> Unit)?, onClose: (
     if (mode != "welcome" || onClose != null) BackHandler { if (mode != "welcome" && start == "welcome") mode = "welcome" else onClose?.invoke() }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
         PosterWall()
-        FofLogo(44.dp, 30.sp, Modifier.align(Alignment.TopStart).padding(horizontal = 56.dp, vertical = 36.dp))
+        // The welcome screen already shows the big logo: the small one in the corner only on the sign-in panels
+        if (mode != "welcome") FofLogo(40.dp, 26.sp, Modifier.align(Alignment.TopStart).padding(horizontal = 48.dp, vertical = 28.dp))
         AnimatedContent(mode, transitionSpec = { fadeIn(androidx.compose.animation.core.tween(260)) togetherWith fadeOut(androidx.compose.animation.core.tween(180)) },
             modifier = Modifier.fillMaxSize(), label = "signin") { m ->
-            Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-                if (m == "welcome") Welcome({ mode = "signin" }, { mode = "create" }, onSkip)
-                else SignInPanel(create = m == "create", { mode = if (m == "create") "signin" else "create" })
+            // The panels are laid out at one fixed size and scaled down to fit, so nothing is cut off on a 960×540 dp TV
+            // (the two cards side by side need about 1120×680 dp)
+            BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                val s = minOf(1f, maxWidth / FIT_W, (maxHeight - 96.dp) / FIT_H)
+                Box(Modifier.requiredSize(FIT_W, FIT_H).graphicsLayer { scaleX = s; scaleY = s }, contentAlignment = Alignment.Center) {
+                    if (m == "welcome") Welcome({ mode = "signin" }, { mode = "create" }, onSkip)
+                    else SignInPanel(create = m == "create", { mode = if (m == "create") "signin" else "create" })
+                }
             }
         }
     }
