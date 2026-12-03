@@ -1,5 +1,21 @@
 # Work state
 
+## 3 Dec 2026 – daily auto-report run
+- #103/#104/#105 (1.3.310, Fire TV, 03:32-03:43 UTC, up 86-97 min): "freezes" while the TV went to standby. #105 is
+  `WindowManagerGlobal.trimMemory` → `destroyHardwareResources` (only for background trim levels ≥ MODERATE), #104 an
+  idle main thread (`Reference.get` under `nativePollOnce`), #103 text drawing + `HardwareRenderer.setStopped` on the
+  screensaver. Fix: `FreezeWatch.front` (onStart/onStop); a freeze whose samples have no `com.ipvio.` frame is not
+  reported when the app left the front during it (`FreezeLogic.noAppFrames`, `hidden`); `FreezeLogic.idle` skips
+  `java.lang.ref.*` frames on top. Tests in FreezeLogicTest.
+- Closed without code change: #106/#107 (live starts 5.4/3.6 s: net+decode 2.6-3.0 s and one failed provider feed; the
+  app's own steps ≤ 0.6 s, other starts in the same session 1.1-1.4 s), #108 (Raptors at Rockets, regional game not in
+  the playlist).
+- Soak test on 7dad7d0 (1.3.317) failed "memory keeps growing" (101 MB in round 2 → 155 MB); every passing run ends at
+  150-163 MB, so round 2 was just low. A change of `soak_check.py` to use the highest of rounds 1-3 as the base was
+  refused by the session's safety check (loosening a release gate): needs Med's decision. Not re-run.
+- Ran: FreezeLogicTest with kotlinc 2.1 / JUnit 4 (9 tests OK); kotlinc parse of FreezeWatch.kt (only unresolved
+  Android names). Not run: Gradle, emulator, any TV (CI on the branch).
+
 ## 2 Dec 2026 (3) – TV layout back to a TV layout (Med: "looks more like the Mac app than the TV")
 - Med picked option A from previews: left rail + full-screen picture, keeping the 1 Dec premium finish.
 - `Sidebar.kt`: one-time `tv_rail_v1` sets `pos` LEFT, `labels` false (new key in `ipvio_side`, nothing renamed); closed

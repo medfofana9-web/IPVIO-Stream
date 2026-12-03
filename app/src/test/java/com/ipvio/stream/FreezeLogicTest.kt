@@ -59,4 +59,27 @@ class FreezeLogicTest {
         assertTrue(FreezeLogic.paused(2_500))
         assertTrue(FreezeLogic.paused(155_000))
     }
+
+    @Test fun aWeakReferenceLookupOutOfThePollIsStillWaiting() {
+        // #104: two samples "Reference.getReferent < Reference.get < MessageQueue.nativePollOnce" reported as a freeze
+        assertTrue(FreezeLogic.idle(listOf(
+            e("java.lang.ref.Reference", "getReferent", "Reference.java", -2),
+            e("java.lang.ref.Reference", "get", "Reference.java", 104),
+            e("android.os.MessageQueue", "nativePollOnce", "MessageQueue.java", -2),
+            e("android.os.MessageQueue", "next", "MessageQueue.java", 335))))
+        assertTrue(!FreezeLogic.idle(listOf(e("java.lang.ref.Reference", "get", "Reference.java", 104))))
+    }
+
+    @Test fun frameworkOnlyFreezesWhileGoingToTheBackgroundAreNotReported() {
+        // #105: trimMemory → destroyHardwareResources for 10.7 s after the TV went to standby
+        val trim = listOf(
+            e("android.graphics.HardwareRenderer", "nDestroyHardwareResources", "HardwareRenderer.java", -2),
+            e("android.view.WindowManagerGlobal", "trimMemory", "WindowManagerGlobal.java", 570))
+        val app = listOf(e("com.ipvio.stream.SportData", "normLegacy", "SportData.kt", 537))
+        assertTrue(FreezeLogic.noAppFrames(listOf(trim)))
+        assertTrue(!FreezeLogic.noAppFrames(listOf(trim, app)))
+        assertTrue(FreezeLogic.hidden(inFront = false, hiddenAt = 100, beatAt = 500))
+        assertTrue(FreezeLogic.hidden(inFront = true, hiddenAt = 600, beatAt = 500))
+        assertTrue(!FreezeLogic.hidden(inFront = true, hiddenAt = 100, beatAt = 500))
+    }
 }

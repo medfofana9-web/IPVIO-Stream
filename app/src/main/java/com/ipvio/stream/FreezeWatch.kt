@@ -20,6 +20,18 @@ import android.os.SystemClock
 object FreezeWatch {
     @Volatile private var lastBeat = SystemClock.uptimeMillis()
     @Volatile private var running = false
+    @Volatile private var inFront = true
+    @Volatile private var hiddenAt = 0L
+
+    /**
+     * The activity came to the front (onStart) or left it (onStop). A TV going to standby trims memory and stops the
+     * window; Android then does slow framework work on the main thread (#103-#105: 7-12 s in
+     * `WindowManagerGlobal.trimMemory` / `destroyHardwareResources`) that nobody sees and that is not the app's code.
+     */
+    fun front(on: Boolean) {
+        if (!on) hiddenAt = SystemClock.uptimeMillis()
+        inFront = on
+    }
 
     fun install(c: Context) {
         if (running) return
@@ -64,6 +76,12 @@ object FreezeWatch {
                     if (paused) { lastBeat = SystemClock.uptimeMillis(); continue }
                     // Only idle samples: the main thread was already free again (no real freeze, e.g. "ActivityThread.main")
                     if (samples.isEmpty()) continue
+                    // Framework-only work while the app went to the background (standby, another app): not seen by
+                    // anyone and not the app's code. The stop may wait for the main thread, so give it a moment first.
+                    if (FreezeLogic.noAppFrames(samples)) {
+                        if (ended) try { Thread.sleep(1_000) } catch (_: InterruptedException) { return@Thread }
+                        if (FreezeLogic.hidden(inFront, hiddenAt, beatAt)) continue
+                    }
                     val sums = samples.map { FreezeLogic.summarize(it) }.filter { it.isNotEmpty() }
                     val top = sums.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: continue
                     val topTrace = samples[sums.indexOf(top).coerceAtLeast(0)]
@@ -107,9 +125,18 @@ object FreezeLogic {
      * ended and the sample cannot show what blocked it (#94: "freeze · FreezeWatch$$ExternalSyntheticLambda0 run").
      */
     fun idle(trace: List<StackTraceElement>): Boolean {
-        val top = trace.firstOrNull() ?: return false
+        // A native callback out of the queue's poll can briefly show a weak-reference lookup on top (#104:
+        // "Reference.getReferent < Reference.get < MessageQueue.nativePollOnce"): still waiting for work
+        val top = trace.firstOrNull { !it.className.startsWith("java.lang.ref.") } ?: return false
         return top.methodName == "nativePollOnce" || top.className.startsWith(BEAT)
     }
+
+    /** No sample shows the app's own code (com.ipvio.*): only framework or library work blocked the main thread. */
+    fun noAppFrames(samples: List<List<StackTraceElement>>): Boolean =
+        samples.none { t -> t.any { it.className.startsWith("com.ipvio.") } }
+
+    /** The app was not in front during the freeze that started at [beatAt]: not in front now, or it left after it began. */
+    fun hidden(inFront: Boolean, hiddenAt: Long, beatAt: Long): Boolean = !inFront || hiddenAt >= beatAt
 
     private const val BEAT = "com.ipvio.stream.FreezeWatch"
 

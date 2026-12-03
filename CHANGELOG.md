@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased – No false freeze reports when the TV goes to standby (3 Dec 2026)
+
+- Problem reports: a "freeze" is no longer reported when only Android's own work blocked the app while it was going to
+  the background (TV standby, another app): 7–12 s of `trimMemory` / `destroyHardwareResources` or an idle main
+  thread were filed as freezes on the Sports page and held early-channel builds (#103, #104, #105). Freezes that show
+  the app's own code are still reported, in front or not. Nothing changes on screen.
+
 ## Unreleased – TV layout made for the TV again, premium finish kept (2 Dec 2026)
 
 - Menu: back to the slim rail on the left (one time), as on Netflix and Google TV. Press Left and it opens with labels
