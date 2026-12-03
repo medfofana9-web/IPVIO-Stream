@@ -35,6 +35,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -499,13 +500,23 @@ private fun DetailScreenFull(
                         }
                         .onFocusChanged { heroFocused = it.hasFocus }
                 ) {
-                    Box(Modifier.matchParentSize().clip(RoundedCornerShape(dpx(22))).background(Color(0xFF111111))
+                    // TV look (decided by Med 2 Dec 2026): the picture runs edge to edge and fades into the page, instead of the Mac's
+                    // rounded card. It is drawn 28 dp wider on each side and 18 dp higher, over the list's padding.
+                    // The embedded page (inside another screen) keeps the card.
+                    val bleedX = dpx(28); val bleedTop = dpx(18)
+                    Box(Modifier.matchParentSize()
+                        .then(if (embedded) Modifier.clip(RoundedCornerShape(dpx(22))) else Modifier.layout { m, c ->
+                            val bx = bleedX.roundToPx(); val bt = bleedTop.roundToPx()
+                            val pl = m.measure(androidx.compose.ui.unit.Constraints.fixed(c.maxWidth + 2 * bx, c.maxHeight + bt))
+                            layout(c.maxWidth, c.maxHeight) { pl.place(-bx, -bt) }
+                        })
+                        .background(if (embedded) Color(0xFF111111) else Bg)
                         .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }) {
                         meta?.backdrop?.let { AsyncImage(if (Lite.on) cardBackdrop(it) else it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter) }
                         // Trailer fades in over the picture after a few seconds on the page's buttons (muted, never focused)
                         if (showActions) HeroTrailer(meta?.trailerKey, heroFocused, Modifier.fillMaxSize())
                         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xD9000000), 0.4f to Color(0x66000000), 0.65f to Color.Transparent)))
-                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Color(0xD9000000))))
+                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to if (embedded) Color(0xD9000000) else Bg)))
                     }
                     Column(Modifier.align(if (embedded && !showActions) Alignment.TopStart else Alignment.BottomStart).widthIn(max = dpx(1030))
                         .padding(start = dpx(52), top = dpx(40), bottom = dpx(46)), verticalArrangement = Arrangement.spacedBy(dpx(12))) {

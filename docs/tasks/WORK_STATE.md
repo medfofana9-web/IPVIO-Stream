@@ -1,5 +1,18 @@
 # Work state
 
+## 2 Dec 2026 (3) – TV layout back to a TV layout (Med: "looks more like the Mac app than the TV")
+- Med picked option A from previews: left rail + full-screen picture, keeping the 1 Dec premium finish.
+- `Sidebar.kt`: one-time `tv_rail_v1` sets `pos` LEFT, `labels` false (new key in `ipvio_side`, nothing renamed); closed
+  rail is a dark-to-clear gradient (picture shows under it), open rail a solid 95 % dark panel; Mac edge line removed.
+- `DetailScreen.kt`: hero picture drawn 28 dp wider each side and 18 dp higher via `Modifier.layout` (over the list
+  padding), no rounded clip, bottom fade into `Bg`; embedded page keeps the card.
+- `Header.kt`: `HeaderClock` (minute tick) before the bell when `General.showClock`.
+- `HomeParts.RowTitle`, `SportUi.HubSectionTitle`: 28 sp SemiBold, #F5F5F7 (was 26 sp Bold #E5E5E5).
+- Ran: kotlinc 2.1 on the 5 files without Compose on the classpath: no syntax errors (only unresolved Compose names).
+  Not run: Gradle, emulator, any TV (release + launch/perf tests run in CI).
+- To check on the TV: menu on the left, Left opens it with labels, picture visible under the closed rail on Home;
+  title page picture edge to edge; clock top right; scrolling Home on the onn/Fire TV as smooth as before.
+
 ## 2 Dec 2026 (2) – remaining report fixes (Med: "fix all that is wrong")
 - #99 fix above was released as 1.3.314.
 - `PlayerScreen.kt` (Messages): `LoadLine` only after 600 ms of `buffering` (`lineOn`, reset on every change) (#80/#89:

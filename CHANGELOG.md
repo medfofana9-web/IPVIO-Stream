@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased – TV layout made for the TV again, premium finish kept (2 Dec 2026)
+
+- Menu: back to the slim rail on the left (one time), as on Netflix and Google TV. Press Left and it opens with labels
+  on a dark panel; closed, it is a soft fade so the picture runs under it. Top or right stay in Settings. Decided by Med:
+  the centered top bar was the Mac app's layout.
+- Title pages: the big picture runs edge to edge and fades into the page instead of sitting in the Mac's rounded card.
+- The time is back at the top right next to the bell (Settings switch "Show clock" still turns it off).
+- Row and section titles are larger and brighter for reading from the couch.
+- Unchanged: the Mac, iPhone and web look; yesterday's quieter mark, honest title info, no text symbols, the soft
+  focus spring, and every smoothness fix (one cached picture layer, Lite mode, the player changes).
+
 ## Unreleased – Smoother Sports page, no endless loading line on live TV (2 Dec 2026)
 
 - Player: the red loading line appears only after the picture has waited 600 ms. Live channels pause for a moment

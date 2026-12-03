@@ -265,8 +265,9 @@ fun RowTitle(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(dpx(12))
     ) {
-        // Same as the Mac app: plain light-grey title, the "Show all" link right after it (no side marker)
-        Text(title, color = Color(0xFFE5E5E5), fontSize = spx(DS.SectionTitleSp + 2), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        // TV look (2 Dec 2026): a larger, brighter row title that reads from the couch (the Mac's was light grey, 26 sp);
+        // the "Show all" link right after it (no side marker)
+        Text(title, color = Color(0xFFF5F5F7), fontSize = spx(DS.SectionTitleSp + 4), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false), raw = raw)
         // Clean look (Nuvio style): no "Show all" stop above the row (one less focus stop and scroll per row); a "See all"
         // card at the end of the row opens the whole category instead

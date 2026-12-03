@@ -22,7 +22,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusDirection
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -168,6 +167,9 @@ object SidebarPrefs {
         // One-time (premium look, Dec 2026): the menu as the centered bar at the top, like the Apple TV app and the Mac app.
         // Left or right stay available in Settings.
         if (!p.getBoolean("premium_v1", false)) p.edit().putInt("pos", TOP).putBoolean("premium_v1", true).apply()
+        // One-time (TV look, decided by Med 2 Dec 2026): back to the slim rail on the left that opens with labels when
+        // you press Left, like Netflix and Google TV. The top bar was the Mac's layout. Top or right stay in Settings.
+        if (!p.getBoolean("tv_rail_v1", false)) p.edit().putInt("pos", LEFT).putBoolean("labels", false).putBoolean("tv_rail_v1", true).apply()
         pos = p.getInt("pos", LEFT).coerceIn(LEFT, TOP)
         labels = p.getBoolean("labels", false)
     }
@@ -281,12 +283,13 @@ fun Sidebar(tab: Int, onTab: (Int) -> Unit, modifier: Modifier, activeFocus: Foc
         )
         Column(
             Modifier.width(w).fillMaxHeight().align(if (right) Alignment.CenterEnd else Alignment.CenterStart)
-                // Same as the Mac app: a plain black rail with a thin dark edge line
-                .background(SidebarBg)
-                .drawBehind {
-                    val x = if (right) 0f else size.width - 1f
-                    drawLine(Color(0xFF111111), Offset(x, 0f), Offset(x, size.height), 1f)
-                }
+                // TV look: the page's picture runs under the closed rail (a soft dark fade, no hard edge); the open rail is a
+                // solid dark panel so the labels read well. One brush per state, no blur (cheap on Fire TV / onn).
+                .background(
+                    if (expanded || KidsMode.on) SolidColor(if (KidsMode.on) SidebarBg else Color(0xF20A0A0B))
+                    else if (right) Brush.horizontalGradient(0f to Color.Transparent, 1f to Color(0xD9000000))
+                    else Brush.horizontalGradient(0f to Color(0xD9000000), 1f to Color.Transparent)
+                )
                 .then(group)
                 .padding(start = dpx(10), end = dpx(10), top = dpx(40))
         ) {

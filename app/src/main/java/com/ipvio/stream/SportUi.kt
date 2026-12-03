@@ -217,9 +217,9 @@ internal fun MatchStatus(g: SportData.Game, big: Boolean = false) {
 internal fun HubSectionTitle(text: String, raw: Boolean = false, action: String? = null, onAction: (() -> Unit)? = null) {
     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(dpx(11))) {
-        // Same as the Mac app: plain light-grey section title, no side marker
-        Text(text, color = Color(0xFFE5E5E5), fontSize = spx(DS.SectionTitleSp + 2),
-            fontWeight = FontWeight.Bold, modifier = Modifier.weight(1f), raw = raw)
+        // TV look (2 Dec 2026): larger and brighter than the Mac's light-grey title, no side marker
+        Text(text, color = Color(0xFFF5F5F7), fontSize = spx(DS.SectionTitleSp + 4),
+            fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f), raw = raw)
         if (action != null && onAction != null) FilterPill(action, false, Modifier.trackFocus(), aicon = AIcon.Right) { onAction() }
     }
 }

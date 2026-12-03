@@ -34,6 +34,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import kotlinx.coroutines.launch
@@ -87,11 +88,33 @@ fun HeaderBar(
             if (areaTab in 1..2) AreaPlaylistPill(areaTab) else PlaylistSwitchButton()
             Spacer(Modifier.width(dpx(14)))
         }
-        // Time and date right next to the notification bell (the only clock on screen)
+        // TV look (decided by Med 2 Dec 2026): the time sits next to the bell again, as on Netflix and Google TV
+        if (General.showClock) {
+            HeaderClock()
+            Spacer(Modifier.width(dpx(22)))
+        }
         BellButton(onReminder, onNewEpisode)
         Spacer(Modifier.width(dpx(14)))
         ProfileCircle(onProfile)
     }
+}
+
+/** Time at the top right. Recomposes once a minute (on the minute), nothing else. */
+@Composable
+private fun HeaderClock() {
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        while (true) {
+            now = System.currentTimeMillis()
+            kotlinx.coroutines.delay(60_000L - now % 60_000L + 50L)
+        }
+    }
+    val h24 = when (General.timeFmt) { 1 -> true; 2 -> false; else -> General.sys24 }
+    val tf = remember(h24) {
+        java.text.SimpleDateFormat(if (h24) "HH:mm" else "h:mm", java.util.Locale.getDefault()).also { it.timeZone = General.zone() }
+    }
+    Text(tf.format(java.util.Date(now)), color = Color(0xEBFFFFFF), fontSize = spx(22), fontWeight = FontWeight.Medium,
+        letterSpacing = 0.2.sp, maxLines = 1, raw = true)
 }
 
 /** Tab: calm (text and icon on a light surface), selected: white surface with dark text. */
