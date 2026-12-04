@@ -1,0 +1,13 @@
+CHECK PASS provider movies/series skipped (23773 titles)
+CHECK PASS no frozen screen
+CHECK PASS app stays open (search, Live TV, every screen)
+CHECK PASS no app crash
+CHECK PASS search results start at the top (10 parts)
+CHECK PASS home posters after restart (4440 ms)
+CHECK PASS Live TV guide shows categories
+CHECK PASS playlist loaded
+CHECK PASS smooth Home scrolling (197 of 414 frames slow in the app)
+CHECK PASS search finds playlist channels
+Comparing with the accepted baseline in .github/perf_baseline.txt (median 109 ms, 60 % slow)
+CHECK PASS Home not slower: median 109 -> 93 ms, slow 60 -> 47 %
+CHECK PASS key rotation signing
