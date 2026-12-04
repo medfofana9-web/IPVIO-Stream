@@ -84,7 +84,8 @@ object StartTraceLogic {
         val lo = if (lastOpen >= o) lastOpen else o
         val total = frame - ok
         val t = "$origin ${s(total)}s · pick ${s(p - ok)} · guard ${s(a - p)} · ui ${s(o - a)}" +
-            (if (failovers > 0) " · failed feeds ${s(lo - o)}" else "") + " · net+decode ${s(frame - lo)}" +
+            // A feed reopened without a counted failover still shows its time, so the steps add up to the total (#111)
+            (if (failovers > 0 || lo > o) " · failed feeds ${s(lo - o)}" else "") + " · net+decode ${s(frame - lo)}" +
             (if (feeds > 0) " · feeds $feeds" else "") + (if (failovers > 0) " · failover $failovers" else "")
         return Line(t, total >= SLOW_MS)
     }

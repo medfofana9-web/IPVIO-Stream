@@ -1669,6 +1669,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
             triedUrls.add(cur.url)
             notice = "No picture on this feed – trying " + (other.quality ?: "another feed")
             if (BuildConfig.VERSION_NAME.endsWith("-test")) android.util.Log.i("FofPlay", "live other feed after " + (System.currentTimeMillis() - t0) / 1000 + "s")
+            StartTrace.failover()   // counted in the start report like a sports failover (#111: 3 s hidden in "live 4.6s")
             cur = cur.copy(url = other.url, startMs = 0L, note = null)
             return@LaunchedEffect
         }

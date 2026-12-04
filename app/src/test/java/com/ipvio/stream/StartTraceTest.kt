@@ -19,6 +19,13 @@ class StartTraceTest {
         assertEquals("live 1.4s · pick 0.0 · guard 0.0 · ui 0.1 · net+decode 1.3", l.text)
     }
 
+    // #111: live 4.6 s showed only 1.6 s of steps; the first feed sent nothing for 3 s and another feed of the channel
+    // was opened without a counted failover
+    @Test fun reopenedFeedWithoutFailoverIsShown() {
+        val l = StartTraceLogic.line("live", 1_000, 0, 0, 1_200, 5_600, 0, 0, lastOpen = 4_200)!!
+        assertEquals("live 4.6s · pick 0.0 · guard 0.0 · ui 0.2 · failed feeds 3.0 · net+decode 1.4", l.text)
+    }
+
     @Test fun noOkNoLine() {
         assertNull(StartTraceLogic.line("x", 0, 0, 0, 0, 10, 0, 0))
     }

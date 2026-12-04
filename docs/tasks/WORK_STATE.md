@@ -1,5 +1,18 @@
 # Work state
 
+## 4 Dec 2026 – daily auto-report run
+- #111 (1.3.316, onn, "live 4.6s", steps only 1.6 s): the first feed sent nothing for 3 s and the player tried another
+  feed of the channel (`PlayerScreen.kt` live other feed, `LiveDeadLogic.ALT_MS`) without `StartTrace.failover()`, so
+  3.0 s were missing from the line. Now counted (`StartTrace.failover()` on that path) and `StartTraceLogic.line` shows
+  "failed feeds" whenever the picture came from a later open. Test `StartTraceTest.reopenedFeedWithoutFailoverIsShown`.
+  The slow start itself was the provider's feed: closed.
+- Closed without code change: #112 (PenguPlay cannot seek, addon server, as #100).
+- Left open with cause comments: #109 (player redraws at the movie's 24 fps on 1.3.317, sample only the app root draw
+  `MainActivity.kt:334`, low; the 1.3.316 `LoadLine` fix did not stop the video-rate redraws, see #50/#80/#89),
+  #110 (Calendar, one report, GPU 43 % / input 30 %, low), #49 (1.3.317 Home on onn still 64-86 % slow, GPU share up).
+- Ran: StartTraceTest with kotlinc 2.1 / JUnit 4 (4 tests OK, pure `StartTraceLogic` only). Not run: Gradle, emulator,
+  any TV (CI on auto-fix-reports; origin/auto-fix holds 08d9903, already released as 8c6486b).
+
 ## 3 Dec 2026 – daily auto-report run
 - #103/#104/#105 (1.3.310, Fire TV, 03:32-03:43 UTC, up 86-97 min): "freezes" while the TV went to standby. #105 is
   `WindowManagerGlobal.trimMemory` → `destroyHardwareResources` (only for background trim levels ≥ MODERATE), #104 an
