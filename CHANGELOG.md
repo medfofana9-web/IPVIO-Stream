@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased – Start reports count the switch to another live feed (4 Dec 2026)
+
+- Problem reports: when a live channel's first feed sends nothing for 3 s and the player switches to another feed of
+  the same channel, the start report now shows that time as "failed feeds" instead of leaving it out (#111). Nothing
+  changes on screen or in playback.
+
 ## Unreleased – No false freeze reports when the TV goes to standby (3 Dec 2026)
 
 - Problem reports: a "freeze" is no longer reported when only Android's own work blocked the app while it was going to
