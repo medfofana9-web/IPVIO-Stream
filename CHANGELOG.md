@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased – DragonStreams is the main source for every movie and show (5 Dec 2026)
+
+- TV: DragonStreams MP4 links were held back as "verify content" and never started by themselves, so Play went to Your
+  IPTV whenever DragonStreams only had MP4 copies. They now start like any other DragonStreams link; Your IPTV is the
+  fallback when DragonStreams has nothing (other addons after that). A copy of another title still never starts by
+  itself, and "Wrong video? Report it" still sets a bad copy aside.
+- TV: the player's Sources panel asks the addons again when it opens and adds what they find. Play can start before
+  DragonStreams answers, and the panel then showed only Your IPTV ("1 source", Power S3 E4).
+- Mac, iPhone and web: Play waits up to 12 s for DragonStreams (was 8 s), as on the TV.
+
 ## Unreleased – Mac, iPhone and web: DragonStreams found by its name again (4 Dec 2026)
 
 - Play waited for DragonStreams only when its link contained "dragon". DragonStreams now answers from a link without

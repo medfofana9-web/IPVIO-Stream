@@ -571,6 +571,26 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
     /** Source to go back to when a newly chosen one does not start (url and position). */
     var revertTo by remember { mutableStateOf<Pair<String, Long>?>(null) }
     val addonContent = NowSources.owns(cur.itemId, cur.season, cur.episode)
+    // Play can start before every addon has answered (Your IPTV is ready first when DragonStreams is slow), and the list
+    // handed over then holds only what had arrived. Opening Sources asks the addons again and adds what they find, so
+    // DragonStreams is always in this list when it has the title (Power S3 E4 showed "1 source", Your IPTV, 4 Dec 2026).
+    var srcFill by remember { mutableIntStateOf(0) }
+    LaunchedEffect(srcPanel) {
+        if (!srcPanel) return@LaunchedEffect
+        val w = NowSources.want ?: return@LaunchedEffect
+        val id = NowSources.imdb ?: return@LaunchedEffect
+        val owner = NowSources.itemId
+        fun merge(found: List<Stremio.Source>) {
+            if (NowSources.itemId != owner || NowSources.want != w) return
+            val have = NowSources.list
+            val add = found.filter { f -> have.none { it.key == f.key } }
+            if (add.isNotEmpty()) { NowSources.list = have + add; srcFill++ }
+        }
+        val r = runCatching {
+            Stremio.lookupStreams(if (w.series) Kind.SERIES else Kind.MOVIE, id, w.season, w.ep, onPart = { merge(it) })
+        }.getOrNull()
+        r?.let { merge(it.sources) }
+    }
 
     fun playSource(s: Stremio.Source, why: String, revert: Boolean) {
         val at = player.currentPosition.coerceAtLeast(0L)
@@ -1942,7 +1962,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         val w = NowSources.want
         if (w == null) srcPanel = false
         else PlayerSourcePicker(
-            Stremio.rank(NowSources.list, w, NowSources.contentId), w, NowSources.contentId, NowSources.currentKey, srcBusy,
+            remember(srcFill, NowSources.currentKey) { Stremio.rank(NowSources.list, w, NowSources.contentId) }, w, NowSources.contentId, NowSources.currentKey, srcBusy,
             onPick = { s -> srcPanel = false; if (s.key != NowSources.currentKey) playSource(s, "Switching to " + s.addon, revert = true) },
             onWrong = { srcPanel = false; wrongContent() },
             onRetry = { srcPanel = false; retries = 0; pError = false; msg = null; player.prepare(); player.play() },

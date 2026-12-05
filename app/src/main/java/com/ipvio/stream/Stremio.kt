@@ -366,11 +366,11 @@ object Stremio {
                     // hid results that Nuvio could display for Survivor and other titles.
                     // The manual picker must show every usable HTTP(S)/RD source the addon returns.
                     // Safety is enforced independently by content-match ranking and auto-play checks.
-                    val l = runCatching { parse(a.name, b) }.getOrDefault(emptyList()).map { source ->
-                        if (StremioLogic.dragonManualOnly(a.name, source.info, source.url)) {
-                            source.copy(label = StremioLogic.LAST_RESORT + source.label)
-                        } else source
-                    }
+                    // DragonStreams is the main source for every movie and show (Med, 5 Dec 2026): its MP4 links are no
+                    // longer held back as manual-only, so Play starts DragonStreams whenever it has the title and falls back
+                    // to Your IPTV only when it has nothing. A copy of another title is still never played automatically
+                    // (match check), and "Wrong video? Report it" still sets a bad copy aside.
+                    val l = runCatching { parse(a.name, b) }.getOrDefault(emptyList())
                     if (l.isNotEmpty()) { partial.addAll(l); val snap = synchronized(partial) { partial.toList() }; withContext(Dispatchers.Main) { onPart(snap) } }
                     l to (a.name + ": " + when {
                         l.isNotEmpty() -> "${l.size} playable"

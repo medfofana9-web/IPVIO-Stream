@@ -803,7 +803,7 @@ function streamsNow(req) {
     if (done) return;
     const el = Date.now() - t0;
     if (hasDragon()) return finish();                              // DragonStreams answered: start now
-    if (dragonLeft > 0 && el < 8000) return;                       // still waiting for DragonStreams (8 s at most)
+    if (dragonLeft > 0 && el < 12000) return;                      // still waiting for DragonStreams (12 s at most, as on the TV)
     if (hasIptv()) return finish();                                // no DragonStreams copy: your IPTV
     if (!iptvDone && el < 8000) return;                            // IPTV lookup still running
     if (known() || ready() || (el > 3000 && all.length)) finish(); // other addons
