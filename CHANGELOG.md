@@ -6,6 +6,7 @@
 - Movies and episodes default to English subtitles. Saved preferences still apply. The player checks embedded tracks before searching OpenSubtitles.
 - Concurrent requests for the same addon lookup share the in-progress work. Addon stream requests have a deadline and are canceled when their owning lookup closes.
 - Playback reports include first-frame timing and more context for repeated buffering. Playback test logs omit stream addresses.
+- Automatic playlist refresh waits for playback to finish. Startup and recurring activity tasks are canceled when the activity closes.
 
 ## Unreleased – DragonStreams is the main source for every movie and show (5 Dec 2026)
 
