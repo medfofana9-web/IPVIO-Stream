@@ -361,12 +361,21 @@ object Stremio {
 
     /** Automatic choice: only a verified match that was not reported wrong; null = let the viewer choose. */
     /**
-     * Source for the next episode, like the one that just worked: same addon and quality first, then same addon, then the
-     * best other confirmed one. Only sources whose file name confirms this very episode.
+     * The next episode keeps the provider preference and recent source health of normal playback.
+     * Within the best available tier, prefer the previous episode's addon and quality.
      */
     fun pickLike(l: List<Source>, w: Want, contentId: String, likeAddon: String?, likeQ: Int?): Source? {
         val ok = rank(l, w, contentId).filter { match(it, w) == StremioLogic.VERIFIED && !SourceMemory.isWrong(contentId, it.key) && !it.label.startsWith(StremioLogic.LAST_RESORT) }
-        return ok.firstOrNull { it.addon == likeAddon && it.q == likeQ } ?: ok.firstOrNull { it.addon == likeAddon } ?: ok.firstOrNull()
+        val best = ok.firstOrNull() ?: return null
+        val tier = StremioLogic.sourcePriority(best.addon)
+        val resuming = (AppNav.autoResume?.third ?: 0L) > 0L
+        val penalty = SourceHealth.penalty(contentId, best.key, resuming)
+        val peers = ok.filter {
+            StremioLogic.sourcePriority(it.addon) == tier && SourceHealth.penalty(contentId, it.key, resuming) == penalty
+        }
+        return peers.firstOrNull { it.addon == likeAddon && it.q == likeQ }
+            ?: peers.firstOrNull { it.addon == likeAddon }
+            ?: best
     }
 
     /** Quick one-click choice when no file name confirms the title yet: the best source that is not another title/episode. */

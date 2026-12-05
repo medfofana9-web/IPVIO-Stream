@@ -701,17 +701,20 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         val at = player.currentPosition.coerceAtLeast(0L)
         val series = cur.season > 0 || cur.episode > 0
         val base = cur.title.replace(Regex("\\s+S\\d+\\s*E\\d+\\s*$"), "")
-        val failed = cur.url
+        val request = cur
         scope.launch {
             val probe = Item("probe", if (series) Kind.SERIES else Kind.MOVIE, base, null, "", null, "")
             val id = Stremio.imdbFor(probe, null)
             // Playlist title without an IMDb id: found by name, so only streams whose file names confirm the title/episode
-            val want = Stremio.Want(series, base, null, cur.season.coerceAtLeast(1), cur.episode.coerceAtLeast(1))
-            val list = (if (id == null) emptyList() else Stremio.streams(probe.kind, id, cur.season.coerceAtLeast(1), cur.episode.coerceAtLeast(1)))
+            val want = Stremio.Want(series, base, null, request.season.coerceAtLeast(1), request.episode.coerceAtLeast(1))
+            val matches = if (id == null) emptyList() else Stremio.streams(probe.kind, id, want.season, want.ep)
                 .filter { it.url.isNotBlank() && Stremio.match(it, want) == StremioLogic.VERIFIED }
-            val s = list.firstOrNull { it.url !in triedUrls && it.url != failed }
+            if (cur != request) return@launch
+            val list = if (id == null) matches else Stremio.rank(matches, want, SourceMemory.contentId(id, series, want.season, want.ep))
+                .filterNot { SourceMemory.isWrong(SourceMemory.contentId(id, series, want.season, want.ep), it.key) }
+            val s = list.firstOrNull { it.url !in triedUrls && it.url != request.url }
             if (s == null) { msg = "No working source in your playlist or your Stremio addons.  " + Lang.tr("Press Back to return."); return@launch }
-            triedUrls.add(failed)
+            triedUrls.add(request.url)
             retries = 0; pError = false; msg = null
             val q = { n: Int -> when (n) { 3 -> "4K"; 2 -> "FHD"; 1 -> "HD"; else -> null } }
             cur = cur.copy(url = s.url, startMs = if (at > 0) at else cur.startMs, note = null,
@@ -2016,8 +2019,9 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         }
     }
     LaunchedEffect(cur.itemId, cur.url) { audioFixTries = 0 }
-    LaunchedEffect(cur.itemId) {
+    LaunchedEffect(cur.itemId, cur.season, cur.episode) {
         triedUrls.clear()
+        stremioTried = false
         applyTrackPrefs()
     }
     LaunchedEffect(notice) { if (notice != null) { delay(5000); notice = null } }
