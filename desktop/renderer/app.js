@@ -69,9 +69,29 @@ async function loadAccount() {
     if (s.name === 'addons') { try { acct.addons = JSON.parse(s.value || '[]').filter(a => /^https?:/.test(a)); } catch (e) {} }
     if (s.name === 'playlist') acct.playlist = s.value || '';
   });
+  // Addon names come from their manifests: an addon's link need not contain its name (DragonStreams now lives on
+  // strem01.nimrod.to, so "dragon" in the link no longer finds it). Remembered names are used at once, then refreshed.
+  addonNames().catch(() => {});
   // Your IPTV's movie and series list is loaded in the background, so the first Play does not wait for it
   setTimeout(() => providerIndex().catch(() => {}), 4000);
 }
+
+const addonBase = a => a.replace(/\/manifest\.json$/, '').replace(/\/$/, '');
+async function addonNames() {
+  const names = store.get('addonNames', {});
+  await Promise.all(acct.addons.map(async a => {
+    try {
+      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 10000);
+      const m = await (await fetch(addonBase(a) + '/manifest.json', { signal: ctl.signal, credentials: 'omit', referrerPolicy: 'no-referrer' })).json();
+      clearTimeout(t);
+      if (m && m.name) names[addonHost(a)] = String(m.name).slice(0, 60);  // keyed by host: the link itself holds the addon's key
+    } catch (e) {}
+  }));
+  store.set('addonNames', names);
+}
+// DragonStreams, found by its link or by the name in its manifest
+const addonHost = a => a.replace(/^https?:\/\//, '').split('/')[0].toLowerCase();
+const isDragonAddon = a => /dragon/i.test(a) || /dragon/i.test(store.get('addonNames', {})[addonHost(a)] || '');
 
 // The TV keeps each profile's data as Android preference files inside fof_profile_data ({files: {store: {key: ["s", "<json>"]}}}).
 // The Mac reads Continue Watching and My List from it and writes back the same way the TV does: a change is saved only
@@ -776,7 +796,7 @@ function streamsNow(req) {
   const ready = () => all.some(s => !s.risky && s.quality && s.quality !== 'SD');
   // Start order: DragonStreams the moment it answers; when it has nothing, Your IPTV; only then other addons.
   // Every addon is asked at the same time, so nothing waits on a slower one in turn.
-  const dragonBases = acct.addons.filter(b => /dragon/i.test(b));
+  const dragonBases = acct.addons.filter(isDragonAddon);
   let dragonLeft = dragonBases.length, iptvDone = !xtreamOf(acct.playlist) || WEB;
   const hasDragon = () => all.some(isDragon), hasIptv = () => all.some(s => s.addon === PV_ADDON);
   const check = () => {

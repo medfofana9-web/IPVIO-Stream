@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased – Mac, iPhone and web: DragonStreams found by its name again (4 Dec 2026)
+
+- Play waited for DragonStreams only when its link contained "dragon". DragonStreams now answers from a link without
+  that word, so Play started Your IPTV first (Power S3 E4 opened a provider MKV with no sound on the Mac) while
+  DragonStreams had 2 copies ready. Addons are now recognised by the name in their manifest too, so DragonStreams is
+  first again. The TV app already used the manifest name.
+
 ## Unreleased – Start reports count the switch to another live feed (4 Dec 2026)
 
 - Problem reports: when a live channel's first feed sends nothing for 3 s and the player switches to another feed of
