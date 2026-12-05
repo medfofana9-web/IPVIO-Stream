@@ -1696,7 +1696,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
             val all = OnlineSubs.all(imdb, series, cur.season, cur.episode, hash)
             if (cur.url != forUrl) return@runCatching
             val hint = subHint()
-            if (attach && want != null) {
+            if (attach) {
                 val n = addOnlineSubs(OnlineSubsLogic.pick(all, want, 3, hint), want, forUrl) {
                     TrackMemory.get(ctx, cur.itemId) == mem &&
                         (mem != null || (TrackLogic.norm(AppSettings.subLangEffective()) == want &&

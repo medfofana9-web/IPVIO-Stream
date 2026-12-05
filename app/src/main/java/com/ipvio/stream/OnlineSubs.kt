@@ -324,7 +324,7 @@ object OnlineSubsLogic {
 
     /** A subtitle file, not an error page: an SRT starts with a cue number (after an optional BOM). */
     fun looksLikeSrt(bytes: ByteArray): Boolean {
-        val head = String(bytes, 0, minOf(bytes.size, 200), Charsets.UTF_8).trimStart('﻿', ' ', '\r', '\n', '\t')
+        val head = String(bytes, 0, minOf(bytes.size, 200), Charsets.UTF_8).trimStart('\uFEFF', ' ', '\r', '\n', '\t')
         return head.isNotEmpty() && head[0].isDigit() && "-->" in String(bytes, 0, minOf(bytes.size, 400), Charsets.UTF_8)
     }
 }

@@ -3,6 +3,7 @@ package com.ipvio.stream
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.lifecycle.lifecycleScope
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.ExperimentalFoundationApi
@@ -10,6 +11,7 @@ import androidx.compose.foundation.LocalOverscrollFactory
 import androidx.compose.foundation.background
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.draw.drawWithContent
@@ -88,7 +90,7 @@ class MainActivity : ComponentActivity() {
         HomeLayout.init(this); BoomerLayout.init(this); FofPrefs.init(this); SportSession.init(this)
         // Sports scores load in the background shortly after start, so the sports page opens with games instead of waiting
         SportData.initDisk(this)
-        if (General.sportLive) kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+        if (General.sportLive) lifecycleScope.launch {
             // After Home's first seconds (its rows and posters come first); the stores are already read in the background
             kotlinx.coroutines.delay(6000)
             SportLeagues.init(this@MainActivity)
@@ -96,13 +98,13 @@ class MainActivity : ComponentActivity() {
         }
         // Family account: take over the owner's setup (playlist, addons) shortly after start, then every 3 hours
         FofAccount.init(this)
-        if (FofAccount.signedIn) kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+        if (FofAccount.signedIn) lifecycleScope.launch {
             kotlinx.coroutines.delay(10_000)
             while (true) { runCatching { FofAccount.sync(this@MainActivity) }; kotlinx.coroutines.delay(3 * 3600_000L) }
         }
         // Sources of Continue watching and the addons are checked in the background (SourceCheck), so Resume starts a
         // source that works; never while something plays
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+        lifecycleScope.launch {
             kotlinx.coroutines.delay(90_000)
             while (true) {
                 if (Reminders.foreground && !AppNav.playing) runCatching { SourceCheck.maybeRun(applicationContext) }
@@ -114,7 +116,7 @@ class MainActivity : ComponentActivity() {
         FontWarmUp.start()
         // Personal data (Continue watching, watched, My List, favorites) follows the signed-in person: every 2 minutes
         // while the app is open (cheap: only a time stamp is fetched when nothing changed); also on return and on leaving
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+        lifecycleScope.launch {
             kotlinx.coroutines.delay(4_000)
             while (true) {
                 // Every 20 s: the profile in use (one small request when nothing changed), so progress from another TV
@@ -132,7 +134,7 @@ class MainActivity : ComponentActivity() {
         }
         // Prepare Search after Home settles and the playlist is actually available.
         // A fixed one-shot delay missed slow provider loads and left first Search opening cold.
-        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).launch {
+        lifecycleScope.launch(Dispatchers.Default) {
             kotlinx.coroutines.delay(8_000)
             repeat(24) {
                 val channels = PlaylistStore.channels
@@ -186,7 +188,7 @@ class MainActivity : ComponentActivity() {
         // on the disk (episode progress) or on the keystore (debrid token)
         run {
             val app = applicationContext
-            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.IO).launch {
+            lifecycleScope.launch(Dispatchers.IO) {
                 runCatching {
                     // The profile list is UI state: set up on the main thread, then only file names are used here
                     val id = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { Profiles.init(app); Profiles.active }
@@ -201,7 +203,7 @@ class MainActivity : ComponentActivity() {
         // Performance test: load the given playlist once, without the setup screens and without asking for languages
         if (BuildConfig.VERSION_NAME.endsWith("-test")) intent?.getStringExtra("fof_test_playlist")?.let { u ->
             val app = applicationContext
-            kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Main).launch {
+            lifecycleScope.launch {
                 if (PlaylistStore.savedUrl(app) != u) PlaylistStore.load(app, u, true, ask = false)
             }
         }
@@ -422,7 +424,10 @@ private fun AppContent() {
                 // Defer network refresh until the cached catalog has been displayed, and start it in a pause of the remote
                 // (download and parse compete with navigation for the CPU on a Fire TV stick)
                 kotlinx.coroutines.delay(20_000)
-                Busy.quiet(15_000)
+                do {
+                    snapshotFlow { !AppNav.playing }.first { it }
+                    Busy.quiet(15_000)
+                } while (AppNav.playing)
                 if (!PlaylistStore.loading && DeviceCaps.online(ctx)) {
                     val refreshed = PlaylistStore.load(ctx, u, false, skipNetworkWhenCached = false, ask = false)
                     // load() keeps the saved list on failure; remember the failure so the next start does not try again at once
