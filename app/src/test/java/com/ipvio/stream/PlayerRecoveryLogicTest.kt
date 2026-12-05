@@ -34,4 +34,32 @@ class PlayerRecoveryLogicTest {
         assertFalse(PlayerRecoveryLogic.askInternet(5, online = false, live = false))
         assertFalse(PlayerRecoveryLogic.askInternet(5, online = true, live = true))
     }
+
+    @Test fun liveRecoveryStopsAfterThreeAttemptsAcrossShortReadySpells() {
+        val budget = LiveRecoveryBudget()
+        assertEquals(1000L, budget.nextDelay())
+        budget.observe(1_000, playing = true)
+        budget.observe(50_000, playing = false)
+        assertEquals(2000L, budget.nextDelay())
+        assertEquals(4000L, budget.nextDelay())
+        assertEquals(null, budget.nextDelay())
+    }
+
+    @Test fun onlySustainedPlaybackOrExplicitResetRestoresLiveRecovery() {
+        val budget = LiveRecoveryBudget()
+        repeat(3) { budget.nextDelay() }
+        budget.observe(10_000, playing = true)
+        budget.observe(69_999, playing = true)
+        budget.observe(70_000, playing = true)
+        assertEquals(1000L, budget.nextDelay())
+        budget.reset()
+        assertEquals(1000L, budget.nextDelay())
+    }
+
+    @Test fun subtitleDefaultDoesNotOverrideSavedModes() {
+        assertEquals(TrackLogic.SUB_ALWAYS, TrackLogic.initialSubtitleMode(null))
+        assertEquals(TrackLogic.SUB_OFF, TrackLogic.initialSubtitleMode(TrackLogic.SUB_OFF))
+        assertEquals(TrackLogic.SUB_FOREIGN, TrackLogic.initialSubtitleMode(TrackLogic.SUB_FOREIGN))
+    }
+
 }

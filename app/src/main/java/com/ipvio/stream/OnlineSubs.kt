@@ -16,7 +16,11 @@ import java.io.File
 object OnlineSubs {
     private const val KEEP = 40
     private const val MAX_BYTES = 2_000_000
-    private val found = HashMap<String, List<OnlineSubsLogic.Sub>>()
+    private const val LOOKUP_CACHE_SIZE = 120
+    private val found = LinkedHashMap<String, List<OnlineSubsLogic.Sub>>(16, 0.75f, true)
+    private val subtitleClient by lazy {
+        Net.withTimeouts(4, 6).newBuilder().callTimeout(8, java.util.concurrent.TimeUnit.SECONDS).build()
+    }
 
     /** Up to [max] subtitles in [lang] (two letters) for the title; empty when nothing fits or the server is not reachable. */
     suspend fun find(imdb: String, series: Boolean, season: Int, ep: Int, lang: String, max: Int = 3, hint: OnlineSubsLogic.Hint? = null,
@@ -39,7 +43,7 @@ object OnlineSubs {
      * exactly this file come back marked, and those match the voices without syncing. Two small range requests; null
      * for anything that is not a plain file on a server that answers range requests (live channels, HLS).
      */
-    private val hashes = HashMap<String, OnlineSubsLogic.VideoHash?>()
+    private val hashes = LinkedHashMap<String, OnlineSubsLogic.VideoHash?>(16, 0.75f, true)
     suspend fun videoHash(url: String): OnlineSubsLogic.VideoHash? = withContext(Dispatchers.IO) {
         if (!url.startsWith("http") || ".m3u8" in url.lowercase()) return@withContext null
         synchronized(hashes) { if (hashes.containsKey(url)) return@withContext hashes[url] }
@@ -59,10 +63,14 @@ object OnlineSubs {
         val h = runCatching {
             val (head, size) = range(0, chunk - 1) ?: return@runCatching null
             if (size < chunk * 2) return@runCatching null
-            val (tail, _) = range(size - chunk, size - 1) ?: return@runCatching null
+            val (tail, tailSize) = range(size - chunk, size - 1) ?: return@runCatching null
+            if (head.size.toLong() != chunk || tail.size.toLong() != chunk || tailSize != size) return@runCatching null
             OnlineSubsLogic.osHash(size, head, tail)
         }.getOrNull()
-        synchronized(hashes) { hashes[url] = h }
+        if (h != null) synchronized(hashes) {
+            hashes[url] = h
+            if (hashes.size > LOOKUP_CACHE_SIZE) hashes.remove(hashes.keys.first())
+        }
         h
     }
 
@@ -96,32 +104,52 @@ object OnlineSubs {
             val url = OnlineSubsLogic.url(imdb, series, season, ep, hash) ?: return@withContext emptyList()
             synchronized(found) { found[url] } ?: runCatching {
                 val req = Request.Builder().url(url).header("User-Agent", "FofTV").build()
-                Net.withTimeouts(6, 8).newCall(req).execute().use { r ->
-                    if (!r.isSuccessful) emptyList() else OnlineSubsLogic.parse(r.body?.string().orEmpty())
+                subtitleClient.newCall(req).execute().use { r ->
+                    if (!r.isSuccessful) emptyList()
+                    else r.body?.boundedBytes()?.let { OnlineSubsLogic.parse(it.toString(Charsets.UTF_8)) }.orEmpty()
                 }
-            }.getOrDefault(emptyList()).also { l -> if (l.isNotEmpty()) synchronized(found) { found[url] = l } }
+            }.getOrDefault(emptyList()).also { l ->
+                if (l.isNotEmpty()) synchronized(found) {
+                    found[url] = l
+                    if (found.size > LOOKUP_CACHE_SIZE) found.remove(found.keys.first())
+                }
+            }
         }
 
     /** The subtitle as a local file (downloaded once). Null when it could not be loaded. */
     suspend fun file(c: Context, s: OnlineSubsLogic.Sub): File? = withContext(Dispatchers.IO) {
         val dir = File(c.cacheDir, "subs").apply { mkdirs() }
-        val f = File(dir, "s" + Integer.toHexString(s.url.hashCode()) + ".srt")
+        val key = java.security.MessageDigest.getInstance("SHA-256").digest(s.url.toByteArray())
+            .joinToString("") { "%02x".format(it) }
+        val f = File(dir, "s$key.srt")
         if (f.isFile && f.length() > 0) return@withContext f.also { it.setLastModified(System.currentTimeMillis()) }
         runCatching {
             val req = Request.Builder().url(s.url).header("User-Agent", "FofTV").build()
-            Net.withTimeouts(6, 10).newCall(req).execute().use { r ->
+            subtitleClient.newCall(req).execute().use { r ->
                 val body = r.body ?: return@use null
-                if (!r.isSuccessful || body.contentLength() > MAX_BYTES) return@use null
-                val bytes = body.bytes()
-                if (bytes.isEmpty() || bytes.size > MAX_BYTES || !OnlineSubsLogic.looksLikeSrt(bytes)) return@use null
-                f.writeBytes(bytes)
-                f
+                if (!r.isSuccessful) return@use null
+                val bytes = body.boundedBytes() ?: return@use null
+                if (!OnlineSubsLogic.looksLikeSrt(bytes)) return@use null
+                val temp = File.createTempFile("sub", ".part", dir)
+                try {
+                    temp.writeBytes(bytes)
+                    f.takeIf { temp.renameTo(it) || it.isFile }
+                } finally {
+                    temp.delete()
+                }
             }
         }.getOrNull().also {
             // Keep the newest files only
-            dir.listFiles()?.sortedByDescending { it.lastModified() }?.drop(KEEP)?.forEach { it.delete() }
+            dir.listFiles { f -> f.extension == "srt" }?.sortedByDescending { it.lastModified() }?.drop(KEEP)?.forEach { it.delete() }
         }
     }
+    private fun okhttp3.ResponseBody.boundedBytes(): ByteArray? {
+        if (contentLength() > MAX_BYTES) return null
+        val input = source()
+        if (input.request(MAX_BYTES + 1L)) return null
+        return input.readByteArray()
+    }
+
 }
 
 /** Pure part (tested in OnlineSubsLogicTest). */

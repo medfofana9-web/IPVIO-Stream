@@ -8,9 +8,17 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.Request
+import okhttp3.Response
+import java.io.IOException
+import java.util.concurrent.TimeUnit
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -35,6 +43,7 @@ object Stremio {
 
     private const val PREFS = "fof_stremio"
     private val http by lazy { Net.withTimeouts(10, 20) }
+    private val streamHttp by lazy { http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build() }
 
     var addons by mutableStateOf<List<Addon>>(emptyList())
         private set
@@ -83,6 +92,26 @@ object Stremio {
             if (!r.isSuccessful) error("HTTP ${r.code}")
             return r.body?.string().orEmpty()
         }
+    }
+
+    private suspend fun getStreams(url: String): String = suspendCancellableCoroutine { continuation ->
+        val req = Request.Builder().url(url).header("User-Agent", "Mozilla/5.0 (Linux; Android) FofTV").build()
+        val call = streamHttp.newCall(req)
+        continuation.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                continuation.resumeWith(Result.failure(e))
+            }
+
+            override fun onResponse(call: Call, response: Response) {
+                continuation.resumeWith(runCatching {
+                    response.use {
+                        if (!it.isSuccessful) error("HTTP ${it.code}")
+                        it.body?.string().orEmpty()
+                    }
+                })
+            }
+        })
     }
 
     /** Adds an addon. Returns an error text for the screen, or null on success. */
@@ -249,23 +278,33 @@ object Stremio {
         val requestKey = if (refresh) "$k|manual-refresh" else k
         // Already being looked up (the title page asked ahead): join that lookup instead of asking every addon again,
         // and show its answers as they arrive. Play then starts as soon as the first lookup has its sources.
-        inflight[requestKey]?.let { (job, part) ->
-            val joined: StreamLookup? = kotlinx.coroutines.coroutineScope {
+        val part = java.util.Collections.synchronizedList(ArrayList<Source>())
+        val job = kotlinx.coroutines.CompletableDeferred<StreamLookup>()
+        val entry = job to part
+        while (true) {
+            val previous = inflight.putIfAbsent(requestKey, entry) ?: break
+            val (running, available) = previous
+            val joined = coroutineScope {
                 val feed = if (onPart == null) null else launch {
                     var n = -1
-                    while (true) { val snap = synchronized(part) { part.toList() }; if (snap.size != n) { n = snap.size; if (snap.isNotEmpty()) onPart(snap) }; kotlinx.coroutines.delay(250) }
+                    while (true) {
+                        val snap = synchronized(available) { available.toList() }
+                        if (snap.size != n) {
+                            n = snap.size
+                            if (snap.isNotEmpty()) onPart(snap)
+                        }
+                        kotlinx.coroutines.delay(250)
+                    }
                 }
-                // The first lookup was cancelled (its page closed): look up afresh below
-                val r = runCatching { job.await() }.getOrNull(); feed?.cancel(); r
+                try { runCatching { running.await() }.getOrNull() } finally { feed?.cancel() }
             }
+            currentCoroutineContext().ensureActive()
             if (joined != null) return joined
+            // The owning page was closed. Allow one of the remaining callers to take over.
+            inflight.remove(requestKey, previous)
         }
-        val part = java.util.Collections.synchronizedList(ArrayList<Source>())
-        // A fresh lookup asks DragonStreams again: its answer from an earlier attempt (often a timeout) must not make
-        // one-click Play stop waiting for it and start a lower-priority source before DragonStreams has answered now
+        // An earlier answer must not unblock the preferred-provider wait for this lookup.
         dragonDone.remove("$kind|$imdb|$season|$ep")
-        val job = kotlinx.coroutines.CompletableDeferred<StreamLookup>()
-        inflight[requestKey] = job to part
         try {
             val lookup = streamsNow(streamAddons, kind, imdb, season, ep) { p ->
                 synchronized(part) { part.clear(); part.addAll(p) }
@@ -280,7 +319,7 @@ object Stremio {
             }
             job.complete(lookup)
             return lookup
-        } catch (e: Throwable) { job.completeExceptionally(e); throw e } finally { inflight.remove(requestKey, job to part) }
+        } catch (e: Throwable) { job.completeExceptionally(e); throw e } finally { inflight.remove(requestKey, entry) }
     }
     private val inflight = java.util.concurrent.ConcurrentHashMap<String, Pair<kotlinx.coroutines.CompletableDeferred<StreamLookup>, MutableList<Source>>>()
 
@@ -358,7 +397,8 @@ object Stremio {
         }
         val res = stream.map { a ->
             async(Dispatchers.IO) {
-                val body = runCatching { get(StremioLogic.streamUrl(a.base, kind, imdb, season, ep)) }
+                val body = runCatching { getStreams(StremioLogic.streamUrl(a.base, kind, imdb, season, ep)) }
+                currentCoroutineContext().ensureActive()
                 body.fold({ b ->
                     val raw = runCatching { JSONObject(b).getJSONArray("streams").length() }.getOrNull()
                     // DragonStreams and all other addons use the same protocol: do not

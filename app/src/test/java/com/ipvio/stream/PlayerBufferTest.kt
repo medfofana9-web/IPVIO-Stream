@@ -25,6 +25,8 @@ class PlayerBufferTest {
     @Test fun byteLimitCappedOnSmallTvs() {
         assertEquals(40 * mb, BufferLogic.byteLimit(28 * mb, 512L * mb, 40L * mb))
         assertEquals(28 * mb, BufferLogic.byteLimit(28 * mb, 128L * mb, 40L * mb))
+        val learned = BufferLogic.scale(intArrayOf(20_000, 40_000, 1_200, 6_000, 28 * mb), 2)
+        assertEquals(40 * mb, BufferLogic.byteLimit(learned[4], 192L * mb, 40L * mb))
         assertEquals(24 * 1024 * 1024, Mem.imageCacheBytes(0))
         assertEquals(40 * 1024 * 1024, Mem.imageCacheBytes(1))
         assertEquals(null, Mem.imageCacheBytes(2))

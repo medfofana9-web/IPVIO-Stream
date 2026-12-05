@@ -23,23 +23,23 @@ fun TrackSettingsSection(ctx: Context) {
     val si = Langs.SUBS.indexOfFirst { it.first == AppSettings.subLang }.coerceAtLeast(0)
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         SelectRow("Audio language", Langs.AUDIO[ai].second, Langs.AUDIO.map { it.second }, ai) {
-            AppSettings.setLangs(ctx, Langs.AUDIO[it].first, AppSettings.subLang)
+            AppSettings.setAudioLanguage(ctx, Langs.AUDIO[it].first)
         }
         if (AppSettings.audioLang.isNotEmpty()) SelectRow("Secondary audio language", Langs.AUDIO2[a2].second, Langs.AUDIO2.map { it.second }, a2) {
-            AppSettings.setTrackExtra(ctx, Langs.AUDIO2[it].first, AppSettings.subMode, AppSettings.ccPref)
+            AppSettings.setTrackExtra(ctx, Langs.AUDIO2[it].first, AppSettings.ccPref)
         }
         SelectRow("Subtitles", Langs.SUB_MODES[AppSettings.subMode], Langs.SUB_MODES, AppSettings.subMode) {
-            AppSettings.setTrackExtra(ctx, AppSettings.audioLang2, it, AppSettings.ccPref)
+            AppSettings.setSubtitleMode(ctx, it)
         }
         if (AppSettings.subMode != TrackLogic.SUB_OFF) {
             SelectRow("Subtitle language", Langs.SUBS[si].second, Langs.SUBS.map { it.second }, si) {
-                AppSettings.setLangs(ctx, AppSettings.audioLang, Langs.SUBS[it].first)
+                AppSettings.setSubtitleLanguage(ctx, Langs.SUBS[it].first)
             }
             ToggleRow(
                 "Closed captions (CC)",
                 "Prefer captions with sound descriptions and speaker labels when available.",
                 AppSettings.ccPref
-            ) { AppSettings.setTrackExtra(ctx, AppSettings.audioLang2, AppSettings.subMode, it) }
+            ) { AppSettings.setTrackExtra(ctx, AppSettings.audioLang2, it) }
         }
     }
     Hint(

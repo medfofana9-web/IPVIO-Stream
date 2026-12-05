@@ -114,8 +114,7 @@ object CrashLog {
                 val own = root.stackTrace.filter { it.className.startsWith("com.ipvio") }.take(4)
                 val frames = (own.ifEmpty { root.stackTrace.take(3).toList() })
                     .joinToString(" < ") { (it.fileName ?: it.className.substringAfterLast('.')) + ":" + it.lineNumber }
-                val kind = root.javaClass.simpleName + (if (root is OutOfMemoryError) " (Speicher voll)" else "") +
-                    (root.message?.take(140)?.let { ": $it" } ?: "")
+                val kind = root.javaClass.simpleName + (if (root is OutOfMemoryError) " (Speicher voll)" else "")
                 // Report details (key "details", next to "last"): raw frames for retracing, thread, outer exception, context
                 val details = runCatching {
                     listOf("raw: " + FreezeLogic.raw(root.stackTrace.toList(), 10), "thread " + t.name.take(30),

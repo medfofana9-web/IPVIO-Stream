@@ -292,3 +292,29 @@ object PlayerRecoveryLogic {
     /** Pause before network try [n] (1-based): 1, 2, 4, 8 s, then 15 s. */
     fun backoffMs(n: Int): Long = minOf(1000L shl (n - 1).coerceIn(0, 4), 15_000L)
 }
+
+/** A live feed earns a fresh recovery budget after sustained playback. */
+internal class LiveRecoveryBudget {
+    private var attempts = 0
+    private var playingSince: Long? = null
+
+    fun observe(now: Long, playing: Boolean) {
+        if (!playing) {
+            playingSince = null
+            return
+        }
+        val since = playingSince ?: now.also { playingSince = it }
+        if (now - since >= 60_000L) attempts = 0
+    }
+
+    fun nextDelay(): Long? {
+        playingSince = null
+        if (attempts >= 3) return null
+        return PlayerRecoveryLogic.backoffMs(++attempts)
+    }
+
+    fun reset() {
+        attempts = 0
+        playingSince = null
+    }
+}

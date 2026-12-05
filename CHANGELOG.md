@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased – Android TV playback and subtitles
+
+- Live playback limits automatic reconnects and can move to another feed for the same channel or game. Movie and episode recovery resumes at the current position.
+- Movies and episodes default to English subtitles. Saved preferences still apply. The player checks embedded tracks before searching OpenSubtitles.
+- Concurrent requests for the same addon lookup share the in-progress work. Addon stream requests have a deadline and are canceled when their owning lookup closes.
+- Playback reports include first-frame timing and more context for repeated buffering. Playback test logs omit stream addresses.
+
 ## Unreleased – DragonStreams is the main source for every movie and show (5 Dec 2026)
 
 - TV: DragonStreams MP4 links were held back as "verify content" and never started by themselves, so Play went to Your
