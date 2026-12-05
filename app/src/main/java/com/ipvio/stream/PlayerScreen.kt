@@ -1525,13 +1525,13 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
             }
             // The chosen subtitle first: with the same language, the first default one is selected
             val ordered = moved.sortedBy { if (it.label == want) 0 else 1 }
-            if (cur.url != forUrl || player.currentMediaItem == null) return@launch
+            if (cur.url != forUrl || player.currentMediaItem !== now || ordered == cfgs) return@launch
             val at = player.currentPosition.coerceAtLeast(0L)
             val go = player.playWhenReady
             lastSeekT = System.currentTimeMillis()
             StreamHeaders.begin(resolvedUrl.ifEmpty { cur.url })
             if (SpeechTap.listening) { SpeechTap.begin(at); syncStartedAt = System.currentTimeMillis() }
-            player.setMediaItem(player.currentMediaItem!!.buildUpon().setSubtitleConfigurations(ordered).build(), at)
+            player.setMediaItem(now.buildUpon().setSubtitleConfigurations(ordered).build(), at)
             player.prepare()
             player.playWhenReady = go
             lang?.let { l -> player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
@@ -1548,7 +1548,10 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         // Applied when the presses stop (each apply reopens the stream for a moment)
         subDelayApply[0]?.let { h.removeCallbacks(it) }
         val target = subDelayMs
-        subDelayApply[0] = Runnable { applySubDelay(target) }.also { h.postDelayed(it, 1_200) }
+        val media = player.currentMediaItem
+        subDelayApply[0] = Runnable {
+            if (player.currentMediaItem === media) applySubDelay(target)
+        }.also { h.postDelayed(it, 1_200) }
     }
     fun hasOnlineSubs(): Boolean = player.currentMediaItem?.localConfiguration?.subtitleConfigurations.orEmpty().any { it.uri.scheme == "file" }
 

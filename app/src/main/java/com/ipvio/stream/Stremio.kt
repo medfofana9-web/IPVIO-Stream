@@ -391,7 +391,7 @@ object Stremio {
         dragonDone["$kind|$imdb|$season|$ep"]?.let { System.currentTimeMillis() - it < 10 * 60_000L } == true
 
     private suspend fun streamsNow(stream: List<Addon>, kind: Kind, imdb: String, season: Int, ep: Int, onPart: (List<Source>) -> Unit): StreamLookup = coroutineScope {
-        val partial = java.util.Collections.synchronizedList(ArrayList<Source>())
+        val partial = ArrayList<Source>()
         if (stream.isEmpty()) {
             return@coroutineScope StreamLookup(emptyList(), listOf("No stream addon is installed (Settings > Stremio addons)."))
         }
@@ -411,7 +411,10 @@ object Stremio {
                     // to Your IPTV only when it has nothing. A copy of another title is still never played automatically
                     // (match check), and "Wrong video? Report it" still sets a bad copy aside.
                     val l = runCatching { parse(a.name, b) }.getOrDefault(emptyList())
-                    if (l.isNotEmpty()) { partial.addAll(l); val snap = synchronized(partial) { partial.toList() }; withContext(Dispatchers.Main) { onPart(snap) } }
+                    if (l.isNotEmpty()) withContext(Dispatchers.Main) {
+                        partial.addAll(l)
+                        onPart(partial.toList())
+                    }
                     l to (a.name + ": " + when {
                         l.isNotEmpty() -> "${l.size} playable"
                         raw == null -> "invalid stream response"
