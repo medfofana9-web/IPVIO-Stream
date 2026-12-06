@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -32,6 +33,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -69,6 +72,20 @@ internal fun SportSplit(games0: List<SportData.Game>, hub: HubCtx) {
     }
     val (games, liveG, soon, finals) = lists
     var sel by remember { mutableStateOf<SportData.Game?>(null) }
+    val listState = rememberLazyListState()
+    val returnFocus = remember { FocusRequester() }
+    var returnGame by remember { mutableStateOf(HubMemory.returnGame) }
+    val returnIndex = liveG.indexOfFirst { it.key == returnGame }
+    LaunchedEffect(returnGame, returnIndex) {
+        if (returnIndex >= 0) {
+            listState.scrollToItem(returnIndex + 1)
+            androidx.compose.runtime.withFrameNanos { }
+            if (runCatching { returnFocus.requestFocus() }.getOrDefault(false)) {
+                HubMemory.returnGame = null
+                returnGame = null
+            }
+        }
+    }
     // Pinned channels (ESPN, NBA TV …) at the top of the list; resting on one plays it in the big preview
     val pinVer = SportPins.version
     // Resolved in the background: it scans the whole playlist (it froze the page on the main thread, #71/#73/#75)
@@ -84,22 +101,44 @@ internal fun SportSplit(games0: List<SportData.Game>, hub: HubCtx) {
         }
     }
     val shown = sel?.let { SportFeed.latest[it.key] ?: it } ?: liveG.firstOrNull() ?: soon.firstOrNull() ?: finals.firstOrNull()
-    // The preview channel: looked up only after the highlight rests on a live game (paging through stays light)
     var preview by remember { mutableStateOf<Item?>(null) }
-    LaunchedEffect(shown?.key, shown?.state, selCh?.id) {
+    var previewFeeds by remember(shown?.key, selCh?.id) { mutableStateOf(emptyList<Item>()) }
+    var opening by remember { mutableStateOf(false) }
+    val pageOpen = hub.nav.stack.isNotEmpty()
+    LaunchedEffect(shown?.key, shown?.state, selCh?.id, opening, pageOpen) {
         preview = null
+        if (opening || pageOpen) return@LaunchedEffect
         selCh?.let { delay(900); preview = it; return@LaunchedEffect }
         val g = shown ?: return@LaunchedEffect
         if (g.state != 1) return@LaunchedEffect
         delay(1_200)
-        preview = runCatching { withContext(Dispatchers.Default) { SportWatch.startupChannels(ctx, g, hub.live) }.firstOrNull() }.getOrNull()
+        previewFeeds = withContext(Dispatchers.Default) { SportWatch.channels(g, hub.live) }
+        preview = previewFeeds.firstOrNull()
     }
-    // OK: the game's sources to pick from (same as the Mac and phone: this game, team channels, national TV; the one you
-    // picked before comes first). Hold OK: start the best source right away.
-    fun open(g: SportData.Game, best: Boolean = false) {
-        // Free the preview's connection first: many providers allow only one stream at a time
+    fun open(g: SportData.Game, chooseSource: Boolean = false) {
+        if (opening) return
+        val playing = preview
+        val feeds = if (shown?.key == g.key && selCh == null && playing != null) {
+            listOf(playing) + previewFeeds.filter { it.id != playing.id }
+        } else emptyList()
+        opening = true
         preview = null
-        scope.launch { delay(250); if (g.state != 1) hub.open(g) else if (best) hub.watch(g) else hub.nav.open(HubPage.Watch(g)) }
+        scope.launch {
+            // Allow the preview composition to dispose its player before opening live playback.
+            if (playing != null) delay(250)
+            try {
+                when {
+                    g.state != 1 -> hub.open(g)
+                    chooseSource -> hub.nav.open(HubPage.Watch(g))
+                    else -> {
+                        HubMemory.returnGame = g.key
+                        hub.watch(g, feeds)?.join()
+                    }
+                }
+            } finally {
+                opening = false
+            }
+        }
     }
     LaunchedEffect(shown?.key, selCh?.id) {
         val pc = selCh
@@ -110,7 +149,7 @@ internal fun SportSplit(games0: List<SportData.Game>, hub: HubCtx) {
     LaunchedEffect(hub.live) { withContext(Dispatchers.Default) { runCatching { SportWatch.prewarm(hub.live) } } }
     if (games.isEmpty()) { HubLoading("Loading games…"); return }
     Row(Modifier.fillMaxSize().padding(start = DS.PageX, end = DS.PageX, top = dpx(8)), horizontalArrangement = Arrangement.spacedBy(dpx(26))) {
-        LazyColumn(Modifier.width(dpx(560)).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(dpx(12)), contentPadding = PaddingValues(top = dpx(4), bottom = dpx(60))) {
+        LazyColumn(Modifier.width(dpx(560)).fillMaxHeight(), state = listState, verticalArrangement = Arrangement.spacedBy(dpx(12)), contentPadding = PaddingValues(top = dpx(4), bottom = dpx(60))) {
             fun section(key: String, title: String, l: List<SportData.Game>, dot: Boolean) {
                 if (l.isEmpty()) return
                 item(key = "h_$key") {
@@ -122,10 +161,11 @@ internal fun SportSplit(games0: List<SportData.Game>, hub: HubCtx) {
                     }
                 }
                 items(l, key = { key + "|" + it.key }) { g ->
-                    SplitGameCard(SportFeed.latest[g.key] ?: g, playing = preview != null && shown?.key == g.key,
-                        onFocus = { sel = g; selCh = null }, onLong = { open(g, best = true) }) { open(g) }
+                    SplitGameCard(SportFeed.latest[g.key] ?: g, modifier = if (key == "live" && returnGame == g.key) Modifier.focusRequester(returnFocus) else Modifier, playing = preview != null && shown?.key == g.key,
+                        onFocus = { sel = g; selCh = null }, onLong = { open(g, chooseSource = true) }) { open(g) }
                 }
             }
+            section("live", "LIVE NOW", liveG, true)
             item(key = "pins_h") {
                 Text(raw = true, text = "YOUR CHANNELS", color = Color.White, fontSize = spx(18), fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp,
                     modifier = Modifier.padding(top = dpx(8), bottom = dpx(2)))
@@ -138,7 +178,6 @@ internal fun SportSplit(games0: List<SportData.Game>, hub: HubCtx) {
                 }
             }
             item(key = "pins_add") { PinAdd { picking = true } }
-            section("live", "LIVE NOW", liveG, true)
             section("soon", "COMING UP", soon, false)
             section("final", "FINAL", finals, false)
         }
@@ -171,11 +210,9 @@ internal fun SportSplit(games0: List<SportData.Game>, hub: HubCtx) {
                         Column(Modifier.weight(1f)) {
                             for (t in listOf(g.away, g.home)) Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(raw = true, text = t.short.ifBlank { t.name }, color = Color.White, fontSize = spx(32), fontWeight = FontWeight.ExtraBold, maxLines = 1)
-                                if (g.state != 0 && !SportPrefs.hideScores) { Spacer(Modifier.width(dpx(14))); Text(raw = true, text = t.score.orEmpty(), color = Color.White, fontSize = spx(40), fontWeight = FontWeight.ExtraBold) }
                             }
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            if (g.state == 1) LiveChip()
                             Text(raw = true, text = whenText(g), color = Color.White, fontSize = spx(24), fontWeight = FontWeight.Bold)
                             if (g.note.isNotBlank()) Text(raw = true, text = g.note, color = Color(0xFFCCCCCC), fontSize = spx(16), maxLines = 1)
                         }
@@ -185,7 +222,7 @@ internal fun SportSplit(games0: List<SportData.Game>, hub: HubCtx) {
             if (g != null) Row(horizontalArrangement = Arrangement.spacedBy(dpx(14))) {
                 InfoPanel("GAME", listOf(g.league, g.venue, g.away.name + " at " + g.home.name).filter { it.isNotBlank() }.joinToString(" · "), Modifier.weight(1f))
                 InfoPanel("WATCHING ON", (preview?.title ?: g.tv.ifBlank { g.nets.joinToString(" · ") }).ifBlank { "Finding a channel…" } +
-                    if (g.state == 1) "\nOK: pick a source · hold OK: play the best" else "\nOK: game page", Modifier.width(dpx(300)))
+                    if (g.state == 1) "\nOK: watch live · hold OK: choose a channel" else "\nOK: game page", Modifier.width(dpx(300)))
             }
         }
     }
@@ -194,11 +231,11 @@ internal fun SportSplit(games0: List<SportData.Game>, hub: HubCtx) {
 
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
-private fun SplitGameCard(g: SportData.Game, playing: Boolean, onFocus: () -> Unit, onLong: () -> Unit, onClick: () -> Unit) {
+private fun SplitGameCard(g: SportData.Game, modifier: Modifier, playing: Boolean, onFocus: () -> Unit, onLong: () -> Unit, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(dpx(14))
     Row(
-        Modifier.fillMaxWidth().height(dpx(96)).clip(shape).background(Color(0xFF141A26))
+        modifier.fillMaxWidth().height(dpx(96)).clip(shape).background(Color(0xFF141A26))
             .border(3.dp, if (f) Color(0xFF5AA0FF) else Color.Transparent, shape)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocus() }
             .trackFocus()
@@ -209,16 +246,14 @@ private fun SplitGameCard(g: SportData.Game, playing: Boolean, onFocus: () -> Un
         }
         Column(Modifier.weight(1f).fillMaxHeight()) {
             for (t in listOf(g.away, g.home)) Row(
-                Modifier.weight(1f).fillMaxWidth().background(Brush.horizontalGradient(listOf(splitColor(t), splitColor(t).copy(alpha = 0.55f)))).padding(horizontal = dpx(12)),
+                Modifier.weight(1f).fillMaxWidth().background(splitColor(t).copy(alpha = 0.15f)).padding(horizontal = dpx(12)),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TeamLogo(t.logo, t.abbr, dpx(28))
                 Spacer(Modifier.width(dpx(10)))
                 Column(Modifier.weight(1f)) {
-                    Text(raw = true, text = t.short.ifBlank { t.name }, color = Color.White, fontSize = spx(19), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    t.record?.takeIf { it.isNotBlank() }?.let { Text(raw = true, text = it, color = Color(0xB3FFFFFF), fontSize = spx(12), maxLines = 1) }
+                    Text(raw = true, text = t.short.ifBlank { t.name }, color = Color.White, fontSize = spx(22), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
-                if (g.state != 0 && !SportPrefs.hideScores) Text(raw = true, text = t.score.orEmpty(), color = Color.White, fontSize = spx(26), fontWeight = FontWeight.ExtraBold)
             }
         }
         Column(Modifier.width(dpx(140)).fillMaxHeight().background(Color(0xFF10151F)).padding(horizontal = dpx(12)), verticalArrangement = Arrangement.Center) {
@@ -227,7 +262,7 @@ private fun SplitGameCard(g: SportData.Game, playing: Boolean, onFocus: () -> Un
                     modifier = Modifier.border(1.5.dp, Color(0xFF5AA0FF), RoundedCornerShape(dpx(4))).padding(horizontal = dpx(5), vertical = dpx(1)))
                 g.state == 1 -> LiveChip()
             }
-            Text(raw = true, text = whenText(g), color = Color.White, fontSize = spx(17), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+            if (g.state != 1) Text(raw = true, text = whenText(g), color = Color.White, fontSize = spx(17), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.padding(top = dpx(4)))
             val net = g.tv.ifBlank { g.nets.joinToString(" · ") }
             if (net.isNotBlank()) Text(raw = true, text = net, color = Color(0xFF9A9A9A), fontSize = spx(12), maxLines = 1, overflow = TextOverflow.Ellipsis)
