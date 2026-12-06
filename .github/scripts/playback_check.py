@@ -80,7 +80,7 @@ for sc in fx["scenarios"]:
                 else:
                     print(f"PASS {sid} {sc['title']}: theme heard {a}s-{b}s by itself, OK skipped to {after[-1][1]}s")
         elif ok and sc.get("intro_keys"):
-            # Episode without intro times: Down opens the bar on "Skip intro"; OK jumps forward 60 s and plays on
+            # Episode without intro times: Down opens the bar on "Skip forward 30 s"; OK seeks, without learning false markers.
             ii = next((i for i, l in enumerate(seg) if " intro skip from " in l), None)
             tick = lambda l: (m := re.search(r" tick \S+ state=(\d) pos=(-?\d+)", l)) and (int(m.group(1)), int(m.group(2)))
             if ii is None:
@@ -89,7 +89,7 @@ for sc in fx["scenarios"]:
                 m = re.search(r" intro skip from (\d+)s to (\d+)s", seg[ii])
                 a, b = int(m.group(1)), int(m.group(2))
                 after = [t for t in map(tick, seg[ii + 1:]) if t]
-                if b - a < 55 or not after or after[-1][0] != 3 or after[-1][1] < b - 2:
+                if not 29 <= b - a <= 31 or not after or after[-1][0] != 3 or after[-1][1] < b - 2:
                     bad.append(f"{sid} {sc['title']}: Skip intro {a}s -> {b}s, then ticks {after[-3:]}")
                 elif sc["intro_keys"].count(23) > 1 and not any(" intro more to " in l for l in seg[ii + 1:]):
                     bad.append(f"{sid} {sc['title']}: Skip intro {a}s -> {b}s, but the second OK did not skip 10 s more")

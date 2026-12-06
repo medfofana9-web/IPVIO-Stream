@@ -18,7 +18,7 @@ internal object IntroMarks {
     private fun prefs(context: Context) = Profiles.sp(context, "fof_intro_marks_v1")
     private fun key(itemId: String, season: Int, episode: Int, kind: String = "intro"): String =
         "episode_" + itemId.hashCode().toUInt().toString(16) + "_s" + season + "_e" + episode +
-            (if (kind == "recap") "_recap" else "")
+            (if (kind == "recap") "_recap" else "_confirmed_v2")
     internal fun valid(startMs: Long, endMs: Long, durationMs: Long): Boolean =
         startMs >= 0L && endMs > startMs + 1_000L &&
             endMs - startMs <= 15 * 60_000L &&

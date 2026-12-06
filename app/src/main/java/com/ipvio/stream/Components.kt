@@ -61,12 +61,12 @@ fun rememberMeta(item: Item): Meta? = rememberMetaState(item).meta
 fun PillButton(text: String, modifier: Modifier = Modifier, light: Boolean = false, icon: AIcon? = null, trailing: AIcon? = null, raw: Boolean = false, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val pulse = rememberPulse()
-    val s by animateFloatAsState(if (f) focusScale(1.07f) else 1f, FocusMotion, label = "pill")
+    val s by animateFloatAsState(if (f) focusScale(1.04f) else 1f, FocusMotion, label = "pill")
     val shape = RoundedCornerShape(50)
     val c = buttonColors(f, primary = light)
     Box(
         modifier.graphicsLayer { val k = s * pulse.scale; scaleX = k; scaleY = k }
-            .then(if (f) Modifier.clip(shape).background(c.bg) else Modifier.glass(shape, 0))
+             .then(if (f || light) Modifier.clip(shape).background(c.bg) else Modifier.glass(shape, 0))
             .onFocusChanged { f = it.isFocused }
             .clickable(onClick = { pulse.pulse(); onClick() })
             .padding(horizontal = 24.dp, vertical = 12.dp),
@@ -80,7 +80,7 @@ fun PillButton(text: String, modifier: Modifier = Modifier, light: Boolean = fal
 fun SmallPill(text: String, modifier: Modifier = Modifier, icon: AIcon? = null, trailing: AIcon? = null, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val pulse = rememberPulse()
-    val s by animateFloatAsState(if (f) focusScale(1.07f) else 1f, FocusMotion, label = "small")
+    val s by animateFloatAsState(if (f) focusScale(1.04f) else 1f, FocusMotion, label = "small")
     val shape = RoundedCornerShape(50)
     val c = buttonColors(f, primary = false)
     Box(

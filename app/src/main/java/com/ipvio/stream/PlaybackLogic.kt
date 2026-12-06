@@ -196,7 +196,8 @@ object SegLogic {
             INTRO, RECAP -> {
                 // Intro/recap need an end (otherwise the button would reach to the end of the episode)
                 val e = end ?: return null
-                val s = start ?: 0L
+                val s = start ?: return null
+                if (s < 0L || e <= s) return null
                 val len = e - s
                 if (len < 5_000 || len > (if (kind == INTRO) 180_000 else 240_000)) return null
                 if (e > d + 5_000) return null

@@ -96,7 +96,9 @@ class SegLogicTest {
 
     @org.junit.Test fun introUndRueckblick() {
         org.junit.Assert.assertEquals(60_000L to 150_000L, SegLogic.clean(SegLogic.INTRO, 60_000, 150_000, dur))
-        org.junit.Assert.assertEquals(0L to 90_000L, SegLogic.clean(SegLogic.RECAP, null, 90_000, dur))
+        org.junit.Assert.assertNull(SegLogic.clean(SegLogic.RECAP, null, 90_000, dur))
+        org.junit.Assert.assertEquals(0L to 90_000L, SegLogic.clean(SegLogic.RECAP, 0, 90_000, dur))
+        org.junit.Assert.assertNull(SegLogic.clean(SegLogic.INTRO, -10_000, 90_000, dur))
         // no end: no button (otherwise until the end of the episode)
         org.junit.Assert.assertNull(SegLogic.clean(SegLogic.RECAP, 0, null, dur))
         org.junit.Assert.assertNull(SegLogic.clean(SegLogic.INTRO, 10_000, null, dur))

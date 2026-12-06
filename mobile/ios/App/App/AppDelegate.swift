@@ -154,6 +154,9 @@ public class FofNativePlugin: CAPPlugin, CAPBridgedPlugin {
             self.activeCaptionId = call.getString("captionId") ?? ""
             vc.captionsEnabled = call.getBool("captions") ?? true
             vc.captionOffset = min(60000, max(-60000, call.getDouble("captionOffset") ?? 0))
+            vc.introImdb = call.getString("introImdb") ?? ""
+            vc.introSeason = call.getInt("introSeason") ?? 0
+            vc.introEpisode = call.getInt("introEpisode") ?? 0
             vc.modalPresentationStyle = .fullScreen
             self.bridge?.viewController?.present(vc, animated: true)
         }
@@ -183,6 +186,50 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
     private var embeddedEnglish: Int32?
     private var captionButton: UIButton?
     var captionOffset: Double = 0
+    var introImdb = "", introSeason = 0, introEpisode = 0
+    private var introAsked = false
+    private var introTask: URLSessionDataTask?
+    private var introWindows: [(kind: String, start: Double, end: Double)] = []
+    private var introUndo: (position: Int32, until: TimeInterval)?
+    private let introButton = UIButton(type: .system)
+    private func refreshIntro(_ time: Int32, _ length: Int32) {
+        if !introAsked && length > 0 && introSeason > 0 && introEpisode > 0 && introImdb.range(of: "^tt[0-9]+$", options: .regularExpression) != nil {
+            introAsked = true
+            var u = URLComponents(string: "https://api.skipdb.tv/api/segments")!
+            u.queryItems = [URLQueryItem(name: "imdb_id", value: introImdb), URLQueryItem(name: "season", value: String(introSeason)), URLQueryItem(name: "episode", value: String(introEpisode)), URLQueryItem(name: "duration", value: String(Int((Double(length)/1000).rounded())))]
+            if let url = u.url {
+                var req = URLRequest(url: url); req.timeoutInterval = 8
+                introTask = URLSession.shared.dataTask(with: req) { [weak self] data, response, _ in
+                    guard let data = data, (response as? HTTPURLResponse)?.statusCode == 200, let obj = (try? JSONSerialization.jsonObject(with: data)) as? [String: Any] else { return }
+                    let g = obj["segments"] as? [String: Any] ?? obj
+                    var result: [(kind: String, start: Double, end: Double)] = []
+                    for k in ["recap", "intro"] {
+                        guard let seg = g[k] as? [String: Any], let a = seg["start_ms"] as? Double, let b = seg["end_ms"] as? Double else { continue }
+                        let conf = seg["confidence"] as? Double ?? 1
+                        guard a.isFinite, b.isFinite, conf.isFinite, conf >= 0.7, conf <= 1, a >= 0, b <= Double(length), b-a >= 5000, b-a <= (k == "recap" ? 240000 : 180000), a <= Double(length) * (k == "recap" ? 0.35 : 0.5) else { continue }
+                        result.append((k,a,b))
+                    }
+                    let windows = result
+                    DispatchQueue.main.async { guard let self = self, !self.finished else { return }; self.introWindows = windows }
+                }; introTask?.resume()
+            }
+        }
+        let w = introWindows.first { Double(time) >= $0.start && Double(time) < $0.end-1000 && $0.end <= Double(length) }
+        let undo = introUndo.map { $0.until > ProcessInfo.processInfo.systemUptime } ?? false
+        let fallback = introSeason > 0 && introEpisode > 0 && length > 0 && introWindows.isEmpty && controls.alpha > 0.5 && Double(time) < min(720000, Double(length)/2)
+        introButton.isHidden = w == nil && !undo && !fallback
+        introButton.setTitle(w.map { $0.kind == "recap" ? "Skip Recap" : "Skip Intro" } ?? (undo ? "Undo skip" : "Skip forward 30 s"), for: .normal)
+    }
+    @objc private func skipIntroTapped() {
+        let t = player.time.intValue, len = player.media?.length.intValue ?? 0
+        if let w = introWindows.first(where: { Double(t) >= $0.start && Double(t) < $0.end-1000 && $0.end <= Double(len) }) {
+            introUndo = (t, ProcessInfo.processInfo.systemUptime + 12); player.time = VLCTime(int: Int32(w.end)); lastAdvance = ProcessInfo.processInfo.systemUptime
+        } else if let undo = introUndo, undo.until > ProcessInfo.processInfo.systemUptime {
+            introUndo = nil; player.time = VLCTime(int: undo.position); lastAdvance = ProcessInfo.processInfo.systemUptime
+        } else if introSeason > 0 && introEpisode > 0 && len > 0 && introWindows.isEmpty && Double(t) < min(720000, Double(len)/2) {
+            introUndo = (t, ProcessInfo.processInfo.systemUptime + 12); player.time = VLCTime(int: Int32(min(Int64(t)+30000, Int64(len)-1000))); lastAdvance = ProcessInfo.processInfo.systemUptime
+        }
+    }
     func setCaptions(_ cues: [VlcCaption]) {
         captions = cues.filter { $0.start.isFinite && $0.end.isFinite && $0.end > $0.start }.sorted { $0.start < $1.start }
         refreshCaptions()
@@ -252,6 +299,10 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
         captionLabel.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(captionLabel)
         NSLayoutConstraint.activate([captionLabel.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 24), captionLabel.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -24), captionLabel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -64)])
         buildControls()
+        introButton.setTitle("Skip Intro", for: .normal); introButton.setTitleColor(.white, for: .normal); introButton.titleLabel?.font = .systemFont(ofSize: 16, weight: .semibold)
+        introButton.backgroundColor = UIColor(white: 0.1, alpha: 0.92); introButton.layer.cornerRadius = 21; introButton.layer.borderWidth = 1; introButton.layer.borderColor = UIColor.white.withAlphaComponent(0.2).cgColor; introButton.contentEdgeInsets = UIEdgeInsets(top: 12, left: 18, bottom: 12, right: 18); introButton.isHidden = true
+        introButton.translatesAutoresizingMaskIntoConstraints = false; introButton.addTarget(self, action: #selector(skipIntroTapped), for: .touchUpInside); view.addSubview(introButton)
+        NSLayoutConstraint.activate([introButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -24), introButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -84)])
         let tap = UITapGestureRecognizer(target: self, action: #selector(toggleControls)); tap.cancelsTouchesInView = false
         view.addGestureRecognizer(tap)
         let down = UISwipeGestureRecognizer(target: self, action: #selector(closeTapped)); down.direction = .down
@@ -331,6 +382,7 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
         if !sliding && len > 0 { slider.value = Float(t) / Float(len) }
         timeLabel.text = fmt(t) + " / " + fmt(len)
         refreshCaptions()
+        refreshIntro(t, len)
     }
 
     @objc private func toggleControls() { UIView.animate(withDuration: 0.2) { self.controls.alpha = self.controls.alpha > 0.5 ? 0 : 1 }; scheduleHide() }
@@ -371,6 +423,7 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
         if finished { return }
         finished = true
         let pos = Double(max(0, player.time.intValue)) / 1000, dur = Double(max(0, player.media?.length.intValue ?? 0)) / 1000
+        introTask?.cancel(); introTask = nil
         tick?.invalidate(); hideTimer?.invalidate(); startWatch?.invalidate()
         player.delegate = nil
         player.stop()

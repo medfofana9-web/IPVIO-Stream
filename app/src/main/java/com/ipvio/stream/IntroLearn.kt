@@ -7,17 +7,16 @@ import androidx.compose.runtime.setValue
 import org.json.JSONObject
 
 /**
- * "Skip intro" for every episode (27 Nov 2026). Most shows have no intro times in the online databases, so the button
- * never appeared. Now, early in an episode with no known intro, the control bar opens on a "Skip intro" button: it jumps
- * forward by the length learned for the show (60 s the first time). Where the viewer lands after nudging with Left/Right
- * is remembered, so the next episode's jump is right. Known times (TheIntroDB, SkipDB, marked by hand) still come first.
+ * Known times (TheIntroDB, SkipDB, marked by hand) and sufficiently matched sound come first.
+ * When no timestamp is known, the control bar offers a clearly labeled 30-second forward seek.
+ * Ordinary seeking never confirms an intro boundary.
  *
  * Pure rules (tested in IntroSkipLogicTest).
  */
 object IntroSkipLogic {
     /** The button is offered in the first 12 minutes (at most the first half of a short episode). */
     const val WINDOW_MS = 12 * 60_000L
-    const val DEFAULT_JUMP_MS = 60_000L
+    const val DEFAULT_JUMP_MS = 30_000L
     const val MIN_LEN_MS = 10_000L
     const val MAX_LEN_MS = 180_000L
     /** Seeks this soon after the jump count as fixing where the intro ended. */
@@ -31,6 +30,10 @@ object IntroSkipLogic {
     fun plausible(lenMs: Long?): Boolean = lenMs != null && lenMs in MIN_LEN_MS..MAX_LEN_MS
 
     fun jumpMs(learned: Long?): Long = if (plausible(learned)) learned!! else DEFAULT_JUMP_MS
+
+    /** A known or estimated skip must be forward, within an episode and not during a seek. */
+    fun active(start: Long, end: Long, pos: Long, duration: Long): Boolean =
+        duration > 0 && start >= 0 && end > start && end <= duration && pos >= start && pos < end - 1_000
 
     /** Where to jump from [atMs]: the jump, but never past 5 s before the end. */
     fun target(atMs: Long, jumpMs: Long, durMs: Long): Long {
@@ -52,6 +55,8 @@ object IntroSkipLogic {
         fun read(key: String, kind: Int) {
             val x = g.optJSONObject(key) ?: return
             fun ms(k: String): Long? = if (!x.has(k) || x.isNull(k)) null else x.optLong(k, -1L).takeIf { it >= 0 }
+            val confidence = x.optDouble("confidence", 1.0)
+            if (!confidence.isFinite() || confidence < 0.7 || confidence > 1.0) return
             out.add(Triple(kind, ms("start_ms"), ms("end_ms")))
         }
         read("intro", SegLogic.INTRO)
