@@ -60,3 +60,4 @@ jobs:
         run: |
           node desktop/test/sports-feed.test.js
           node desktop/test/recovery.test.js
+          node desktop/test/resume-outbox.test.js

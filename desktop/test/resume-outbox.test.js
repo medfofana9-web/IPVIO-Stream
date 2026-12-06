@@ -1,0 +1,16 @@
+const fs=require('fs'),path=require('path'),vm=require('vm'),assert=require('assert');
+const src=fs.readFileSync(path.join(__dirname,'../renderer/app.js'),'utf8');
+const grab=name=>{const m=src.match(new RegExp('function '+name+'\\([^\\n]*\\) \\{[\\s\\S]*?\\n\\}'));assert.ok(m,name);return m[0]};
+const ctx={strOf:(f,s,k)=>f[s]?.[k]?.[1],setStr:(f,s,k,v)=>{(f[s] ||= {})[k]=['s',v]},editMark:(f,s,k,id,p,t)=>{const e=JSON.parse(f[s]?.[k]?.[1]||'{}');e[id]={p,t};(f[s] ||= {})[k]=['s',JSON.stringify(e)]}};
+vm.createContext(ctx);vm.runInContext(grab('nextEpisode')+'\n'+grab('applyResumeEdit'),ctx);
+const eps=[{season:2,episode:1},{season:1,episode:2},{season:1,episode:1}];
+assert.equal(ctx.nextEpisode(eps,1,2).season,2);
+assert.equal(ctx.nextEpisode(eps,2,1),null);
+assert.equal(ctx.nextEpisode(eps,3,1),undefined);
+const files={};ctx.applyResumeEdit(files,{id:'a',ts:20,entry:{i:'a',ts:20,p:500}});
+ctx.applyResumeEdit(files,{id:'a',ts:10,entry:null});
+assert.equal(JSON.parse(files.ipvio_watch.e[1])[0].p,500);
+ctx.applyResumeEdit(files,{id:'a',ts:30,entry:null});
+ctx.applyResumeEdit(files,{id:'a',ts:20,entry:{i:'a',ts:20}});
+assert.equal(JSON.parse(files.ipvio_watch.e[1]).length,0);
+console.log('resume outbox: all checks passed');

@@ -26,13 +26,17 @@ async function auth(path, body) {
   const r = await fetch(SB + path, { method: 'POST', headers: { apikey: ANON, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error_description || j.msg || j.message || ('Sign-in failed (' + r.status + ')'));
-  session = { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000, email: j.user && j.user.email };
+  session = { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000, email: (j.user && j.user.email) || (session && session.email) };
   store.set('session', session);
   return session;
 }
+let refreshFlight = null;
 async function token() {
   if (!session) throw new Error('signed out');
-  if (Date.now() > session.exp - 60000) await auth('/auth/v1/token?grant_type=refresh_token', { refresh_token: session.refresh });
+  if (Date.now() > session.exp - 60000) {
+    if (!refreshFlight) refreshFlight = auth('/auth/v1/token?grant_type=refresh_token', { refresh_token: session.refresh }).finally(() => { refreshFlight = null; });
+    await refreshFlight;
+  }
   return session.access;
 }
 async function sb(path, opts = {}) {
@@ -120,11 +124,20 @@ async function loadWatch(pid) {
     if (acct.profile && acct.profile.id === pid) readProfile(rows && rows[0] && rows[0].data && rows[0].data.files);
   } catch (e) { console.warn('profile data', e); }
 }
-async function saveProfile(mutate) {
-  const pid = acct.profile && acct.profile.id; if (!pid) return false;
+async function saveProfile(mutate, pid = acct.profile && acct.profile.id) {
+  if (!pid || !acct.profile || acct.profile.id !== pid) return false;
   for (let tries = 0; tries < 4; tries++) {
     const rows = await sb('/rest/v1/fof_profile_data?select=data,updated_at&profile_id=eq.' + pid);
-    if (!rows || !rows[0]) return false;                       // the TV has not saved this profile yet
+    if (!acct.profile || acct.profile.id !== pid) return false;
+    if (!rows || !rows[0]) {
+      // A new profile may not have been initialized by a TV yet. Insert only, never overwrite a concurrent creation.
+      const data = { files: {} }; mutate(data.files);
+      try {
+        const created = await sb('/rest/v1/fof_profile_data?on_conflict=profile_id', { method: 'POST', body: { profile_id: pid, data }, headers: { Prefer: 'resolution=ignore-duplicates,return=representation' } });
+        if (created && created.length) { if (acct.profile && acct.profile.id === pid) readProfile(data.files); return true; }
+      } catch (e) { if (!acct.profile || acct.profile.id !== pid) return false; }
+      continue;
+    }
     const data = rows[0].data || {}; data.files = data.files || {};
     mutate(data.files);
     const out = await sb('/rest/v1/fof_profile_data?profile_id=eq.' + pid + '&updated_at=eq.' + encodeURIComponent(rows[0].updated_at),
@@ -134,9 +147,10 @@ async function saveProfile(mutate) {
   }
   return false;
 }
-const editMark = (files, store, key, id, present) => {
+const editMark = (files, store, key, id, present, at = Date.now()) => {
   let e = {}; try { e = JSON.parse(strOf(files, store, key) || '{}'); } catch (x) {}
-  e[id] = { p: present, t: Date.now() };
+  if (e[id] && +e[id].t > at) return;
+  e[id] = { p: present, t: at };
   const keys = Object.keys(e); if (keys.length > 2000) keys.sort((a, b) => e[a].t - e[b].t).slice(0, keys.length - 2000).forEach(k => delete e[k]);
   setStr(files, store, key, JSON.stringify(e));
 };
@@ -150,24 +164,70 @@ function toggleMyList(id) {
     editMark(files, 'ipvio_lib', 'watch_edits', id, on);
   }).then(ok => { if (!ok) toast('My List could not be saved to your account.'); return on; });
 }
-// Resume point of what is playing (same entry the TV writes); a finished movie leaves Continue Watching
-let lastSave = 0;
-function saveResume(force, posS, durS) {   // posS/durS: from the iPhone's VLC player (the web player is idle then)
+// Durable, profile-scoped resume outbox. No stream URLs or tokens are persisted in this queue.
+let lastSave = 0, resumeFlight = false;
+const resumeKey = pid => 'resumePending:' + pid;
+function nextEpisode(videos, season, episode) {
+  const eps = (videos || []).filter(v => +v.season > 0 && +v.episode > 0)
+    .sort((a,b) => a.season-b.season || a.episode-b.episode);
+  const i = eps.findIndex(v => +v.season === +season && +v.episode === +episode);
+  return i < 0 ? undefined : eps[i+1] || null;
+}
+function applyResumeEdit(files, op) {
+  let list = [], edits = {};
+  try { list = JSON.parse(strOf(files, 'ipvio_watch', 'e') || '[]'); } catch (e) {}
+  try { edits = JSON.parse(strOf(files, 'ipvio_watch', 'edits') || '{}'); } catch (e) {}
+  const existing = list.find(x => x.i === op.id);
+  if ((existing && +existing.ts > op.ts) || (edits[op.id] && +edits[op.id].t > op.ts)) return;
+  list = list.filter(x => x.i !== op.id);
+  if (op.entry) list.unshift(op.entry);
+  list.sort((a,b) => (+b.ts || 0) - (+a.ts || 0));
+  setStr(files, 'ipvio_watch', 'e', JSON.stringify(list.slice(0, 60)));
+  editMark(files, 'ipvio_watch', 'edits', op.id, !!op.entry, op.ts);
+}
+function queueResume(pid, op) {
+  const q = store.get(resumeKey(pid), []).filter(x => x.id !== op.id);
+  q.unshift(op); store.set(resumeKey(pid), q.slice(0, 60));
+}
+async function flushResume() {
+  const pid = acct.profile && acct.profile.id;
+  if (!pid || resumeFlight || !session || navigator.onLine === false) return;
+  resumeFlight = true;
+  try {
+    const pending = store.get(resumeKey(pid), []);
+    for (const op of pending.slice().reverse()) {
+      if (!acct.profile || acct.profile.id !== pid) break;
+      if (op.completedSeries) {
+        const meta = await metaOf('series', op.reqId);
+        if (!meta || !Array.isArray(meta.videos)) continue; // Keep the completion until actual episode metadata is available.
+        const nx = nextEpisode(meta.videos, op.entry.s, op.entry.e);
+        if (nx === undefined) continue;
+        op.entry = nx ? Object.assign({}, op.entry, { s: +nx.season, e: +nx.episode, t: op.name + ' S' + nx.season + 'E' + nx.episode, n: true, p: 0, u: '' }) : null;
+      }
+      const ok = await saveProfile(files => applyResumeEdit(files, op), pid);
+      if (!ok) break;
+      const left = store.get(resumeKey(pid), []).filter(x => x.id !== op.id || x.ts !== op.ts);
+      store.set(resumeKey(pid), left);
+    }
+  } catch (e) { /* retained locally; retry on reconnect or foreground */ }
+  finally { resumeFlight = false; }
+}
+window.addEventListener('online', flushResume);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) flushResume(); });
+setInterval(flushResume, 20000);
+function saveResume(force, posS, durS) {
   const it = cur, D = durS != null ? durS : V.duration, P = posS != null ? posS : V.currentTime;
-  if (!it || it.live || !it.req || !isFinite(D) || D < 60) return;
+  const pid = acct.profile && acct.profile.id;
+  if (!pid || !it || it.live || !it.req || !Number.isFinite(D) || !Number.isFinite(P) || D < 60) return;
   presenceBeat(it, P, D);
   const now = Date.now(); if (!force && now - lastSave < 30000) return; lastSave = now;
   const pos = Math.round(P * 1000), dur = Math.round(D * 1000);
   if (pos < 20000) return;
-  const id = 'stremio:' + it.req.id, done = pos > dur * 0.93;
-  const title = it.req.name + (it.req.type === 'series' ? ` S${it.req.season}E${it.req.episode}` : '');
-  saveProfile(files => {
-    let list = []; try { list = JSON.parse(strOf(files, 'ipvio_watch', 'e') || '[]'); } catch (e) {}
-    list = list.filter(o => o.i !== id);
-    if (!(done && it.req.type !== 'series')) list.unshift({ i: id, t: title, u: it.url, p: done ? 0 : pos, d: dur, ts: now, s: it.req.season || 0, e: done ? (it.req.episode || 0) + 1 : (it.req.episode || 0), n: done });
-    setStr(files, 'ipvio_watch', 'e', JSON.stringify(list.slice(0, 60)));
-    editMark(files, 'ipvio_watch', 'edits', id, !(done && it.req.type !== 'series'));
-  }).catch(() => {});
+  const id = 'stremio:' + it.req.id, done = pos > dur * 0.93, series = it.req.type === 'series';
+  const title = it.req.name + (series ? ' S' + it.req.season + 'E' + it.req.episode : '');
+  const entry = done && !series ? null : { i: id, t: title, u: '', p: pos, d: dur, ts: now, s: it.req.season || 0, e: it.req.episode || 0, n: false };
+  queueResume(pid, { id, ts: now, entry, completedSeries: done && series, reqId: it.req.id, name: it.req.name });
+  flushResume();
 }
 
 const AV_COLORS = ['#E60023', '#2563EB', '#16A34A', '#D97706', '#7C3AED', '#DB2777', '#0891B2', '#65A30D'];
@@ -283,7 +343,17 @@ async function openProfile(p) {
   acct.profile = p; store.set('profile', p.id);
   readProfile({}); // Clear the previous profile immediately, including during offline startup.
   await loadWatch(p.id);
-  if (acct.profile && acct.profile.id === p.id) renderShell('home');
+  if (acct.profile && acct.profile.id === p.id) {
+    const pending = store.get(resumeKey(p.id), []);
+    for (const op of pending.slice().reverse()) {
+      const existing = acct.watch.find(x => x.id === op.id);
+      if (existing && +existing.ts > op.ts) continue;
+      acct.watch = acct.watch.filter(x => x.id !== op.id);
+      if (op.entry) { const e = op.entry; acct.watch.unshift({ id:e.i, title:e.t, url:e.u, pos:e.p, dur:e.d, ts:e.ts, s:e.s, e:e.e, next:e.n }); }
+    }
+    acct.watch.sort((a,b) => (+b.ts || 0)-(+a.ts || 0));
+    renderShell('home'); flushResume();
+  }
 }
 
 // ------------------------------------------------------------------ catalog (Cinemeta, like the TV app without a TMDB key)
@@ -2087,9 +2157,7 @@ async function endOfTitle() {
   if (req.type === 'series') {
     const m = await metaOf('series', req.id);
     if (cur !== it || !box.isConnected) return clear();
-    const eps = ((m && m.videos) || []).filter(v => v.season > 0).sort((a, b) => a.season - b.season || a.episode - b.episode);
-    const i = eps.findIndex(v => v.season === req.season && v.episode === req.episode);
-    const nx = i >= 0 ? eps[i + 1] : null;
+    const nx = nextEpisode(m && m.videos, req.season, req.episode);
     if (nx) {
       let n = 8;
       box.innerHTML = `<div class="nextcard">${nx.thumbnail ? `<img src="${esc(nx.thumbnail)}" onerror="this.remove()">` : ''}<div><small>Next Episode</small><b>S${nx.season} E${nx.episode} · ${esc(nx.name || nx.title || '')}</b></div><button class="btn primary" id="nxgo"><i class=ic-play></i>Play in <span id="nxn">${n}</span></button><button class="btn" id="nxno">Cancel</button></div>`;
