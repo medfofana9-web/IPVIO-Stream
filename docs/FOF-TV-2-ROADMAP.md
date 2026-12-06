@@ -1,0 +1,25 @@
+# FOF TV 2.0 — cross-device quality plan
+
+Priority hardware: onn 4K Android TV; also Fire TV, Mac, and iPhone. Preserve the existing TV rail, artwork, profiles, account, playlists, and playback features. Use authorized media only. Do not weaken release gates.
+
+## Implemented in the initial reliability branch (pending CI and physical-device tests)
+- TV: channel grouping cache generation guard and precomputed quality ranks; lazy row content types; reset stale recommendation results.
+- Shared Mac/iPhone renderer: bounded VOD stall recovery, position-preserving source changes, native playback reload guard, stale profile response guards, embedded English caption preference.
+- Native iOS: report VLC mid-playback errors to the shared recovery path.
+- Mac: downloaded renderer blob integrity verification and crash rollback; new shell required.
+- CI: JavaScript syntax checks and recovery-position and sports matching tests alongside Android checks.
+
+## Remaining implementation and validation
+| Workstream | Acceptance criteria |
+|---|---|
+| Playback | First-frame and stall metrics; validate network loss, midstream recovery, device changes and multiview with real authorized fixtures. Tune onn/Fire buffer only after memory measurements. |
+| Subtitles | External subtitle lookup and release-aware synchronization on Mac/iPhone, native VLC track controls, persistent per-profile preferences. Test exact episode, offset, drift and missing tracks; do not claim universal coverage. |
+| TV rendering | Profile actual onn scrolling, GPU frame times, image decode and memory; retain existing visual design and focus restoration. |
+| Account | Durable per-profile offline progress outbox, correct season transitions, secure tokens, conflict and removal tests, device management. |
+| Security | Sandboxed Electron renderer with restricted network bridge; no silent credential downgrade; signed update manifests for all clients; secure storage; dependency and backend permissions review. |
+| Sports | Same-event accuracy, audio selection and bounded multiview on low-memory TVs, favorites and spoiler preferences. |
+| Discovery | Profile-specific deduplicated recommendations and useful title diversity. |
+| Cinema and remote | Verify skip/next controls, subtitle appearance, phone remote pairing and casting; use existing features instead of duplicating them. |
+| Diagnostics | Local redacted playback and device metrics; measured benchmarks and cross-platform integration tests. |
+
+Proposed controlled-fixture goals: cached startup <2s, live first frame 1–2s, VOD startup <5s where provider permits, 60 fps navigation on capable hardware, cached search <300ms. Report measured p50/p95 and failures instead of promising these targets. Do not publish before CI and relevant hardware smoke tests.

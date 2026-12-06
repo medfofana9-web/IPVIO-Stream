@@ -263,7 +263,7 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
 
     func mediaPlayerStateChanged(_ aNotification: Notification) {
         switch player.state {
-        case .error: DispatchQueue.main.async { self.close(failed: !self.started) }
+        case .error: DispatchQueue.main.async { self.close(failed: true) }
         case .ended: ended = true; DispatchQueue.main.async { self.close(failed: false) }
         default: break
         }

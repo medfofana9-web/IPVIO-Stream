@@ -691,6 +691,12 @@ fun CardRow(
             // transferring another card's focus/animation state to this slot.
             itemsIndexed(visibleCards, key = { i, item ->
                 if (item.id in duplicateCardIds) item.id + "#" + i else item.id
+            }, contentType = { i, item ->
+                when {
+                    item.kind == Kind.LIVE -> "live"
+                    style == CARD_TOP10 && i < 10 -> "ranked"
+                    else -> style
+                }
             }) { i, it ->
                 val fr = if (i == 0) Modifier.focusRequester(firstCard) else Modifier
                 // Up/Down go straight to the row above/below (same column). "Show all" is reached with Right on the last card
