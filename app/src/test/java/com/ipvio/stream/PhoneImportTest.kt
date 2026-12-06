@@ -19,8 +19,8 @@ class PhoneImportTest {
         assertNull(PhoneImportLogic.toInput(emptyMap()))
     }
 
-    @Test fun codeHatVierStellen() {
-        repeat(50) { assertEquals(4, PhoneImportLogic.newCode(java.util.Random(it.toLong())).length) }
+    @Test fun codeHasSixDigits() {
+        repeat(50) { assertEquals(6, PhoneImportLogic.newCode(java.util.Random(it.toLong())).length) }
     }
 
     private fun post(port: Int, body: String): String {

@@ -20,19 +20,51 @@ const store = {
 };
 function toast(msg, ms = 3500) { const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), ms); }
 
-let session = store.get('session', null);
+let session = store.get('session', null), sessionEpoch=0;
+let sessionReady=false, vaultAvailable=false, vaultTail=Promise.resolve();
+function sessionVault(op,value) {
+  if(window.fof && typeof window.fof.vault==='function')return window.fof.vault(op,value);
+  const native=NATIVE && window.Capacitor.Plugins && window.Capacitor.Plugins.FofNative;
+  if(native && typeof native.sessionVault==='function')return native.sessionVault({op,value});
+  return Promise.resolve({ok:false});
+}
+function persistSession(value) {
+  const epoch=sessionEpoch;
+  const work=async()=>{
+    if(epoch!==sessionEpoch)return;
+    try{const r=await sessionVault(value?'write':'clear',value?JSON.stringify(value):undefined);
+      if(epoch!==sessionEpoch)return;
+      if(r&&r.ok){vaultAvailable=true;store.del('session');return;}
+    }catch(e){}
+    // Older shells still work; once migrated, never downgrade the credential store to plaintext.
+    if(value&&!vaultAvailable)store.set('session',value);
+    else if(!value)store.del('session');
+    else toast('Could not save sign-in securely on this device.');
+  };
+  vaultTail=vaultTail.then(work,work);return vaultTail;
+}
+async function restoreSession(){
+  if(sessionReady)return;sessionReady=true;
+  try{const r=await sessionVault('read');if(r&&r.ok){vaultAvailable=true;if(r.value){const parsed=JSON.parse(r.value);if(parsed.access&&parsed.refresh){session=parsed;store.del('session');return;}}if(session)await persistSession(session);}}catch(e){}
+}
 
 async function auth(path, body) {
+  const epoch=sessionEpoch;
   const r = await fetch(SB + path, { method: 'POST', headers: { apikey: ANON, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error_description || j.msg || j.message || ('Sign-in failed (' + r.status + ')'));
-  session = { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000, email: j.user && j.user.email };
-  store.set('session', session);
+  if(epoch!==sessionEpoch)throw Error('Signed out');
+  session = { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000, email: (j.user && j.user.email) || (session && session.email) };
+  await persistSession(session);
   return session;
 }
+let refreshFlight = null;
 async function token() {
   if (!session) throw new Error('signed out');
-  if (Date.now() > session.exp - 60000) await auth('/auth/v1/token?grant_type=refresh_token', { refresh_token: session.refresh });
+  if (Date.now() > session.exp - 60000) {
+    if (!refreshFlight) refreshFlight = auth('/auth/v1/token?grant_type=refresh_token', { refresh_token: session.refresh }).finally(() => { refreshFlight = null; });
+    await refreshFlight;
+  }
   return session.access;
 }
 async function sb(path, opts = {}) {
@@ -48,7 +80,7 @@ async function sb(path, opts = {}) {
   return txt ? JSON.parse(txt) : null;
 }
 const rpc = (name, args = {}) => sb('/rest/v1/rpc/' + name, { method: 'POST', body: args });
-function signOut() { session = null; store.del('session'); store.del('profile'); location.reload(); }
+async function signOut() { sessionEpoch++; session = null; store.del('session'); store.del('profile'); await persistSession(null); location.reload(); }
 
 function deviceId() {
   let id = store.get('device', null);
@@ -117,26 +149,36 @@ function readProfile(files) {
 async function loadWatch(pid) {
   try {
     const rows = await sb('/rest/v1/fof_profile_data?select=data&profile_id=eq.' + pid);
-    readProfile(rows && rows[0] && rows[0].data && rows[0].data.files);
+    if (acct.profile && acct.profile.id === pid) readProfile(rows && rows[0] && rows[0].data && rows[0].data.files);
   } catch (e) { console.warn('profile data', e); }
 }
-async function saveProfile(mutate) {
-  const pid = acct.profile && acct.profile.id; if (!pid) return false;
+async function saveProfile(mutate, pid = acct.profile && acct.profile.id) {
+  if (!pid || !acct.profile || acct.profile.id !== pid) return false;
   for (let tries = 0; tries < 4; tries++) {
     const rows = await sb('/rest/v1/fof_profile_data?select=data,updated_at&profile_id=eq.' + pid);
-    if (!rows || !rows[0]) return false;                       // the TV has not saved this profile yet
+    if (!acct.profile || acct.profile.id !== pid) return false;
+    if (!rows || !rows[0]) {
+      // A new profile may not have been initialized by a TV yet. Insert only, never overwrite a concurrent creation.
+      const data = { files: {} }; mutate(data.files);
+      try {
+        const created = await sb('/rest/v1/fof_profile_data?on_conflict=profile_id', { method: 'POST', body: { profile_id: pid, data }, headers: { Prefer: 'resolution=ignore-duplicates,return=representation' } });
+        if (created && created.length) { if (acct.profile && acct.profile.id === pid) readProfile(data.files); return true; }
+      } catch (e) { if (!acct.profile || acct.profile.id !== pid) return false; }
+      continue;
+    }
     const data = rows[0].data || {}; data.files = data.files || {};
     mutate(data.files);
     const out = await sb('/rest/v1/fof_profile_data?profile_id=eq.' + pid + '&updated_at=eq.' + encodeURIComponent(rows[0].updated_at),
       { method: 'PATCH', body: { data }, headers: { Prefer: 'return=representation' } });
-    if (out && out.length) { readProfile(data.files); return true; }
+    if (out && out.length) { if (acct.profile && acct.profile.id === pid) readProfile(data.files); return true; }
     await new Promise(r => setTimeout(r, 400 + tries * 300));  // someone saved first: read again
   }
   return false;
 }
-const editMark = (files, store, key, id, present) => {
+const editMark = (files, store, key, id, present, at = Date.now()) => {
   let e = {}; try { e = JSON.parse(strOf(files, store, key) || '{}'); } catch (x) {}
-  e[id] = { p: present, t: Date.now() };
+  if (e[id] && +e[id].t > at) return;
+  e[id] = { p: present, t: at };
   const keys = Object.keys(e); if (keys.length > 2000) keys.sort((a, b) => e[a].t - e[b].t).slice(0, keys.length - 2000).forEach(k => delete e[k]);
   setStr(files, store, key, JSON.stringify(e));
 };
@@ -150,24 +192,70 @@ function toggleMyList(id) {
     editMark(files, 'ipvio_lib', 'watch_edits', id, on);
   }).then(ok => { if (!ok) toast('My List could not be saved to your account.'); return on; });
 }
-// Resume point of what is playing (same entry the TV writes); a finished movie leaves Continue Watching
-let lastSave = 0;
-function saveResume(force, posS, durS) {   // posS/durS: from the iPhone's VLC player (the web player is idle then)
+// Durable, profile-scoped resume outbox. No stream URLs or tokens are persisted in this queue.
+let lastSave = 0, resumeFlight = false;
+const resumeKey = pid => 'resumePending:' + pid;
+function nextEpisode(videos, season, episode) {
+  const eps = (videos || []).filter(v => +v.season > 0 && +v.episode > 0)
+    .sort((a,b) => a.season-b.season || a.episode-b.episode);
+  const i = eps.findIndex(v => +v.season === +season && +v.episode === +episode);
+  return i < 0 ? undefined : eps[i+1] || null;
+}
+function applyResumeEdit(files, op) {
+  let list = [], edits = {};
+  try { list = JSON.parse(strOf(files, 'ipvio_watch', 'e') || '[]'); } catch (e) {}
+  try { edits = JSON.parse(strOf(files, 'ipvio_watch', 'edits') || '{}'); } catch (e) {}
+  const existing = list.find(x => x.i === op.id);
+  if ((existing && +existing.ts > op.ts) || (edits[op.id] && +edits[op.id].t > op.ts)) return;
+  list = list.filter(x => x.i !== op.id);
+  if (op.entry) list.unshift(op.entry);
+  list.sort((a,b) => (+b.ts || 0) - (+a.ts || 0));
+  setStr(files, 'ipvio_watch', 'e', JSON.stringify(list.slice(0, 60)));
+  editMark(files, 'ipvio_watch', 'edits', op.id, !!op.entry, op.ts);
+}
+function queueResume(pid, op) {
+  const q = store.get(resumeKey(pid), []).filter(x => x.id !== op.id);
+  q.unshift(op); store.set(resumeKey(pid), q.slice(0, 60));
+}
+async function flushResume() {
+  const pid = acct.profile && acct.profile.id;
+  if (!pid || resumeFlight || !session || navigator.onLine === false) return;
+  resumeFlight = true;
+  try {
+    const pending = store.get(resumeKey(pid), []);
+    for (const op of pending.slice().reverse()) {
+      if (!acct.profile || acct.profile.id !== pid) break;
+      if (op.completedSeries) {
+        const meta = await metaOf('series', op.reqId);
+        if (!meta || !Array.isArray(meta.videos)) continue; // Keep the completion until actual episode metadata is available.
+        const nx = nextEpisode(meta.videos, op.entry.s, op.entry.e);
+        if (nx === undefined) continue;
+        op.entry = nx ? Object.assign({}, op.entry, { s: +nx.season, e: +nx.episode, t: op.name + ' S' + nx.season + 'E' + nx.episode, n: true, p: 0, u: '' }) : null;
+      }
+      const ok = await saveProfile(files => applyResumeEdit(files, op), pid);
+      if (!ok) break;
+      const left = store.get(resumeKey(pid), []).filter(x => x.id !== op.id || x.ts !== op.ts);
+      store.set(resumeKey(pid), left);
+    }
+  } catch (e) { /* retained locally; retry on reconnect or foreground */ }
+  finally { resumeFlight = false; }
+}
+window.addEventListener('online', flushResume);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) flushResume(); });
+setInterval(flushResume, 20000);
+function saveResume(force, posS, durS) {
   const it = cur, D = durS != null ? durS : V.duration, P = posS != null ? posS : V.currentTime;
-  if (!it || it.live || !it.req || !isFinite(D) || D < 60) return;
+  const pid = acct.profile && acct.profile.id;
+  if (!pid || !it || it.live || !it.req || !Number.isFinite(D) || !Number.isFinite(P) || D < 60) return;
   presenceBeat(it, P, D);
   const now = Date.now(); if (!force && now - lastSave < 30000) return; lastSave = now;
   const pos = Math.round(P * 1000), dur = Math.round(D * 1000);
   if (pos < 20000) return;
-  const id = 'stremio:' + it.req.id, done = pos > dur * 0.93;
-  const title = it.req.name + (it.req.type === 'series' ? ` S${it.req.season}E${it.req.episode}` : '');
-  saveProfile(files => {
-    let list = []; try { list = JSON.parse(strOf(files, 'ipvio_watch', 'e') || '[]'); } catch (e) {}
-    list = list.filter(o => o.i !== id);
-    if (!(done && it.req.type !== 'series')) list.unshift({ i: id, t: title, u: it.url, p: done ? 0 : pos, d: dur, ts: now, s: it.req.season || 0, e: done ? (it.req.episode || 0) + 1 : (it.req.episode || 0), n: done });
-    setStr(files, 'ipvio_watch', 'e', JSON.stringify(list.slice(0, 60)));
-    editMark(files, 'ipvio_watch', 'edits', id, !(done && it.req.type !== 'series'));
-  }).catch(() => {});
+  const id = 'stremio:' + it.req.id, done = pos > dur * 0.93, series = it.req.type === 'series';
+  const title = it.req.name + (series ? ' S' + it.req.season + 'E' + it.req.episode : '');
+  const entry = done && !series ? null : { i: id, t: title, u: '', p: pos, d: dur, ts: now, s: it.req.season || 0, e: it.req.episode || 0, n: false };
+  queueResume(pid, { id, ts: now, entry, completedSeries: done && series, reqId: it.req.id, name: it.req.name });
+  flushResume();
 }
 
 const AV_COLORS = ['#E60023', '#2563EB', '#16A34A', '#D97706', '#7C3AED', '#DB2777', '#0891B2', '#65A30D'];
@@ -281,8 +369,19 @@ function askPin(p, err, len = 4) {
 
 async function openProfile(p) {
   acct.profile = p; store.set('profile', p.id);
+  readProfile({}); // Clear the previous profile immediately, including during offline startup.
   await loadWatch(p.id);
-  renderShell('home');
+  if (acct.profile && acct.profile.id === p.id) {
+    const pending = store.get(resumeKey(p.id), []);
+    for (const op of pending.slice().reverse()) {
+      const existing = acct.watch.find(x => x.id === op.id);
+      if (existing && +existing.ts > op.ts) continue;
+      acct.watch = acct.watch.filter(x => x.id !== op.id);
+      if (op.entry) { const e = op.entry; acct.watch.unshift({ id:e.i, title:e.t, url:e.u, pos:e.p, dur:e.d, ts:e.ts, s:e.s, e:e.e, next:e.n }); }
+    }
+    acct.watch.sort((a,b) => (+b.ts || 0)-(+a.ts || 0));
+    renderShell('home'); flushResume();
+  }
 }
 
 // ------------------------------------------------------------------ catalog (Cinemeta, like the TV app without a TMDB key)
@@ -331,7 +430,7 @@ function renderShell(tab) {
   document.querySelectorAll('.rail a[data-k]').forEach(a => a.onclick = () => go(a.dataset.k));
   // The bar turns to frosted glass once the page scrolls under it
   $('#page').addEventListener('scroll', e => { const n = $('.rail'); if (n) n.classList.toggle('solid', e.target.scrollTop > 8); }, { passive: true });
-  $('#me').onclick = () => { acct.profile = null; store.del('profile'); showWho(); };
+  $('#me').onclick = () => { if(cur)closePlayer(); if(multi.length){multi.splice(0);multiDraw();} acct.profile = null; store.del('profile'); showWho(); };
   const shr = () => { const on = sharing(), a = $('#shr'); a.classList.toggle('off', !on); a.title = on ? 'Sharing what you watch with your other profiles. Click to stop.' : 'Not sharing what you watch. Click to share.'; $('span', a).textContent = on ? 'Sharing' : 'Private'; };
   shr(); $('#shr').onclick = () => { const on = !sharing(); store.set(shareKey(), on); acct.shareW = on; saveProfile(files => { (files.fof_share = files.fof_share || {}).watching = ['b', on]; }).catch(() => {}); if (!on && acct.profile) sb('/rest/v1/fof_presence?profile_id=eq.' + acct.profile.id, { method: 'DELETE' }).catch(() => {}); shr(); toast(on ? 'Others on your account can see what you watch' : 'What you watch is private now'); };
   castButton();
@@ -353,21 +452,43 @@ function go(tab, arg) {
   else if (tab === 'downloads') renderDownloads(pg);
   else if (tab === 'detail') renderDetail(pg, arg);
   else if (tab === 'library') renderLibrary(pg);
+  else if (tab === 'devices') renderDevices(pg);
+  else if (tab === 'health') renderHealth(pg);
 }
 // Provider category names often carry emoji ("USA | Sports ⚽"): shown without them, the name itself is unchanged
 const noEmoji = s => String(s || '').replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '').replace(/\s{2,}/g, ' ').trim();
 // Phones keep five tabs (Home, Sports, Live TV, Library, Search); Library holds the rest, like the Apple TV app
-const LIB_TABS = ['movies', 'shows', 'mylist', 'calendar', 'downloads'];
+const LIB_TABS = ['movies', 'shows', 'mylist', 'calendar', 'downloads', 'devices', 'health'];
 function renderLibrary(pg) {
   const row = (k, l, sub) => `<button class="lrow" data-k="${k}"><span class="li">${ICONS[k] || ''}</span><span class="lt"><b>${l}</b>${sub ? `<small>${sub}</small>` : ''}</span><i class=ic-chevr></i></button>`;
   const p = acct.profile || {};
   pg.innerHTML = `<div class="lib"><h1>Library</h1>
-    <div class="lgrp">${row('movies', 'Movies')}${row('shows', 'TV Shows')}${row('mylist', 'My List', acct.mylist.length ? acct.mylist.length + ' saved' : '')}${row('calendar', 'Calendar')}${DL ? row('downloads', 'Downloads') : ''}</div>
+    <div class="lgrp">${row('movies', 'Movies')}${row('shows', 'TV Shows')}${row('mylist', 'My List', acct.mylist.length ? acct.mylist.length + ' saved' : '')}${row('calendar', 'Calendar')}${DL ? row('downloads', 'Downloads') : ''}${row('devices', 'Your devices', 'Manage account access')}${row('health', 'Playback health', 'Local performance information')}</div>
     <div class="lgrp"><button class="lrow" id="lshare"><span class="li"><i class=ic-eye></i></span><span class="lt"><b>Share what I watch</b><small>${sharing() ? 'On · other profiles can see it' : 'Off'}</small></span><span class="sw ${sharing() ? 'on' : ''}"><i></i></span></button>
     <button class="lrow" id="lwho"><span class="li av">${avatarHtml(p, 0)}</span><span class="lt"><b>${esc(p.name || 'Profile')}</b><small>Switch profile</small></span><i class=ic-chevr></i></button></div></div>`;
   pg.querySelectorAll('.lrow[data-k]').forEach(b => b.onclick = () => go(b.dataset.k));
   $('#lshare').onclick = () => { const s = $('#shr'); if (s) s.click(); setTimeout(() => current === 'library' && renderLibrary(pg), 50); };
   $('#lwho').onclick = () => $('#me').click();
+}
+async function renderDevices(pg) {
+  pg.innerHTML='<div class="lib"><button class="btn" id="device-back">Back to Library</button><h1>Your devices</h1><div id="device-list" class="lgrp">Loading…</div></div>';
+  $('#device-back',pg).onclick=()=>go('library');
+  const box=$('#device-list',pg);
+  try {
+    const rows=await sb('/rest/v1/fof_devices?select=id,name,kind,app_version,last_seen,revoked&order=last_seen.desc');
+    if(!box.isConnected||current!=='devices')return;
+    box.innerHTML=(rows||[]).map((x,i)=>'<div class="lrow"><span class="lt"><b>'+esc(x.name||'Device')+(x.id===deviceId()?' (this device)':'')+'</b><small>'+esc([x.kind,x.app_version,x.revoked?'Signed out':x.last_seen?new Date(x.last_seen).toLocaleString():''].filter(Boolean).join(' · '))+'</small></span>'+(x.revoked||x.id===deviceId()?'':'<button class="btn" data-revoke="'+i+'">Sign out</button>')+'</div>').join('')||'<p>No devices registered.</p>';
+    box.querySelectorAll('[data-revoke]').forEach(b=>b.onclick=async()=>{
+      const row=rows[+b.dataset.revoke];if(!row||!confirm('Sign out '+(row.name||'this device')+'?'))return;b.disabled=true;
+      try{await rpc('fof_revoke_device',{p_id:row.id});if(box.isConnected)renderDevices(pg);}catch(e){b.disabled=false;toast('Could not sign out this device.');}
+    });
+  }catch(e){if(box.isConnected)box.textContent='Could not load devices. Try again when online.';}
+}
+function renderHealth(pg) {
+  const h=playbackHealth;
+  const values=[['App version',VERSION],['Last startup',h.startupMs==null?'Not measured':Math.round(h.startupMs)+' ms'],['Starts this session',h.starts],['Buffer events',h.stalls],['Buffer time',Math.round(h.stallMs/1000)+' s'],['Recovery attempts',h.recoveries],['Playback errors',h.errors]];
+  pg.innerHTML='<div class="lib"><button class="btn" id="health-back">Back to Library</button><h1>Playback health</h1><p>Local measurements for this session. No stream addresses or account credentials.</p><div class="lgrp">'+values.map(([k,v])=>'<div class="lrow"><span class="lt"><b>'+esc(k)+'</b><small>'+esc(v)+'</small></span></div>').join('')+'</div></div>';
+  $('#health-back',pg).onclick=()=>go('library');
 }
 function openTitle(type, id, play) { navStack.push(current); go('detail', { type, id, play: !!play }); }
 
@@ -479,8 +600,9 @@ function handoff(pg) {
 // Shows you are watching that got an episode in the last 7 days you have not seen yet (newest first). Each new episode
 // is announced once as a Mac notification.
 async function newEpisodes() {
-  if (newEpisodes.p && Date.now() - newEpisodes.t < 30 * 60 * 1000) return newEpisodes.p;
-  newEpisodes.t = Date.now();
+  const pid = acct.profile && acct.profile.id;
+  if (newEpisodes.p && newEpisodes.pid === pid && Date.now() - newEpisodes.t < 30 * 60 * 1000) return newEpisodes.p;
+  newEpisodes.pid = pid; newEpisodes.t = Date.now();
   newEpisodes.p = (async () => {
     const seen = new Map();
     acct.watch.forEach(w => { const tt = ttOf(w.id); if (tt && (w.s || w.e) && !seen.has(tt)) seen.set(tt, w); });
@@ -493,14 +615,15 @@ async function newEpisodes() {
       const v = fresh.sort((a, b) => Date.parse(b.released) - Date.parse(a.released))[0];
       return { meta: Object.assign({}, m, { type: 'series', id: tt }), ep: v, at: Date.parse(v.released) };
     }))).filter(Boolean).sort((a, b) => b.at - a.at);
-    const told = store.get('newEpTold', []);
+    if (!acct.profile || acct.profile.id !== pid) return [];
+    const told = store.get('newEpTold:' + pid, []);
     out.forEach(x => {
       const k = `${x.meta.id}:${x.ep.season}:${x.ep.episode}`;
       if (told.includes(k) || !('Notification' in window)) return;
       told.push(k);
       try { const n = new Notification(`New episode: ${x.meta.name}`, { body: `S${x.ep.season} E${x.ep.episode}${x.ep.name ? ' · ' + x.ep.name : ''}`, silent: false }); n.onclick = () => openTitle('series', x.meta.id); } catch (e) {}
     });
-    store.set('newEpTold', told.slice(-300));
+    store.set('newEpTold:' + pid, told.slice(-300));
     return out;
   })().catch(() => []);
   return newEpisodes.p;
@@ -551,21 +674,26 @@ async function drawWatchNow() {
   document.head.appendChild(st);
 })();
 
+let homeEpoch=0;
 async function renderHome(pg) {
+  const epoch=++homeEpoch,pid=acct.profile && acct.profile.id;
+  const valid=()=>pg.isConnected && current==='home' && epoch===homeEpoch && acct.profile && acct.profile.id===pid;
   pg.innerHTML = '<div class="spin"></div>';
   const [mv, sr] = await Promise.all([catalog('movie'), catalog('series')]);
-  if (current !== 'home') return;
+  if (!valid()) return;
   const featured = [...mv.slice(0, 5), ...sr.slice(0, 3)].filter(m => m.id && m.id.startsWith('tt'));
   let idx = 0;
-  const top = [...mv.slice(0, 5), ...sr.slice(0, 5)].sort(() => 0.5 - Math.random()).slice(0, 10);
+  const seen = new Set(acct.watch.map(w=>ttOf(w.id)).filter(Boolean));
+  const takeUnique=(l,n)=>l.filter(m=>m.id && !seen.has(m.id)).slice(0,n).filter(m=>{if(seen.has(m.id))return false;seen.add(m.id);return true;});
+  const top = takeUnique([...mv.slice(0, 10), ...sr.slice(0, 10)].flatMap((m,i)=>i<10?[m,sr[i]].filter(Boolean):[]),10);
   const genreRows = [['Action', 'movie', 'Action'], ['Laugh Out Loud', 'movie', 'Comedy'], ['Binge-worthy Crime', 'series', 'Crime'], ['Sci-Fi & Fantasy', 'movie', 'Sci-Fi'], ['Edge-of-Your-Seat Thrillers', 'movie', 'Thriller'], ['Family Movie Night', 'movie', 'Family'], ['Drama Series', 'series', 'Drama'], ['Animation', 'movie', 'Animation']];
   pg.innerHTML = `${bbHtml()}<div id="watchnow"></div>${continueRow()}
     ${rowHtml('Top Movies & Shows Today', top.map(m => cardHtml(m, m.type)).join(''))}
-    ${rowHtml('Popular Movies', mv.slice(0, 30).map(m => cardHtml(m, 'movie')).join(''), 'movie')}
-    ${rowHtml('Popular TV Shows', sr.slice(0, 30).map(m => cardHtml(m, 'series')).join(''), 'series')}
-    <div id="mylistrow"></div><div id="newrow"></div><div id="genres"></div><div style="height:60px"></div>`;
-  newEpisodes().then(l => { if (l.length && $('#newrow')) { $('#newrow').innerHTML = rowHtml('New Episodes This Week', l.map(x => cardHtml(x.meta, 'series')).join('')); wireRows($('#newrow')); } });
-  if (acct.mylist.length) myListItems(30).then(l => { if (l.length && $('#mylistrow')) { $('#mylistrow').innerHTML = rowHtml('My List', l.map(m => cardHtml(m, m.type)).join('')); wireRows($('#mylistrow')); } });
+    ${rowHtml('Popular Movies', takeUnique(mv, 30).map(m => cardHtml(m, 'movie')).join(''), 'movie')}
+    ${rowHtml('Popular TV Shows', takeUnique(sr, 30).map(m => cardHtml(m, 'series')).join(''), 'series')}
+    <div id="mylistrow"></div><div id="newrow"></div><div id="pickedrow"></div><div id="genres"></div><div style="height:60px"></div>`;
+  newEpisodes().then(l => { if (valid() && l.length && $('#newrow')) { $('#newrow').innerHTML = rowHtml('New Episodes This Week', l.map(x => cardHtml(x.meta, 'series')).join('')); wireRows($('#newrow')); } });
+  if (acct.mylist.length) myListItems(30).then(l => { if (valid() && l.length && $('#mylistrow')) { $('#mylistrow').innerHTML = rowHtml('My List', l.map(m => cardHtml(m, m.type)).join('')); wireRows($('#mylistrow')); } });
   bbWire(pg, featured[0]);
   drawWatchNow(); clearInterval(renderHome.wn); renderHome.wn = setInterval(() => { if (current === 'home') drawWatchNow(); else clearInterval(renderHome.wn); }, 30000);
   const drawHero = () => {
@@ -586,10 +714,17 @@ async function renderHome(pg) {
   handoff(pg);
   wireRows(pg); wireContinue(pg);
   pg.querySelectorAll('[data-more]').forEach(s => s.onclick = () => go(s.dataset.more === 'movie' ? 'movies' : 'shows'));
+  const watched=acct.watch.filter(w=>ttOf(w.id)).slice(0,4);
+  const genres=await Promise.all(watched.map(w=>metaOf(w.s||w.e?'series':'movie',ttOf(w.id))));
+  if(!valid())return;
+  const counts=new Map();for(const g of genres.flatMap(x=>x && x.genres || []))counts.set(g,(counts.get(g)||0)+1);
+  const best=[...counts.entries()].sort((a,b)=>b[1]-a[1])[0];
+  if(best){const picks=await Promise.all(['movie','series'].map(type=>catalog(type,'genre='+encodeURIComponent(best[0]))));if(!valid())return;const l=takeUnique(picks.flat(),20);if(l.length){$('#pickedrow',pg).innerHTML=rowHtml('Picked for '+esc(acct.profile.name||'you'),l.map(m=>cardHtml(m,m.type)).join(''));wireRows($('#pickedrow',pg));}}
   for (const [title, type, g] of genreRows) {
     const l = await catalog(type, 'genre=' + encodeURIComponent(g));
-    if (current !== 'home' || !$('#genres')) return;
-    if (l.length) { $('#genres').insertAdjacentHTML('beforeend', rowHtml(title, l.slice(0, 30).map(m => cardHtml(m, type)).join(''))); wireRows($('#genres')); }
+    if (!valid() || !$('#genres')) return;
+    const unique=takeUnique(l,30);
+    if (unique.length) { $('#genres').insertAdjacentHTML('beforeend', rowHtml(title, unique.map(m => cardHtml(m, type)).join(''))); wireRows($('#genres')); }
   }
 }
 
@@ -1583,10 +1718,11 @@ async function runSearch(q) {
   if (!live.loaded && acct.playlist) loadLive().catch(() => {});
   if (q.length < 2) {
     const l = await catalog('movie');
+    if (!box.isConnected || current !== 'search' || ($('#sq')||{}).value?.trim() !== q) return;
     box.innerHTML = `<h4>Popular now</h4>` + l.slice(0, 18).map(m => cardHtml(m, 'movie', { poster: true })).join(''); wireRows(box); return;
   }
   const [mv, sr] = await Promise.all([catalog('movie', 'search=' + encodeURIComponent(q)), catalog('series', 'search=' + encodeURIComponent(q))]);
-  if (($('#sq') || {}).value?.trim() !== q) return;
+  if (!box.isConnected || current !== 'search' || ($('#sq') || {}).value?.trim() !== q) return;
   // Best match first: same name, then names starting with it, then a whole word of it, then Cinemeta's order
   const fq = foldName(q), score = m => { const n = foldName(m.name); return n === fq ? 4 : n.startsWith(fq) ? 3 : (' ' + n + ' ').includes(' ' + fq + ' ') ? 2 : n.includes(fq) ? 1 : 0; };
   const rank = l => l.map((m, i) => [m, score(m), i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map(x => x[0]);
@@ -1612,18 +1748,29 @@ async function playVlc(item, startS) {
   const nat = window.Capacitor.Plugins && window.Capacitor.Plugins.FofNative;
   if (!nat || !nat.playVlc) return fail('This source does not play on the iPhone (format). Trying the next one.');
   if (cur && !cur.live) saveResume(true);
-  cur = item; stopEngines(); starting(false); $('#player').classList.add('hidden');
+  cur = item; window.__fofNativePlaying = true; stopEngines(); starting(false); $('#player').classList.add('hidden');
   try {
-    const r = await nat.playVlc({ url: item.url, title: item.title || '', sub: item.sub || '', start: startS != null ? startS : (item.start || 0) / 1000 });
+    const captionId = String(Date.now()) + ':' + Math.random();
+    const ctl = new AbortController(), timer = setTimeout(()=>ctl.abort(),15000);
+    const offset=Number(store.get(captionOffsetKey(item),0))||0;
+    const playing = nat.playVlc({ url: item.url, title: item.title || '', sub: item.sub || '', start: startS != null ? startS : (item.start || 0) / 1000, captionId, captions: captionsOn(), captionOffset: offset });
+    if (captionsOn() && typeof nat.setVlcCaptions === 'function') lookupEnglish(item,ctl.signal).then(cues=>{
+      if(cur===item && cues.length) return nat.setVlcCaptions({captionId,cuesJson:JSON.stringify(cues)});
+    }).catch(()=>{});
+    let r; try { r = await playing; } finally { ctl.abort();clearTimeout(timer); }
+    if (cur!==item) return;
+    if (r && typeof r.captions==='boolean') store.set(captionKey(),r.captions);
+    if (r && Number.isFinite(r.captionOffset)) store.set(captionOffsetKey(item),r.captionOffset);
     if (r && r.duration > 0) saveResume(true, r.position, r.duration);
     // TV button in the VLC player: continue this on the TV from the same spot
     if (r && r.tv && item.req) {
       const send = () => castTitle(Object.assign({}, item.req, { name: item.req.name || item.title, start: Math.round((r.position || 0) * 1000) }));
       cur = null; if (castTV) send(); else castPick(send); return;
     }
-    if (r && r.failed) { if (item.list && item.idx + 1 < item.list.length) { toast('Source did not start – trying the next one'); return play(Object.assign({}, item, { url: item.list[item.idx + 1].url, idx: item.idx + 1 })); } toast('This one will not start right now. Try Sources on the title page.', 4000); }
+    if (r && r.failed) { if (!item.recoveredOnce && r.position>0) {toast('Reconnecting from your position…');return play(Object.assign({},item,{start:Math.round(r.position*1000),recoveredOnce:true}));} if (item.list && item.idx + 1 < item.list.length) { toast('Source did not start – trying the next one'); return play(Object.assign({}, item, { url: item.list[item.idx + 1].url, idx: item.idx + 1, recoveredOnce:false, start: r.position > 0 ? Math.round(r.position * 1000) : item.start })); } toast('This one will not start right now. Try Sources on the title page.', 4000); }
   } catch (e) { toast('Could not open the player: ' + String(e.message || e).slice(0, 60)); }
-  cur = null;
+  finally { if (cur === item || !cur) window.__fofNativePlaying = false; }
+  if (cur === item) cur = null;
 }
 
 // ------------------------------------------------------------------ Play on TV
@@ -1778,7 +1925,181 @@ async function castLive(item) {
 
 // ------------------------------------------------------------------ player (hls.js for HLS, mpegts.js for live .ts, native for mp4/webm/mkv)
 const V = $('#video'); let hls = null, mts = null, cur = null, idleT = null, playTok = 0;
-function stopEngines() { if (hls) { hls.destroy(); hls = null; } if (mts) { try { mts.destroy(); } catch (e) {} mts = null; } V.removeAttribute('src'); V.load(); }
+const playbackHealth={starts:0,startupMs:null,stalls:0,stallMs:0,recoveries:0,errors:0};
+let playStartedAt=0, firstPicture=false, stallAt=0;
+function finishStall(){if(stallAt){playbackHealth.stallMs+=performance.now()-stallAt;stallAt=0;}}
+V.addEventListener('waiting',()=>{if(cur&&firstPicture&&!V.paused&&!V.seeking&&!stallAt){stallAt=performance.now();playbackHealth.stalls++;}});
+V.addEventListener('playing',()=>{finishStall();if(cur&&!firstPicture&&playStartedAt){firstPicture=true;playbackHealth.startupMs=performance.now()-playStartedAt;}});
+V.addEventListener('pause',finishStall);
+// Shared subtitles: use embedded English first, otherwise look up exact movie/episode metadata.
+// Network lookup never blocks playback. All cues are plain text, never injected as HTML.
+const ccButton = document.createElement('button');
+ccButton.className = 'pl-pill hidden'; ccButton.type = 'button'; ccButton.title = 'English captions'; ccButton.textContent = 'CC';
+$('#pl-src').before(ccButton);
+const ccTiming = document.createElement('button');
+ccTiming.className = 'pl-pill hidden'; ccTiming.type = 'button'; ccTiming.textContent = 'CC timing';
+ccButton.after(ccTiming);
+const ccLayer = document.createElement('div');
+ccLayer.style.cssText = 'position:absolute;left:8%;right:8%;bottom:10%;text-align:center;white-space:pre-line;pointer-events:none;color:white;font-weight:600;font-size:clamp(18px,3vw,34px);line-height:1.25;text-shadow:0 2px 4px black,0 0 5px black;z-index:4';
+ccLayer.setAttribute('aria-live','off'); $('#player').appendChild(ccLayer);
+let subtitleCues = [], subtitleRequest = null, subtitleGeneration = 0, subtitleStatus = '', subtitleOffset = 0;
+const captionKey = () => 'englishCaptions:' + (acct.profile ? acct.profile.id : '');
+const captionsOn = () => store.get(captionKey(), store.get('englishCaptions', true));
+function subtitleIdentity(req) {
+  const id = String(req && req.id || '').match(/^tt\d{5,}$/);
+  if (!id) return '';
+  if (req.type === 'movie') return 'movie/' + id[0];
+  if (req.type === 'series' && +req.season > 0 && +req.episode > 0) return 'series/' + id[0] + ':' + +req.season + ':' + +req.episode;
+  return '';
+}
+function parseSubtitleCues(text) {
+  const stamp = s => { const m = s.match(/(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})/); return m ? (+m[1]*3600 + +m[2]*60 + +m[3])*1000 + +m[4].padEnd(3,'0') : NaN; };
+  const out = [];
+  for (const block of String(text || '').replace(/^\uFEFF/,'').replace(/\r/g,'').split(/\n\s*\n/)) {
+    const lines = block.split('\n'), i = lines.findIndex(x => x.includes('-->'));
+    if (i < 0) continue;
+    const [a,b] = lines[i].split('-->'), start = stamp(a), end = stamp(b);
+    const line = lines.slice(i+1).join('\n').replace(/<[^>]*>|\{\\[^}]*\}/g,'').trim();
+    if (Number.isFinite(start) && Number.isFinite(end) && start >= 0 && end > start && line) out.push({start,end,text:line.slice(0,1000)});
+    if (out.length >= 12000) break;
+  }
+  return out.sort((a,b)=>a.start-b.start);
+}
+function subtitleRank(s, hint) {
+  const release = [s.subtitleFileName,s.movieReleaseName,s.releaseGroup,s.releaseFormat].join(' ').toLowerCase();
+  const words = new Set(String(hint || '').toLowerCase().match(/[a-z0-9]{3,}/g) || []);
+  return (s.m==='h'?1000:0)+[...new Set(release.match(/[a-z0-9]{3,}/g) || [])].filter(w=>words.has(w)).length;
+}
+function openSubtitleHash(size, head, tail) {
+  if (!Number.isSafeInteger(size)||size<131072||head.byteLength!==65536||tail.byteLength!==65536)return null;
+  let h=BigInt(size);
+  for(const bytes of [head,tail]){
+    const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    for(let i=0;i<bytes.byteLength;i+=8)h=BigInt.asUintN(64,h+v.getBigUint64(i,true));
+  }
+  return h.toString(16).padStart(16,'0');
+}
+async function fingerprintSubtitleFile(url, signal) {
+  // No extra requests for HLS, live channels, unknown media, or local files. Require exact 206 range responses.
+  if(!/^https?:\/\//i.test(url||'')||!/\.(mp4|mkv|avi|webm|m4v)(?:[?#]|$)/i.test(url))return null;
+  async function range(start,end,expectedSize){
+    const r=await fetch(url,{headers:{Range:'bytes='+start+'-'+end},signal,credentials:'omit',referrerPolicy:'no-referrer'});
+    const m=(r.headers.get('content-range')||'').match(/^bytes (\d+)-(\d+)\/(\d+)$/);
+    if(r.status!==206||!m||+m[1]!==start||+m[2]!==end||(expectedSize&&+m[3]!==expectedSize)||+r.headers.get('content-length')>65536){
+      if(r.body)await r.body.cancel().catch(()=>{});return null;
+    }
+    if(!r.body||!r.body.getReader)return null;
+    const rd=r.body.getReader(),bytes=new Uint8Array(65536);let pos=0;
+    try{for(;;){const x=await rd.read();if(x.done)break;if(pos+x.value.length>65536)return null;bytes.set(x.value,pos);pos+=x.value.length;}}
+    finally{await rd.cancel().catch(()=>{});rd.releaseLock();}
+    return pos===65536?{bytes,size:+m[3]}:null;
+  }
+  const head=await range(0,65535);if(!head||!Number.isSafeInteger(head.size)||head.size<131072)return null;
+  const tail=await range(head.size-65536,head.size-1,head.size);if(!tail)return null;
+  const hash=openSubtitleHash(head.size,head.bytes,tail.bytes);
+  return hash?{hash,size:head.size}:null;
+}
+async function lookupEnglish(item, signal) {
+  const key = subtitleIdentity(item.req); if (!key) return [];
+  const hint = item.list && item.list[item.idx] && item.list[item.idx].file;
+  const base='https://opensubtitles-v3.strem.io/subtitles/'+key;
+  const request=async(extra='')=>{
+    const r=await fetch(base+extra+'.json',{signal,credentials:'omit',referrerPolicy:'no-referrer'});
+    if(!r.ok)return [];
+    const j=await r.json();return Array.isArray(j.subtitles)?j.subtitles:[];
+  };
+  // Metadata lookup starts immediately; fingerprint lookup has its own short budget and never blocks the video.
+  const fpCtl=new AbortController(),abort=()=>fpCtl.abort();signal.addEventListener('abort',abort,{once:true});
+  const timer=setTimeout(abort,3500);
+  const fp=fingerprintSubtitleFile(item.url,fpCtl.signal).catch(()=>null).finally(()=>{clearTimeout(timer);signal.removeEventListener('abort',abort);});
+  const general=request().catch(()=>[]);
+  const hash=await fp;
+  const exact=hash?await request('/videoHash='+hash.hash+'&videoSize='+hash.size).catch(()=>[]):[];
+  const seen=new Set(),list=[...exact,...await general].filter(s=>/^(en|eng)([-_]|$)/i.test(s.lang||'')&&/^https:\/\//i.test(s.url||'')&&!seen.has(s.url)&&seen.add(s.url))
+    .sort((a,b)=>subtitleRank(b,hint)-subtitleRank(a,hint)).slice(0,3);
+  for(const s of list){
+    try{
+      const f=await fetch(s.url,{signal,credentials:'omit',referrerPolicy:'no-referrer'});
+      if(!f.ok||+f.headers.get('content-length')>2000000){if(f.body)await f.body.cancel().catch(()=>{});continue;}
+      const body=await f.text();if(body.length>2000000)continue;
+      const cues=parseSubtitleCues(body);if(cues.length)return cues;
+    }catch(e){if(signal.aborted)throw e;}
+  }
+  return [];
+}
+function embeddedEnglish() {
+  return Array.from(V.textTracks || []).filter(t => t.kind === 'subtitles' || t.kind === 'captions')
+    .find(t => /^(en|eng)([-_]|$)/i.test(t.language || '') || /\benglish\b/i.test(t.label || ''));
+}
+function updateEmbeddedCaptions() {
+  const english = embeddedEnglish(), vod = cur && !cur.live && cur.req;
+  const enabled = captionsOn();
+  ccButton.classList.toggle('hidden', !vod);
+  if (!vod) return;
+  for (const track of Array.from(V.textTracks || []).filter(t=>t.kind==='subtitles'||t.kind==='captions')) {
+    const mode = enabled && track === english ? 'showing' : 'disabled';
+    if (track.mode !== mode) track.mode = mode;
+  }
+  ccButton.setAttribute('aria-pressed', String(enabled));
+  ccButton.textContent = !enabled ? 'CC Off' : english || subtitleCues.length ? 'CC On' : subtitleStatus === 'loading' ? 'CC …' : 'CC —';
+  ccButton.title = subtitleStatus === 'missing' && !english ? 'No English subtitles found' : 'English captions';
+  ccTiming.classList.toggle('hidden', !enabled || !!english || !subtitleCues.length);
+  if (!enabled || english || !subtitleCues.length) ccLayer.textContent = '';
+}
+function captionOffsetKey(item) {
+  const source = item.list && item.list[item.idx];
+  return 'ccOffset:' + (acct.profile ? acct.profile.id : '') + ':' + subtitleIdentity(item.req) + ':' + String(source && source.file || '').slice(0,100);
+}
+function startSubtitles(item) {
+  clearSubtitles();
+  if (!item || item.live || !item.req) return;
+  const gen = subtitleGeneration;
+  subtitleOffset = Number(store.get(captionOffsetKey(item),0)) || 0;
+  if (!captionsOn()) { updateEmbeddedCaptions(); return; }
+  subtitleStatus = 'loading'; updateEmbeddedCaptions();
+  const ctl = subtitleRequest = new AbortController();
+  const timer = setTimeout(()=>ctl.abort(),15000);
+  lookupEnglish(item,ctl.signal).then(cues=>{
+    if (gen !== subtitleGeneration || cur !== item) return;
+    subtitleCues = cues; subtitleStatus = cues.length ? 'ready' : 'missing'; updateEmbeddedCaptions();
+  }).catch(()=>{ if(gen===subtitleGeneration && cur===item){subtitleStatus='missing';updateEmbeddedCaptions();} }).finally(()=>clearTimeout(timer));
+}
+function clearSubtitles() {
+  subtitleGeneration++; if (subtitleRequest) subtitleRequest.abort(); subtitleRequest=null;
+  subtitleCues=[]; subtitleStatus=''; ccLayer.textContent=''; ccTiming.classList.add('hidden');
+}
+function subtitleTextAt(cues, ms) {
+  // Binary-search the last started cue and include any overlapping previous cues.
+  let lo=0,hi=cues.length;
+  while(lo<hi){const mid=(lo+hi)>>>1;if(cues[mid].start<=ms)lo=mid+1;else hi=mid;}
+  const lines=[];
+  for(let i=lo-1;i>=0 && i>=lo-32;i--) if(cues[i].end>ms) lines.unshift(cues[i].text);
+  return lines.join('\n');
+}
+setInterval(()=>{
+  if(!cur||cur.live||!subtitleCues.length||!captionsOn()||embeddedEnglish()||$('#player').classList.contains('hidden')) return;
+  const text=subtitleTextAt(subtitleCues,V.currentTime*1000-subtitleOffset);
+  if(ccLayer.textContent!==text)ccLayer.textContent=text;
+},100);
+ccButton.onclick = () => {
+  const enabled=!captionsOn(); store.set(captionKey(),enabled);
+  if(enabled && cur && !subtitleCues.length && !embeddedEnglish()) startSubtitles(cur);
+  else updateEmbeddedCaptions();
+};
+ccTiming.onclick = () => {
+  if(!cur)return;
+  const sheet=document.createElement('div');sheet.className='sheet-bg on';
+  sheet.innerHTML='<div class="sheet"><button class="sx" aria-label="Close">×</button><h2>Subtitle timing</h2><p>Adjust dialogue timing without restarting playback.</p><div class="btns"><button class="btn" data-step="-500">−0.5 s</button><button class="btn" data-step="500">+0.5 s</button><button class="btn" data-step="0">Reset</button></div><p id="cc-offset"></p></div>';
+  const item=cur, label=sheet.querySelector('#cc-offset'), refresh=()=>{label.textContent=(subtitleOffset/1000).toFixed(1)+' s';};
+  sheet.querySelectorAll('[data-step]').forEach(btn=>btn.onclick=()=>{if(cur!==item){sheet.remove();return;}const step=+btn.dataset.step;subtitleOffset=step?Math.max(-60000,Math.min(60000,subtitleOffset+step)):0;store.set(captionOffsetKey(item),subtitleOffset);refresh();});
+  sheet.onclick=e=>{if(e.target===sheet||e.target.closest('.sx'))sheet.remove();};document.body.appendChild(sheet);refresh();
+};
+if (V.textTracks && V.textTracks.addEventListener) {
+  V.textTracks.addEventListener('addtrack', updateEmbeddedCaptions);
+  V.textTracks.addEventListener('removetrack', updateEmbeddedCaptions);
+}
+V.addEventListener('loadedmetadata', updateEmbeddedCaptions);
+function stopEngines() { clearSubtitles(); clearTimeout(V.wt); clearTimeout(V.sndT); if (hls) { hls.destroy(); hls = null; } if (mts) { try { mts.destroy(); } catch (e) {} mts = null; } V.removeAttribute('src'); V.load(); }
 function msg(t) { const m = $('#pl-msg'); if (!t) return m.classList.add('hidden'); m.textContent = t; m.classList.remove('hidden'); }
 function play(item) {
   if (castTV && item.live && !item.here) return castLive(item);
@@ -1786,17 +2107,22 @@ function play(item) {
   if (cur && !cur.live) saveResume(true);
   clearInterval(endOfTitle.t); const pe = $('#pl-end'); if (pe) pe.remove();
   clearTimeout(trailerIn.t); document.querySelectorAll('iframe.trailer').forEach(f => f.remove()); trailerIn.on = false;
-  cur = item; playTok++; stopEngines(); msg(''); frozenFor = 0; reconnects = 0; lastT = -1;
+  finishStall(); playbackHealth.starts++; playStartedAt=performance.now(); firstPicture=false;
+  cur = item; window.__fofNativePlaying = false; playTok++; stopEngines(); msg(''); frozenFor = 0; reconnects = 0; lastT = -1; vodWait = 0; vodFrozenFor = 0; vodLast = -1; lastSave = 0;
   if (!item.keepStart) starting(false);
   $('#player').classList.remove('mini');
   $('#player').classList.remove('hidden');
   $('#pl-title').textContent = item.title || ''; $('#pl-sub').textContent = item.sub || '';
   $('#pl-src').classList.toggle('hidden', !(item.list && item.list.length > 1) && !item.zap);
   $('#pl-src').textContent = item.zap ? 'Channels' : 'Sources';
-  startEngine(item, item.url, 0);
-  startScoreBar();
-  V.onloadedmetadata = () => { if (item.start > 30000 && isFinite(V.duration)) V.currentTime = Math.max(0, item.start / 1000 - 5); };
+  ccButton.classList.add('hidden');
   const tok = playTok;
+  V.onloadedmetadata = () => {
+    if (tok === playTok && item.start > 0 && isFinite(V.duration)) V.currentTime = Math.min(Math.max(0, V.duration - 1), Math.max(0, item.start / 1000 - 5));
+  };
+  startEngine(item, item.url, 0);
+  startSubtitles(item);
+  startScoreBar();
   V.onerror = () => { if (tok === playTok && !hls && !mts) fail('This source does not play on the ' + HERE + ' (format). Trying the next one.'); };
   poke();
 }
@@ -1832,10 +2158,27 @@ function startEngine(item, url, attempt) {
 
 // Movies and episodes: a source that has not started after 20 s goes to the next one; one that played for a minute is
 // remembered for that title (it goes first next time)
-let vodWait = 0;
+let vodWait = 0, vodFrozenFor = 0, vodLast = -1;
+function recoveryPosition(item, video) {
+  const p = Number(video.currentTime);
+  return Number.isFinite(p) && p > 0 ? Math.round(p * 1000) : Math.max(0, Number(item.start) || 0);
+}
 setInterval(() => {
-  if (!cur || cur.live || $('#player').classList.contains('hidden')) { vodWait = 0; return; }
+  if (!cur || cur.live || $('#player').classList.contains('hidden') || document.hidden) { vodWait = 0; vodFrozenFor = 0; vodLast = -1; return; }
   if (cur.list && !cur.remembered && V.currentTime > 60) { cur.remembered = true; rememberSource(cur.req, cur.list[cur.idx]); }
+  if (V.currentTime > 1 && !V.paused && !V.seeking && !V.ended) {
+    vodFrozenFor = Math.abs(V.currentTime - vodLast) < 0.05 && V.readyState < 3 ? vodFrozenFor + 2 : 0;
+    vodLast = V.currentTime;
+    if (vodFrozenFor >= 14) {
+      vodFrozenFor = 0;
+      if (!cur.recoveredOnce) {
+        const it = Object.assign({}, cur, { start: recoveryPosition(cur, V), recoveredOnce: true, remembered: false });
+        playbackHealth.recoveries++; toast('Reconnecting from your position…'); return play(it);
+      }
+      if (!cur.list || cur.idx + 1 >= cur.list.length || cur.noFallback) V.pause();
+      return fail('Playback stalled. Try another source.');
+    }
+  } else { vodFrozenFor = 0; vodLast = -1; }
   if (V.currentTime > 1 || V.paused && V.readyState >= 2) { vodWait = 0; return; }
   vodWait += 2;
   if (vodWait >= 14) { vodWait = 0; fail('This source does not start.'); }
@@ -1869,6 +2212,7 @@ function gameFailMsg(c) {
   $('#pl-pick').onclick = () => { closePlayer(); watchGame(g); };
 }
 function fail(t, kind) {
+  playbackHealth.errors++; finishStall();
   if (cur && cur.live && cur.game) {
     const n = nextGameFeed(cur);
     if (n != null) {
@@ -1879,11 +2223,11 @@ function fail(t, kind) {
     return gameFailMsg(cur);
   }
   // Next source automatically, like the TV's failover
-  if (cur && cur.list && cur.idx + 1 < cur.list.length && !cur.noFallback) { const n = cur.idx + 1; const starting_ = !$('#pl-start').classList.contains('hidden'); if (starting_) starting(true, { note: 'Trying another copy' }); else toast('Source did not start – trying the next one'); return play(Object.assign({}, cur, { url: cur.list[n].url, idx: n, keepStart: starting_ })); }
+  if (cur && cur.list && cur.idx + 1 < cur.list.length && !cur.noFallback) { const n = cur.idx + 1; const starting_ = !$('#pl-start').classList.contains('hidden'); if (starting_) starting(true, { note: 'Trying another copy' }); else toast('Source did not start – trying the next one'); return play(Object.assign({}, cur, { url: cur.list[n].url, idx: n, keepStart: starting_, start: recoveryPosition(cur, V), recoveredOnce: false, remembered: false })); }
   if (!$('#pl-start').classList.contains('hidden')) return starting(true, { note: 'This one will not start right now. Try Sources on the title page.', stop: true });
   msg(t);
 }
-function closePlayer() { startTok++; playTok++; starting(false); stopCorner(); clearScoreBar(); saveResume(true); if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {}); stopEngines(); cur = null; $('#player').classList.add('hidden'); if (document.fullscreenElement) document.exitFullscreen(); }
+function closePlayer() { finishStall(); startTok++; playTok++; starting(false); stopCorner(); clearScoreBar(); saveResume(true); if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {}); stopEngines(); cur = null; $('#player').classList.add('hidden'); if (document.fullscreenElement) document.exitFullscreen(); }
 function fmt(s) { if (!isFinite(s)) return 'LIVE'; s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); }
 function poke() { $('#player').classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => { if (!V.paused) $('#player').classList.add('idle'); }, 3000); }
 V.ontimeupdate = () => {
@@ -1946,6 +2290,7 @@ $('#pl-vol').oninput = e => { V.volume = +e.target.value; };
   $('#pl-full').before(b);
 })();
 const multi = [];
+function releaseMultiTile(t){try{if(t._h)t._h.destroy();}catch(e){}const v=$('video',t);if(v){v.pause();v.removeAttribute('src');v.load();}}
 function multiAdd(url, title, sub) {
   if (multi.some(m => m.url === url)) return multiDraw();
   if (multi.length >= 4) { toast('Multiview holds 4 games. Close one first.', 3000); return multiDraw(); }
@@ -1953,7 +2298,7 @@ function multiAdd(url, title, sub) {
 }
 function multiDraw() {
   let box = $('#multi');
-  if (!multi.length) { if (box) { box.querySelectorAll('div[data-u]').forEach(t => { try { t._h && t._h.destroy(); } catch (e) {} }); box.remove(); } const mb = $('#multibar'); if (mb) mb.remove(); return; }
+  if (!multi.length) { if (box) { box.querySelectorAll('div[data-u]').forEach(releaseMultiTile); box.remove(); } const mb = $('#multibar'); if (mb) mb.remove(); return; }
   if (!box) {
     box = document.createElement('div'); box.id = 'multi';
     box.style.cssText = 'position:fixed;inset:0;z-index:82;background:#000;display:grid;gap:4px;padding:0';
@@ -1961,7 +2306,7 @@ function multiDraw() {
   }
   const n = multi.length; box.style.gridTemplateColumns = n === 1 ? '1fr' : '1fr 1fr'; box.style.gridTemplateRows = n <= 2 ? '1fr' : '1fr 1fr';
   // Keep tiles that are still there (no restart), add new ones, drop closed ones
-  [...box.children].forEach(t => { if (!multi.some(m => m.url === t.dataset.u)) { try { t._h && t._h.destroy(); } catch (e) {} t.remove(); } });
+  [...box.children].forEach(t => { if (!multi.some(m => m.url === t.dataset.u)) { releaseMultiTile(t); t.remove(); } });
   multi.forEach((m, i) => {
     let t = [...box.children].find(x => x.dataset.u === m.url);
     if (!t) {
@@ -1977,6 +2322,7 @@ function multiDraw() {
       t.ondblclick = () => { const k = multi.findIndex(x => x.url === m.url); multi.splice(k, 1); multiDraw(); play({ url: m.url, title: m.title, sub: m.sub, live: true }); };
     }
   });
+  if (!Array.from(box.querySelectorAll('video')).some(v=>!v.muted) && box.firstElementChild) box.firstElementChild.click();
   if (!$('#multibar')) {
     const bar = document.createElement('div'); bar.id = 'multibar';
     bar.style.cssText = 'position:fixed;right:14px;bottom:14px;z-index:83;display:flex;gap:8px';
@@ -2046,9 +2392,8 @@ async function endOfTitle() {
   $('#pl-back').addEventListener('click', clear, { once: true });
   if (req.type === 'series') {
     const m = await metaOf('series', req.id);
-    const eps = ((m && m.videos) || []).filter(v => v.season > 0).sort((a, b) => a.season - b.season || a.episode - b.episode);
-    const i = eps.findIndex(v => v.season === req.season && v.episode === req.episode);
-    const nx = i >= 0 ? eps[i + 1] : null;
+    if (cur !== it || !box.isConnected) return clear();
+    const nx = nextEpisode(m && m.videos, req.season, req.episode);
     if (nx) {
       let n = 8;
       box.innerHTML = `<div class="nextcard">${nx.thumbnail ? `<img src="${esc(nx.thumbnail)}" onerror="this.remove()">` : ''}<div><small>Next Episode</small><b>S${nx.season} E${nx.episode} · ${esc(nx.name || nx.title || '')}</b></div><button class="btn primary" id="nxgo"><i class=ic-play></i>Play in <span id="nxn">${n}</span></button><button class="btn" id="nxno">Cancel</button></div>`;
@@ -2060,9 +2405,10 @@ async function endOfTitle() {
     }
   }
   const m = await metaOf(req.type, req.id);
+  if (cur !== it || !box.isConnected) return clear();
   const g = m && (m.genres || [])[0];
   const l = g ? (await catalog(req.type, 'genre=' + encodeURIComponent(g))).filter(x => x.id !== req.id).slice(0, 6) : [];
-  if (!l.length) return clear();
+  if (cur !== it || !box.isConnected || !l.length) return clear();
   box.innerHTML = `<div class="morelike"><small>${esc(req.name)}</small><h2>More Like This</h2><div class="mlrow">${l.map(x => cardHtml(x, req.type, { poster: true })).join('')}</div></div>`;
   box.querySelectorAll('[data-id]').forEach(c => c.onclick = () => { clear(); closePlayer(); openTitle(c.dataset.type, c.dataset.id); });
 }
@@ -2071,7 +2417,7 @@ $('#pl-src').onclick = () => {
   if (!cur) return;
   if (cur.game) { const g = cur.game; closePlayer(); return watchGame(g); }
   if (cur.zap) { closePlayer(); return; }
-  const c = cur; closePlayer(); sources(Object.assign({}, c.req, { start: Math.round(V.currentTime * 1000) }));
+  const c = cur, start = recoveryPosition(c, V); closePlayer(); sources(Object.assign({}, c.req, { start }));
 };
 $('#player').addEventListener('mousemove', poke);
 V.addEventListener('click', () => V.paused ? V.play() : V.pause());
@@ -2093,10 +2439,14 @@ document.addEventListener('keydown', e => {
 
 // ------------------------------------------------------------------ start
 async function start() {
+  await restoreSession();
   if (!session) return showSignIn();
   $('#app').innerHTML = '<div class="center"><div class="spin"></div></div>';
   try { await loadAccount(); }
-  catch (e) { if (!session) return showSignIn(); return showSignIn('Could not reach your account: ' + e.message); }
+  catch (e) { if (!session) return showSignIn();
+    $('#app').innerHTML='<div class="center"><h2>Connection unavailable</h2><p>Your sign-in is saved. Reconnect to continue.</p><button class="btn primary" id="retry-account">Try again</button><button class="btn" id="leave-account">Sign out</button></div>';
+    $('#retry-account').onclick=start; $('#leave-account').onclick=signOut; return;
+  }
   const last = store.get('profile', null);
   const p = acct.profiles.find(x => x.id === last);
   if (p && !(acct.pins[p.id] && acct.pins[p.id].pin_set && !acct.pins[p.id].unlocked)) return openProfile(p);
@@ -2335,7 +2685,8 @@ function bbShow(m) {
   $('.bbbg', b).style.backgroundImage = `url('${esc(m.background || (tt ? bgOf(tt) : ''))}')`;
   glowArt(m.background || (tt ? bgOf(tt) : ''));
   $('.bbk', b).textContent = '';
-  $('.bbt', b).innerHTML = tt ? `<img src="${esc(logoOf(tt))}" alt="${esc(m.name)}" onerror="this.outerHTML='${esc(m.name).replace(/'/g, '&#39;')}'">` : esc(m.name);
+  const heading=$('.bbt',b);heading.textContent=m.name||'';
+  if(tt){const logo=document.createElement('img');logo.alt=m.name||'';logo.onerror=()=>{if(heading.contains(logo))heading.textContent=m.name||'';};logo.src=logoOf(tt);heading.replaceChildren(logo);}
   $('.bbm', b).innerHTML = [m.genres && m.genres[0], m.runtime, m.releaseInfo || m.year].filter(Boolean).map(esc).join(' · ') + (m.imdbRating ? ` · IMDb ${esc(m.imdbRating)}` : '');
   $('.bbd', b).textContent = m.description || '';
   const type = m.type === 'series' ? 'series' : 'movie';

@@ -250,7 +250,8 @@ fun HomeScreen(
     }
     // "Because you watched X": similar titles (TMDB) of the last started movie/series, matched against the own playlist
     val becauseSrc = hist.firstOrNull { it.kind != Kind.LIVE }
-    val because by produceState<Pair<Item, List<Item>>?>(null, becauseSrc?.id, byId.size) {
+    val because by produceState<Pair<Item, List<Item>>?>(null, Profiles.active, becauseSrc?.id, byId) {
+        value = null // Never retain another title/profile's recommendations while a new request runs.
         val src = becauseSrc ?: return@produceState
         val m = MetaRepo.extended(ctx, src) ?: return@produceState
         if (m.tmdbId <= 0) return@produceState
@@ -960,7 +961,7 @@ private fun CatalogRow(spec: Catalog.Spec, cardW: Int, onOpen: (Item) -> Unit, o
     // null = still loading (the row keeps its place); empty after loading (no network) = the row is left out
     val got by produceState(Catalog.cached(spec).ifEmpty { null }, spec) { value = Catalog.items(spec) }
     // Titles already in Top 10 right above are not repeated
-    val list = remember(got, exclude) { got?.let { l -> if (exclude.isEmpty()) l else l.filter { it.id !in exclude } } }
+    val list = remember(got, exclude) { got?.distinctBy { it.id }?.filter { it.id !in exclude } }
     if (list == null) { Spacer(Modifier.fillMaxWidth().height(dpx(300))); return }
     if (list.isEmpty()) return
     ItemsRow(spec.title, list, cardW, onOpen) { scope.launch { onBrowse(BrowseReq(spec.title, Catalog.items(spec, 4), SORT_PLAYLIST)) } }

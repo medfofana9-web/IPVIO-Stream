@@ -538,7 +538,7 @@ fun PosterTile(item: Item, modifier: Modifier, onClick: () -> Unit) {
     }
     Box(
         modifier.aspectRatio(2f / 3f).graphicsLayer { scaleX = s; scaleY = s }.focusGlow(f, shape).clip(shape)
-            .background(Brush.linearGradient(listOf(colorFor(item).copy(alpha = .75f), Surf2)))
+            .background(remember(item, Surf2) { Brush.linearGradient(listOf(colorFor(item).copy(alpha = .75f), Surf2)) })
             .border(1.dp, if (f) Color(0x40FFFFFF) else CardLine, shape)
             .billboardFocus(item) { f = it }
             .trackFocus()
@@ -597,7 +597,7 @@ fun LandscapeCard(item: Item, modifier: Modifier, onClick: () -> Unit) {
     }
     Box(
         modifier.aspectRatio(1.55f).graphicsLayer { scaleX = s; scaleY = s }.focusGlow(f, shape).clip(shape)
-            .background(Brush.linearGradient(listOf(colorFor(item).copy(alpha = .75f), Surf2)))
+            .background(remember(item, Surf2) { Brush.linearGradient(listOf(colorFor(item).copy(alpha = .75f), Surf2)) })
             .border(if (f) 2.dp else 1.dp, if (f) Color.White else CardLine, shape)
             .billboardFocus(item) { f = it }
             .trackFocus()
@@ -691,6 +691,12 @@ fun CardRow(
             // transferring another card's focus/animation state to this slot.
             itemsIndexed(visibleCards, key = { i, item ->
                 if (item.id in duplicateCardIds) item.id + "#" + i else item.id
+            }, contentType = { i, item ->
+                when {
+                    item.kind == Kind.LIVE -> "live"
+                    style == CARD_TOP10 && i < 10 -> "ranked"
+                    else -> style
+                }
             }) { i, it ->
                 val fr = if (i == 0) Modifier.focusRequester(firstCard) else Modifier
                 // Up/Down go straight to the row above/below (same column). "Show all" is reached with Right on the last card
@@ -873,7 +879,7 @@ fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, 
     Box(
         mod.graphicsLayer { scaleX = s; scaleY = s }.then(if (clean) Modifier else Modifier.focusGlow(f, shape)).clip(shape)
             // Clean look: a flat surface under the poster (the gradient was painted on every frame and then covered by the image)
-            .then(if (clean) Modifier.background(Surf2) else Modifier.background(Brush.linearGradient(listOf(colorFor(item).copy(alpha = .75f), Surf2))))
+            .then(if (clean) Modifier.background(Surf2) else Modifier.background(remember(item, Surf2) { Brush.linearGradient(listOf(colorFor(item).copy(alpha = .75f), Surf2)) }))
             .border(if (clean && f) 3.dp else 1.dp, if (f) (if (clean) Color.White else Color(0x40FFFFFF)) else CardLine, shape)
     ) {
         // Poster at the bottom, the scene image fades in above it with the progress (no crossfade switch)
@@ -1120,7 +1126,7 @@ fun SpotlightCard(item: Item, modifier: Modifier, onClick: () -> Unit) {
     val img = m?.backdrop?.let { cardBackdrop(it) } ?: m?.poster?.let { cardPoster(it) } ?: item.logo
     Box(
         modifier.aspectRatio(1.78f).graphicsLayer { scaleX = s; scaleY = s }.focusGlow(f, shape).clip(shape)
-            .background(Brush.linearGradient(listOf(colorFor(item).copy(alpha = .75f), Surf2)))
+            .background(remember(item, Surf2) { Brush.linearGradient(listOf(colorFor(item).copy(alpha = .75f), Surf2)) })
             .border(if (f) 3.dp else 0.dp, if (f) Color.White else Color.Transparent, shape)
             .billboardFocus(item) { f = it }
             .trackFocus()

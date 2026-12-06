@@ -117,21 +117,27 @@ object CloudSync {
     }
 
     private fun upload(c: Context, pid: Int, cid: String, files: JSONObject) {
-        // Only over the version this TV last saw: if another TV saved in between, merge instead of overwriting its progress
-        val known = prefs(c).getString(ak(pid, cid), null)
-        // A concurrent update can force a merge. Remember the snapshot we actually uploaded,
-        // not the stale pre-merge argument, or the next sync sees a phantom local change.
-        var uploadedFiles = files
-        val at = if (known != null) dataPatch(c, cid, known, JSONObject().put("v", 1).put("files", files)) ?: run {
-            val (data, _) = dataGet(c, cid) ?: error("Profile changed but could not be reloaded")
-            val cloudFiles = filesOf(data) ?: error("Profile data is missing or too large")
-            val merged = SyncLogic.merge(files, cloudFiles)
-            write(c, pid, merged)
+        // Never replace a row that another device updated between our read and write.
+        // All retries use a compare-and-set against the latest server revision.
+        var candidate = files
+        var known = prefs(c).getString(ak(pid, cid), null)
+        repeat(4) {
+            val at = if (known == null) dataInsert(c, cid, JSONObject().put("v", 1).put("files", candidate))
+                else dataPatch(c, cid, known!!, JSONObject().put("v", 1).put("files", candidate))
+            if (at != null) {
+                prefs(c).edit().putString(hk(pid, cid), SyncLogic.fingerprint(candidate)).putString(ak(pid, cid), at).apply()
+                return
+            }
+            val current = dataGet(c, cid) ?: error("Profile changed but could not be reloaded")
+            val cloudFiles = filesOf(current.first) ?: error("Profile data is missing or too large")
+            // The local player may have saved another position during the network call.
+            candidate = SyncLogic.merge(read(c, pid), cloudFiles)
+            write(c, pid, candidate)
             kotlinx.coroutines.runBlocking { reloadIfActive(c, pid) }
-            uploadedFiles = read(c, pid)
-            dataPut(c, cid, JSONObject().put("v", 1).put("files", uploadedFiles))
-        } else dataPut(c, cid, JSONObject().put("v", 1).put("files", files))
-        prefs(c).edit().putString(hk(pid, cid), SyncLogic.fingerprint(uploadedFiles)).putString(ak(pid, cid), at).apply()
+            candidate = read(c, pid)
+            known = current.second
+        }
+        error("Profile changed repeatedly; will retry on next sync")
     }
 
     private fun get(c: Context, path: String): String {
@@ -150,12 +156,12 @@ object CloudSync {
             ?.let { (it.optJSONObject("data") ?: JSONObject()) to it.optString("updated_at") }
 
     /** Saves the profile's data; returns the server's time of the change. */
-    private fun dataPut(c: Context, cid: String, data: JSONObject): String {
+    private fun dataInsert(c: Context, cid: String, data: JSONObject): String? {
         val t = FofAccount.tokenFor(c) ?: error("signed out")
         val body = JSONObject().put("profile_id", cid).put("data", data).toString()
-        val (code, res) = FofAccount.call("POST", "/rest/v1/fof_profile_data?on_conflict=profile_id", body, t, "resolution=merge-duplicates,return=representation")
+        val (code, res) = FofAccount.call("POST", "/rest/v1/fof_profile_data?on_conflict=profile_id", body, t, "resolution=ignore-duplicates,return=representation")
         if (code !in 200..299) error("HTTP $code")
-        return org.json.JSONArray(res).optJSONObject(0)?.optString("updated_at")?.ifBlank { null } ?: error("no time")
+        return org.json.JSONArray(res).optJSONObject(0)?.optString("updated_at")?.ifBlank { null }
     }
 
     /** Saves only if the row is still at [known]; null = another TV saved first. */

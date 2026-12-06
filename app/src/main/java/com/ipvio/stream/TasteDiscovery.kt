@@ -131,7 +131,9 @@ internal fun DiscoverStep(kind: Kind, pool: Discovery.Pool?, ratings: MutableMap
         val q = query.trim()
         if (q.length < 2) { found = null; return@LaunchedEffect }
         delay(350)
-        found = runCatching { Catalog.search(kind, q) }.getOrDefault(emptyList()).filter { !it.logo.isNullOrBlank() }
+        val result = runCatching { Catalog.search(kind, q) }.getOrDefault(emptyList()).filter { !it.logo.isNullOrBlank() }
+        // A cancelled search may still return from an underlying blocking HTTP client.
+        if (query.trim() == q) found = result
     }
     fun rate(i: Item) {
         val r = DiscoveryLogic.next(ratings[i.id] ?: Discovery.NONE)
