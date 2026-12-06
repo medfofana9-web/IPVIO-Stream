@@ -85,14 +85,6 @@ private fun TeamSide(t: SportData.Team, modifier: Modifier, toRight: Boolean) {
     }
 }
 
-@Composable
-internal fun SourcesTitle(n: Int) {
-    Row(Modifier.padding(top = dpx(6), bottom = dpx(4)), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(dpx(10))) {
-        Text(raw = true, text = "Sources", color = Color.White, fontSize = spx(22), fontWeight = FontWeight.ExtraBold)
-        Text(raw = true, text = "$n found · best first", color = Color(0xFF999999), fontSize = spx(15))
-    }
-}
-
 private fun whyText(h: SportWatch.Hit): String = when (h.why) {
     0 -> "You picked this channel"
     1 -> "TV guide: " + h.show
