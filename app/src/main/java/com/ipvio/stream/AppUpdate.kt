@@ -137,16 +137,37 @@ object AppUpdate {
         if (newer) available = u else remember(c, null)
     }
 
-    /** Download and open the installer; [status] gets progress and result as text. */
+    sealed interface InstallStatus {
+        data class Downloading(val percent: Int) : InstallStatus
+        data object Preparing : InstallStatus
+        data object HandedOff : InstallStatus
+        data class Failed(val message: String) : InstallStatus
+    }
+
+    /** Download and hand off to the Android installer. */
+    suspend fun installUpdate(c: Context, u: UpdateInfo, status: (InstallStatus) -> Unit) {
+        status(InstallStatus.Downloading(-1))
+        val result = download(c, u) { status(InstallStatus.Downloading(it)) }
+        val file = result.getOrElse {
+            if (it is kotlinx.coroutines.CancellationException) throw it
+            status(InstallStatus.Failed(it.message ?: "Download failed"))
+            return
+        }
+        status(InstallStatus.Preparing)
+        val installed = withContext(Dispatchers.IO) { runCatching { install(c, file) }.getOrDefault(false) }
+        status(if (installed) InstallStatus.HandedOff else InstallStatus.Failed(INSTALL_HELP))
+    }
+
+    /** Text status used by the settings and notification views. */
     suspend fun downloadAndInstall(c: Context, u: UpdateInfo, status: (String) -> Unit) {
-        download(c, u) { p -> status(if (p >= 0) "Lade … $p %" else "Lade …") }
-            .onSuccess { f ->
-                status("Installing – Fof TV closes for a moment and opens again with the new version")
-                // Writing the file into the installer takes a moment: off the main thread, so the screen does not freeze
-                val ok = withContext(Dispatchers.IO) { install(c, f) }
-                if (!ok) status(INSTALL_HELP)
-            }
-            .onFailure { status(it.message ?: "Fehler") }
+        installUpdate(c, u) { step ->
+            status(when (step) {
+                is InstallStatus.Downloading -> if (step.percent >= 0) "Lade … ${step.percent} %" else "Lade …"
+                InstallStatus.Preparing -> "Preparing the update…"
+                InstallStatus.HandedOff -> "Continue in the Android installer"
+                is InstallStatus.Failed -> step.message
+            })
+        }
     }
 
     /** Downloads the APK into the cache; [onProgress] delivers percent (0..100) or -1 for unknown size. */
