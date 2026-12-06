@@ -205,7 +205,7 @@ object IntroPrintLogic {
             for (k in recent.indices) { val t = j + k; if (t in template.indices && same(template[t], recent[k])) n++ }
             if (n > bestN) { bestN = n; best = j }
         }
-        return if (bestN * 2 >= heard) best else null
+        return if (bestN * 10 >= heard * 7) best else null
     }
 }
 
@@ -270,11 +270,11 @@ object IntroTap : TeeAudioProcessor.AudioBufferSink {
         decim = (sampleRateHz / 8000).coerceAtLeast(1)
         rateEff = sampleRateHz / decim
         ext = if (key != null) IntroPrintLogic.Extractor(rateEff) else null
-        acc = 0f; accN = 0; frames = 0; anchorMs = Long.MIN_VALUE; pendingN = 0
+        acc = 0f; accN = 0; frames = 0; anchorMs = Long.MIN_VALUE; pendingN = 0; maxIdx = -1
     }
 
     @Synchronized override fun handleBuffer(buffer: ByteBuffer) {
-        if (key == null) return
+        if (key == null || (anchorMs != Long.MIN_VALUE && anchorMs + frames * IntroPrintLogic.HOP_MS >= print.size.toLong() * IntroPrintLogic.HOP_MS)) return
         val e = ext ?: IntroPrintLogic.Extractor(rateEff.coerceAtLeast(8000)).also { ext = it }
         val pcm16 = encoding == C.ENCODING_PCM_16BIT
         if (!pcm16 && encoding != C.ENCODING_PCM_FLOAT) return

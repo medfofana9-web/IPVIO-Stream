@@ -1753,7 +1753,8 @@ async function playVlc(item, startS) {
     const captionId = String(Date.now()) + ':' + Math.random();
     const ctl = new AbortController(), timer = setTimeout(()=>ctl.abort(),15000);
     const offset=Number(store.get(captionOffsetKey(item),0))||0;
-    const playing = nat.playVlc({ url: item.url, title: item.title || '', sub: item.sub || '', start: startS != null ? startS : (item.start || 0) / 1000, captionId, captions: captionsOn(), captionOffset: offset });
+    const ep=episodeSkipIdentity(item.req);
+    const playing = nat.playVlc({ url: item.url, title: item.title || '', sub: item.sub || '', start: startS != null ? startS : (item.start || 0) / 1000, captionId, captions: captionsOn(), captionOffset: offset, introImdb: ep&&ep.id||'', introSeason: ep&&ep.season||0, introEpisode: ep&&ep.episode||0 });
     if (captionsOn() && typeof nat.setVlcCaptions === 'function') lookupEnglish(item,ctl.signal).then(cues=>{
       if(cur===item && cues.length) return nat.setVlcCaptions({captionId,cuesJson:JSON.stringify(cues)});
     }).catch(()=>{});
@@ -2099,7 +2100,60 @@ if (V.textTracks && V.textTracks.addEventListener) {
   V.textTracks.addEventListener('removetrack', updateEmbeddedCaptions);
 }
 V.addEventListener('loadedmetadata', updateEmbeddedCaptions);
-function stopEngines() { clearSubtitles(); clearTimeout(V.wt); clearTimeout(V.sndT); if (hls) { hls.destroy(); hls = null; } if (mts) { try { mts.destroy(); } catch (e) {} mts = null; } V.removeAttribute('src'); V.load(); }
+// Intro/recap controls share validated episode markers; a manual seek never becomes metadata.
+function cleanSkipWindow(raw,durationMs,kind) {
+  if(!raw||raw.start_ms==null||raw.end_ms==null||!Number.isFinite(durationMs)||durationMs<=0)return null;
+  const start=Number(raw.start_ms),end=Number(raw.end_ms),confidence=raw.confidence==null?1:Number(raw.confidence);
+  if(!Number.isFinite(start)||!Number.isFinite(end)||!Number.isFinite(confidence)||confidence<0.7||confidence>1||start<0||end>durationMs||end-start<5000||end-start>(kind==='recap'?240000:180000)||start>durationMs*(kind==='recap'?0.35:0.5))return null;
+  return {kind,start,end};
+}
+function episodeSkipIdentity(req) {
+  return req&&req.type==='series'&&/^tt\d+$/.test(req.id||'')&&Number.isInteger(+req.season)&&+req.season>0&&Number.isInteger(+req.episode)&&+req.episode>0?{id:req.id,season:+req.season,episode:+req.episode}:null;
+}
+function activeSkipWindow(windows,pos) { return windows.find(w=>pos>=w.start&&pos<w.end-1000)||null; }
+const introPill=document.createElement('button');
+introPill.className='fof-intro-pill hidden';introPill.type='button';introPill.setAttribute('aria-label','Skip intro');
+$('#player').appendChild(introPill);
+let introLookup=null,introWindows=[],introItem=null,introDuration=0,introUndo=null;
+function resetIntro() {
+  if(introLookup)introLookup.abort();introLookup=null;introWindows=[];introItem=null;introDuration=0;introUndo=null;
+  introPill.classList.add('hidden');
+}
+function updateIntro() {
+  if(!cur||cur.live||!episodeSkipIdentity(cur.req)||$('#player').classList.contains('hidden')||$('#player').classList.contains('mini')||!Number.isFinite(V.duration)||V.seeking){introPill.classList.add('hidden');return;}
+  const w=activeSkipWindow(introWindows,V.currentTime*1000);
+  const undo=introUndo&&Date.now()<introUndo.until;
+  introPill.textContent=w?(w.kind==='recap'?'Skip Recap':'Skip Intro'):undo?'Undo skip':'';
+  introPill.classList.toggle('hidden',!w&&!undo);
+}
+async function fetchIntroWindows(item) {
+  const ep=episodeSkipIdentity(item.req),duration=V.duration;
+  if(!ep||!Number.isFinite(duration)||duration<=0||item!==cur)return;
+  if(introItem===item&&Math.abs(introDuration-duration)<3)return;
+  if(introLookup)introLookup.abort();
+  introItem=item;introDuration=duration;introWindows=[];introUndo=null;
+  const ctl=introLookup=new AbortController(),timeout=setTimeout(()=>ctl.abort(),8000);
+  try{
+    const params=new URLSearchParams({imdb_id:ep.id,season:ep.season,episode:ep.episode,duration:Math.round(duration)});
+    const r=await fetch('https://api.skipdb.tv/api/segments?'+params,{signal:ctl.signal,credentials:'omit',referrerPolicy:'no-referrer'});
+    if(!r.ok)return;
+    const j=await r.json(),g=j.segments||j;
+    if(cur!==item||introLookup!==ctl)return;
+    introWindows=['recap','intro'].map(k=>cleanSkipWindow(g[k],V.duration*1000,k)).filter(Boolean);
+    updateIntro();
+  }catch(e){}finally{clearTimeout(timeout);}
+}
+introPill.onclick=()=>{
+  if(!cur||cur!==introItem||V.seeking)return;
+  const w=activeSkipWindow(introWindows,V.currentTime*1000);
+  if(w&&w.end<=V.duration*1000){introUndo={pos:V.currentTime,until:Date.now()+12000};V.currentTime=w.end/1000;updateIntro();setTimeout(updateIntro,12000);}
+  else if(introUndo&&Date.now()<introUndo.until){const at=introUndo.pos;introUndo=null;V.currentTime=at;updateIntro();}
+};
+V.addEventListener('loadedmetadata',()=>{if(cur)fetchIntroWindows(cur);});
+V.addEventListener('durationchange',()=>{if(cur)fetchIntroWindows(cur);});
+V.addEventListener('timeupdate',updateIntro);
+V.addEventListener('seeked',updateIntro);
+function stopEngines() { resetIntro(); clearSubtitles(); clearTimeout(V.wt); clearTimeout(V.sndT); if (hls) { hls.destroy(); hls = null; } if (mts) { try { mts.destroy(); } catch (e) {} mts = null; } V.removeAttribute('src'); V.load(); }
 function msg(t) { const m = $('#pl-msg'); if (!t) return m.classList.add('hidden'); m.textContent = t; m.classList.remove('hidden'); }
 function play(item) {
   if (castTV && item.live && !item.here) return castLive(item);

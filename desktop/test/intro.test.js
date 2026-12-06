@@ -1,0 +1,10 @@
+const fs=require('fs'),path=require('path'),vm=require('vm'),assert=require('assert');
+const src=fs.readFileSync(path.join(__dirname,'../renderer/app.js'),'utf8');
+const grab=name=>src.match(new RegExp('function '+name+'\\([^\\n]*\\) \\{[\\s\\S]*?\\n\\}'))[0];
+const ctx={};vm.createContext(ctx);
+vm.runInContext(['cleanSkipWindow','episodeSkipIdentity'].map(grab).join('\n')+'\nfunction activeSkipWindow(windows,pos) { return windows.find(w=>pos>=w.start&&pos<w.end-1000)||null; }',ctx);
+const w=ctx.cleanSkipWindow({start_ms:45000,end_ms:100000,confidence:.9},1800000,'intro');
+assert.equal(w.end,100000);assert.equal(ctx.activeSkipWindow([w],45000),w);assert.equal(ctx.activeSkipWindow([w],100000),null);
+for(const raw of [{start_ms:null,end_ms:90000},{start_ms:-1,end_ms:60000},{start_ms:0,end_ms:60000,confidence:.2},{start_ms:900000,end_ms:950000},{start_ms:0,end_ms:900000}])assert.equal(ctx.cleanSkipWindow(raw,1000000,'intro'),null);
+assert.equal(ctx.episodeSkipIdentity({type:'movie',id:'tt12345'}),null);assert.equal(ctx.episodeSkipIdentity({type:'series',id:'tt12345',season:2,episode:4}).episode,4);
+console.log('intro markers: passed');

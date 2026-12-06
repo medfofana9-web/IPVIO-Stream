@@ -359,3 +359,6 @@ input { font: inherit; }
 @keyframes shimmer { from { background-position: 100% 0; } to { background-position: -50% 0; } }
 @keyframes panelIn { from { transform: translateX(40px); opacity: 0; } to { transform: none; opacity: 1; } }
 @keyframes bgIn { from { opacity: 0; } to { opacity: 1; } }
+
+/* Verified episode skip / undo stays visible even when ordinary controls fade. */
+.fof-intro-pill{position:absolute;right:max(28px,env(safe-area-inset-right));bottom:clamp(120px,22%,190px);z-index:75;border:1px solid #ffffff40;background:#171717e8;color:white;border-radius:8px;padding:12px 20px;font:600 15px system-ui;box-shadow:0 4px 24px #0005;cursor:pointer;touch-action:manipulation}.fof-intro-pill:hover,.fof-intro-pill:focus-visible{background:#fff;color:#111}.fof-intro-pill.hidden,#player.mini .fof-intro-pill{display:none!important}

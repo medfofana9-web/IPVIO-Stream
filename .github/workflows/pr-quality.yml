@@ -62,6 +62,7 @@ jobs:
           node desktop/test/recovery.test.js
           node desktop/test/resume-outbox.test.js
           node desktop/test/subtitles.test.js
+          node desktop/test/intro.test.js
 
   ios-compile:
     runs-on: macos-15
