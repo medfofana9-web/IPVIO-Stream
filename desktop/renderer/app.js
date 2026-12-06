@@ -1748,13 +1748,14 @@ async function playVlc(item, startS) {
   const nat = window.Capacitor.Plugins && window.Capacitor.Plugins.FofNative;
   if (!nat || !nat.playVlc) return fail('This source does not play on the iPhone (format). Trying the next one.');
   if (cur && !cur.live) saveResume(true);
+  trackIntroSource(item);
   cur = item; window.__fofNativePlaying = true; stopEngines(); starting(false); $('#player').classList.add('hidden');
   try {
     const captionId = String(Date.now()) + ':' + Math.random();
     const ctl = new AbortController(), timer = setTimeout(()=>ctl.abort(),15000);
     const offset=Number(store.get(captionOffsetKey(item),0))||0;
     const ep=episodeSkipIdentity(item.req);
-    const playing = nat.playVlc({ url: item.url, title: item.title || '', sub: item.sub || '', start: startS != null ? startS : (item.start || 0) / 1000, captionId, captions: captionsOn(), captionOffset: offset, introImdb: ep&&ep.id||'', introSeason: ep&&ep.season||0, introEpisode: ep&&ep.episode||0 });
+    const playing = nat.playVlc({ url: item.url, title: item.title || '', sub: item.sub || '', start: startS != null ? startS : (item.start || 0) / 1000, captionId, captions: captionsOn(), captionOffset: offset, introImdb: canUseEpisodeMarkers(item) ? ep?.id || '' : '', introSeason: ep&&ep.season||0, introEpisode: ep&&ep.episode||0 });
     if (captionsOn() && typeof nat.setVlcCaptions === 'function') lookupEnglish(item,ctl.signal).then(cues=>{
       if(cur===item && cues.length) return nat.setVlcCaptions({captionId,cuesJson:JSON.stringify(cues)});
     }).catch(()=>{});
@@ -2115,6 +2116,13 @@ const introPill=document.createElement('button');
 introPill.className='fof-intro-pill hidden';introPill.type='button';introPill.setAttribute('aria-label','Skip intro');
 $('#player').appendChild(introPill);
 let introLookup=null,introWindows=[],introItem=null,introDuration=0,introUndo=null;
+let introEpisodeKey='', introPrimaryUrl='';
+function trackIntroSource(item) {
+  const ep=episodeSkipIdentity(item.req);
+  const key=ep ? `${ep.id}:${ep.season}:${ep.episode}` : '';
+  if(key!==introEpisodeKey){introEpisodeKey=key;introPrimaryUrl=item.url;}
+}
+function canUseEpisodeMarkers(item) { return !!introEpisodeKey && introPrimaryUrl===item.url; }
 function resetIntro() {
   if(introLookup)introLookup.abort();introLookup=null;introWindows=[];introItem=null;introDuration=0;introUndo=null;
   introPill.classList.add('hidden');
@@ -2134,6 +2142,7 @@ async function fetchIntroWindows(item) {
   if(introItem===item&&Math.abs(introDuration-duration)<3)return;
   if(introLookup)introLookup.abort();
   introItem=item;introDuration=duration;introWindows=[];introUndo=null;
+  if(!canUseEpisodeMarkers(item)){updateIntro();return;}
   const ctl=introLookup=new AbortController(),timeout=setTimeout(()=>ctl.abort(),8000);
   try{
     const params=new URLSearchParams({imdb_id:ep.id,season:ep.season,episode:ep.episode,duration:Math.round(duration)});
@@ -2165,6 +2174,7 @@ function play(item) {
   clearInterval(endOfTitle.t); const pe = $('#pl-end'); if (pe) pe.remove();
   clearTimeout(trailerIn.t); document.querySelectorAll('iframe.trailer').forEach(f => f.remove()); trailerIn.on = false;
   finishStall(); playbackHealth.starts++; playStartedAt=performance.now(); firstPicture=false;
+  trackIntroSource(item);
   cur = item; window.__fofNativePlaying = false; playTok++; stopEngines(); msg(''); frozenFor = 0; reconnects = 0; lastT = -1; vodWait = 0; vodFrozenFor = 0; vodLast = -1; lastSave = 0;
   if (!item.keepStart) starting(false);
   $('#player').classList.remove('mini');
