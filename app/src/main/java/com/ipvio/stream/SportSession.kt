@@ -135,8 +135,9 @@ object SportSession {
         runCatching { SportWatch.prewarm(live) }
         val others = SportFeed.latest.values.filter { it.state == 1 && it.key != start.key }
             .sortedWith(compareBy({ it.league }, { it.start })).take(30)
-        val usedIds = first.mapTo(HashSet()) { it.id }
-        val usedUrls = first.mapTo(HashSet()) { it.url }
+        val known = (first + SportWatch.channels(SportFeed.latest[start.key] ?: start, live)).distinctBy { it.url }
+        val usedIds = known.mapTo(HashSet()) { it.id }
+        val usedUrls = known.mapTo(HashSet()) { it.url }
         val feeds = LinkedHashMap<String, List<Item>>()
         for (game in others) {
             val channels = SportWatch.channels(game, live).filter { it.id !in usedIds && it.url !in usedUrls }
@@ -145,6 +146,8 @@ object SportSession {
             feeds[game.key] = channels
         }
         kotlinx.coroutines.withContext(Dispatchers.Main) {
+            cands[start.key] = known
+            known.forEach { gameOfCh.putIfAbsent(it.id, start.key) }
             for ((key, channels) in feeds) {
                 cands[key] = channels
                 pick.putIfAbsent(key, channels.first())
@@ -157,6 +160,21 @@ object SportSession {
 
     /** Up/Down list: one channel per live game. */
     fun zapList(): List<Item> = order.mapNotNull { pick[it] }
+
+    /** Anchor remote navigation to the selected game even when its current feed failed. */
+    fun adjacent(chId: String, direction: Int): Item? {
+        val gameKey = gameOfCh[chId] ?: return null
+        val games = order.filter { pick.containsKey(it) }
+        val index = games.indexOf(gameKey)
+        if (index < 0 || games.size < 2) return null
+        return pick[games[Math.floorMod(index + direction, games.size)]]
+    }
+
+    fun retry(chId: String) {
+        val gameKey = gameOfCh[chId] ?: return
+        cands[gameKey].orEmpty().forEach { failed.remove(it.id) }
+        autoTries.remove(gameKey)
+    }
 
     fun game(chId: String?): SportData.Game? = chId?.let { gameOfCh[it] }?.let { SportFeed.latest[it] }
 
@@ -181,7 +199,7 @@ object SportSession {
         autoTries[k] = (autoTries[k] ?: 0) + 1
         val failedUrl = cands[k]?.firstOrNull { it.id == chId }?.url
         val n = cands[k]?.firstOrNull { it.id !in failed && it.url != failedUrl && !DeadLinks.isDead(it.url) }
-        if (n == null) { pick.remove(k); return null }
+        if (n == null) return null
         pick[k] = n
         return n
     }
@@ -290,7 +308,7 @@ fun GameStreamPicker(title: String, streams: List<Item>, currentId: String?, onP
                 .border(1.dp, Color(0x33FFFFFF), shape).padding(14.dp)
         ) {
             Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, raw = true, modifier = Modifier.padding(start = 6.dp, bottom = 4.dp))
-            OptionRow("Wrong game? Try another source", false, Modifier) { onWrongGame() }
+            OptionRow("Wrong game? Try another source", false, if (streams.isEmpty()) Modifier.focusRequester(fr) else Modifier) { onWrongGame() }
             Text(if (loading) "Matchup sources  ·  finding more…" else "Matchup sources", color = Color(0x99FFFFFF), fontSize = 14.sp, raw = true, modifier = Modifier.padding(start = 6.dp, bottom = 10.dp))
             androidx.compose.foundation.lazy.LazyColumn(state = androidx.compose.foundation.lazy.rememberLazyListState(maxOf(start - 2, 0))) {
                 items(streams.size) { i ->
