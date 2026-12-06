@@ -162,7 +162,7 @@ object SportSession {
         kotlinx.coroutines.withContext(Dispatchers.Main) {
             val existing = cands[start.key] ?: return@withContext
             val used = cands.values.flatten().mapTo(HashSet()) { it.url }
-            val extra = found.filter { it.id !in gameOfCh && used.add(it.url) }
+            val extra = found.filter { !gameOfCh.containsKey(it.id) && used.add(it.url) }
             if (extra.isNotEmpty()) {
                 cands[start.key] = existing + extra
                 extra.forEach { gameOfCh[it.id] = start.key }
