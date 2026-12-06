@@ -75,6 +75,9 @@ object StallLogic {
 
 /** Subtitle automation and language codes. */
 object TrackLogic {
+
+    fun initialSubtitleMode(saved: Int?): Int = saved?.coerceIn(0, 2) ?: SUB_ALWAYS
+
     const val SUB_OFF = 0
     const val SUB_ALWAYS = 1
     /** Only if the audio track is not in a language the person understands. */

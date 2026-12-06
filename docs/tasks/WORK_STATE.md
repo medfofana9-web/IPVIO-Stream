@@ -1,5 +1,26 @@
 # Work state
 
+## 5 Dec 2026 – playback, buffering and subtitle pass (PR #120, branch codex/premium-playback-reliability)
+- Codex (ChatGPT) commits 5839570..5b827bd: bounded live recovery (`LiveRecoveryBudget`, 3 tries, refilled after 60 s
+  of playback, then another feed or a clear message), stalled movies restart at their position, English subtitles by
+  default, shared/cancelled addon lookups, playlist refresh deferred during playback, first-frame crumb.
+- Claude bd0ffb5: confirmed that `applySubDelay` wrote a moved SRT copy and called `setMediaItem` + `prepare()` for every
+  timing nudge, "Sync to a line" and the automatic voice sync (75-150 s into nearly every movie). Online subtitles are
+  now drawn by an app layer (`SubOverlayLogic`, SubtitleView tagged `fof_sub_layer` inside the PlayerView) with offset
+  and stretch applied on screen; the files stay in the player's list for the menu and track memory. Only the first
+  attach still reopens the stream (needed for the file list and for the sync's audio start point). `OnlineSubs.shifted`
+  removed. "Sync to a line" now works in the file's own timing (`SubOverlayLogic.fileTime`), which also fixes a
+  double-counted offset when a delay was already set.
+- Claude bd0ffb5: confirmed the learned buffer level was read only when the player was built (`Mem.loadControl` in
+  `remember`). `AdaptiveLoadControl` (Mem.kt) adds 4 s / 8 s to the restart wait after the 2nd / 3rd stall of the current
+  VOD title (`BufferLogic.stallBoostMs`), automatic buffer mode only, not live; the byte cap still lets playback start.
+- Claude 3ed04b3: subtitles in the wanted language and English looked up and downloaded while the video starts; the
+  post-ready wait before matching cut from 1.5 s to 0.7 s.
+- Not changed on purpose: the 28/40 MB byte cap on 2-3 GB TVs (#68). On the onn 4K this holds only ~6-9 s of a 4K
+  stream; raising it needs a memory measurement on the device first.
+- Ran: CI pr-quality (Compose state check, full unit suite, debug APK) on bd0ffb5. Emulator playback/launch dispatched
+  on 3ed04b3. Not run: onn 4K / Fire TV hardware.
+
 ## 4 Dec 2026 – daily auto-report run
 - #111 (1.3.316, onn, "live 4.6s", steps only 1.6 s): the first feed sent nothing for 3 s and the player tried another
   feed of the channel (`PlayerScreen.kt` live other feed, `LiveDeadLogic.ALT_MS`) without `StartTrace.failover()`, so

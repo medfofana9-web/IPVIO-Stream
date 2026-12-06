@@ -67,12 +67,12 @@ object BufferLogic {
     /**
      * Byte limit of the buffer. The time targets (20-60 s) only work if the byte limit leaves room for them: a 4K movie
      * with 40 Mbit/s is 5 MB per second, so 14 MB hold barely 3 s and the player stalls on every small network hiccup.
-     * So the limit grows with the Java heap (12 %, at most [maxBytes]) but never drops below the planned value. -1 = no limit of our own.
+     * So the limit grows with the Java heap (12 %, at most [maxBytes]) and honors the device cap even after learning scales the planned value. -1 = use Media3 defaults.
      */
     fun byteLimit(planned: Int, maxHeapBytes: Long, maxBytes: Long = 64L * 1024 * 1024): Int {
         if (planned <= 0) return planned
         val share = minOf(maxHeapBytes / 100 * 12, maxBytes)
-        return maxOf(planned.toLong(), share).toInt()
+        return maxOf(planned.toLong(), share).coerceAtMost(maxBytes).toInt()
     }
 
     /**
@@ -86,6 +86,17 @@ object BufferLogic {
     const val LEARN_TTL_MS = 3L * 86_400_000L
     fun learnedNow(learned: Int, learnedAtMs: Long, nowMs: Long): Int =
         if (learned <= 0 || learnedAtMs <= 0L || nowMs < learnedAtMs || nowMs - learnedAtMs >= LEARN_TTL_MS) 0 else learned
+
+    /**
+     * Extra wait after a stall for the movie or episode playing now ([AdaptiveLoadControl]): none for the first stall
+     * (a single hiccup), 4 s after the second and 8 s after the third within [StallLogic.WINDOW]. Only in the automatic
+     * buffer mode (a size chosen by hand is kept) and never for live channels, where a longer wait means a later picture.
+     */
+    fun stallBoostMs(stallsInWindow: Int, live: Boolean, mode: Int): Int =
+        if (live || mode != 0) 0 else when { stallsInWindow >= 3 -> 8_000; stallsInWindow == 2 -> 4_000; else -> 0 }
+
+    /** Whether the extra wait applies to this start decision (only when restarting after a stall, not for HLS live edges). */
+    fun holdLonger(rebuffering: Boolean, extraUs: Long, liveOffset: Boolean): Boolean = rebuffering && extraUs > 0 && !liveOffset
 
     /** [base] = (min ms, max ms, start ms, rebuffer ms, byte limit or -1). */
     fun scale(base: IntArray, level: Int): IntArray {

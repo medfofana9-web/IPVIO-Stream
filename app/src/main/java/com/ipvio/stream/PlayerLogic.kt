@@ -292,3 +292,35 @@ object PlayerRecoveryLogic {
     /** Pause before network try [n] (1-based): 1, 2, 4, 8 s, then 15 s. */
     fun backoffMs(n: Int): Long = minOf(1000L shl (n - 1).coerceIn(0, 4), 15_000L)
 }
+
+/**
+ * Reconnect budget of a live feed: 3 tries in a row that never get the picture back, then another feed or a clear
+ * message. A reconnect that plays again for [REFILL_MS] refills the budget: many IPTV feeds end the connection every
+ * few seconds to minutes and come back each time, and those must keep playing like on a receiver (the playback test's
+ * "live-drop" channel ends every 15 s). Only a feed that keeps failing without playing runs out.
+ */
+internal class LiveRecoveryBudget {
+    companion object { const val REFILL_MS = 10_000L }
+    private var attempts = 0
+    private var playingSince: Long? = null
+
+    fun observe(now: Long, playing: Boolean) {
+        if (!playing) {
+            playingSince = null
+            return
+        }
+        val since = playingSince ?: now.also { playingSince = it }
+        if (now - since >= REFILL_MS) attempts = 0
+    }
+
+    fun nextDelay(): Long? {
+        playingSince = null
+        if (attempts >= 3) return null
+        return PlayerRecoveryLogic.backoffMs(++attempts)
+    }
+
+    fun reset() {
+        attempts = 0
+        playingSince = null
+    }
+}

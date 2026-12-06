@@ -55,7 +55,8 @@ object AppSettings {
     /** Subtitle language ("" = same as the app). Whether they are on is controlled by [subMode]. */
     var subLang by mutableStateOf("")
     /** [TrackLogic.SUB_OFF], [TrackLogic.SUB_ALWAYS] or [TrackLogic.SUB_FOREIGN]. */
-    var subMode by mutableIntStateOf(TrackLogic.SUB_OFF)
+    var subMode by mutableIntStateOf(TrackLogic.SUB_ALWAYS)
+    private var defaultVodSubs by mutableStateOf(true)
     /** Prefer subtitles for the hard of hearing (CC/SDH). */
     var ccPref by mutableStateOf(false)
     var skipIntro by mutableStateOf(true)
@@ -108,8 +109,10 @@ object AppSettings {
         audioLang = p.getString("audio_lang", "en") ?: "en"
         audioLang2 = p.getString("audio_lang2", "") ?: ""
         subLang = p.getString("sub_lang", "") ?: ""
-        // Before: subtitle language empty = off. Derive from that without a new setting.
-        subMode = if (p.contains("sub_mode")) p.getInt("sub_mode", 0).coerceIn(0, 2) else if (subLang.isEmpty()) TrackLogic.SUB_OFF else TrackLogic.SUB_ALWAYS
+        val savedSubMode = if (p.contains("sub_mode")) p.getInt("sub_mode", 0) else null
+        defaultVodSubs = savedSubMode == null && subLang.isEmpty()
+        if (defaultVodSubs) subLang = "en"
+        subMode = TrackLogic.initialSubtitleMode(savedSubMode)
         ccPref = p.getBoolean("cc_pref", false)
         skipIntro = p.getBoolean("skip_intro", true)
         skipRecap = p.getBoolean("skip_recap", true)
@@ -340,15 +343,28 @@ object AppSettings {
             .putInt("sub_bg", bg).putInt("sub_edge", edge).apply()
     }
 
-    fun setLangs(c: Context, audio: String, sub: String) {
-        audioLang = audio; subLang = sub
-        prefs(c).edit().putString("audio_lang", audio).putString("sub_lang", sub).apply()
+    fun setAudioLanguage(c: Context, audio: String) {
+        audioLang = audio
+        prefs(c).edit().putString("audio_lang", audio).apply()
     }
 
-    fun setTrackExtra(c: Context, audio2: String, mode: Int, cc: Boolean) {
-        audioLang2 = audio2; subMode = mode.coerceIn(0, 2); ccPref = cc
-        prefs(c).edit().putString("audio_lang2", audio2).putInt("sub_mode", subMode).putBoolean("cc_pref", cc).apply()
+    fun setSubtitleLanguage(c: Context, sub: String) {
+        subLang = sub
+        setSubtitleMode(c, subMode)
     }
+
+    fun setTrackExtra(c: Context, audio2: String, cc: Boolean) {
+        audioLang2 = audio2; ccPref = cc
+        prefs(c).edit().putString("audio_lang2", audio2).putBoolean("cc_pref", cc).apply()
+    }
+
+    fun setSubtitleMode(c: Context, mode: Int) {
+        defaultVodSubs = false
+        subMode = mode.coerceIn(0, 2)
+        prefs(c).edit().putInt("sub_mode", subMode).putString("sub_lang", subLang).apply()
+    }
+
+    fun subtitleMode(live: Boolean): Int = if (live && defaultVodSubs) TrackLogic.SUB_OFF else subMode
 
     /** Subtitle language that applies: the configured one or the app's. */
     fun subLangEffective(): String = subLang.ifEmpty { Lang.code() }

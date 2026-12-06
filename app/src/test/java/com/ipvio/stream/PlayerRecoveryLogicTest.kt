@@ -34,4 +34,48 @@ class PlayerRecoveryLogicTest {
         assertFalse(PlayerRecoveryLogic.askInternet(5, online = false, live = false))
         assertFalse(PlayerRecoveryLogic.askInternet(5, online = true, live = true))
     }
+
+    @Test fun liveRecoveryStopsAfterThreeAttemptsAcrossShortReadySpells() {
+        val budget = LiveRecoveryBudget()
+        assertEquals(1000L, budget.nextDelay())
+        budget.observe(1_000, playing = true)
+        budget.observe(50_000, playing = false)
+        assertEquals(2000L, budget.nextDelay())
+        assertEquals(4000L, budget.nextDelay())
+        assertEquals(null, budget.nextDelay())
+    }
+
+    @Test fun tenSecondsOfPlaybackOrExplicitResetRestoresLiveRecovery() {
+        val budget = LiveRecoveryBudget()
+        repeat(3) { budget.nextDelay() }
+        budget.observe(10_000, playing = true)
+        budget.observe(19_999, playing = true)
+        // Just under 10 s of picture is not enough
+        assertEquals(null, budget.nextDelay())
+        budget.observe(30_000, playing = true)
+        budget.observe(40_000, playing = true)
+        assertEquals(1000L, budget.nextDelay())
+        budget.reset()
+        assertEquals(1000L, budget.nextDelay())
+    }
+
+    /** A provider that ends the connection every 15 s but comes back each time keeps playing (playback test "live-drop"). */
+    @Test fun feedThatDropsEvery15SecondsNeverRunsOut() {
+        val budget = LiveRecoveryBudget()
+        var t = 0L
+        repeat(40) {
+            budget.observe(t, playing = true)
+            budget.observe(t + 15_000, playing = true)
+            budget.observe(t + 15_000, playing = false)
+            assertEquals(1000L, budget.nextDelay())
+            t += 16_000
+        }
+    }
+
+    @Test fun subtitleDefaultDoesNotOverrideSavedModes() {
+        assertEquals(TrackLogic.SUB_ALWAYS, TrackLogic.initialSubtitleMode(null))
+        assertEquals(TrackLogic.SUB_OFF, TrackLogic.initialSubtitleMode(TrackLogic.SUB_OFF))
+        assertEquals(TrackLogic.SUB_FOREIGN, TrackLogic.initialSubtitleMode(TrackLogic.SUB_FOREIGN))
+    }
+
 }

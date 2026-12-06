@@ -67,7 +67,7 @@ object Mem {
         else -> intArrayOf(30_000, 60_000, 1_500, 8_000, -1)
     }
 
-    fun loadControl(ctx: Context, live: Boolean = false): DefaultLoadControl {
+    fun loadControl(ctx: Context, live: Boolean = false): AdaptiveLoadControl {
         val base = bufferPlan(tier(ctx))
         val lvl = BufferLogic.level(AppSettings.bufferMode, AppSettings.bufferLearned)
         val p = BufferLogic.scale(base, lvl)
@@ -77,7 +77,7 @@ object Mem {
         // TVs with 3 GB or less: the buffer grows to 40 MB at most (64 MB counted against the large heap, #68)
         val bytes = BufferLogic.byteLimit(p[4], planHeap(), if (tier(ctx) <= 1) 40L * 1024 * 1024 else 64L * 1024 * 1024)
         if (bytes > 0) b.setTargetBufferBytes(bytes).setPrioritizeTimeOverSizeThresholds(false)
-        return b.build()
+        return AdaptiveLoadControl(b.build())
     }
 
     /** True if the app's Java memory is used by more than [limit] (background work then stops instead of crashing). */
@@ -114,8 +114,7 @@ object CrashLog {
                 val own = root.stackTrace.filter { it.className.startsWith("com.ipvio") }.take(4)
                 val frames = (own.ifEmpty { root.stackTrace.take(3).toList() })
                     .joinToString(" < ") { (it.fileName ?: it.className.substringAfterLast('.')) + ":" + it.lineNumber }
-                val kind = root.javaClass.simpleName + (if (root is OutOfMemoryError) " (Speicher voll)" else "") +
-                    (root.message?.take(140)?.let { ": $it" } ?: "")
+                val kind = root.javaClass.simpleName + (if (root is OutOfMemoryError) " (Speicher voll)" else "")
                 // Report details (key "details", next to "last"): raw frames for retracing, thread, outer exception, context
                 val details = runCatching {
                     listOf("raw: " + FreezeLogic.raw(root.stackTrace.toList(), 10), "thread " + t.name.take(30),
@@ -234,5 +233,50 @@ object CrashLog {
         sp.edit().putBoolean("shown", true).apply()
         if (System.currentTimeMillis() - at > 30 * 60_000L) return null
         return sp.getString("last", null)
+    }
+}
+
+/**
+ * The player's buffer rules plus a wait that can grow during this playback. The learned buffer level (see
+ * [BufferLogic.level]) is read only when the player is built, so before this a movie that kept stalling stayed on the
+ * same short restart wait until the player was opened again. [extraRebufferMs] makes the player wait for that much more
+ * picture after a stall before it plays on, which stops the "stall, play one second, stall again" pattern on a slow
+ * connection. The byte limit for the device is unchanged: when the buffer is full by size, playback still starts, so
+ * this never needs more memory and never waits forever. Live start (first picture) is unaffected.
+ */
+class AdaptiveLoadControl(private val base: DefaultLoadControl) : androidx.media3.exoplayer.LoadControl by base {
+    @Volatile var extraRebufferMs: Int = 0
+
+    // Forwarded by hand as well as by delegation: these are the calls the player makes (Java default methods)
+    override fun onPrepared(playerId: androidx.media3.exoplayer.analytics.PlayerId) = base.onPrepared(playerId)
+    override fun onTracksSelected(
+        parameters: androidx.media3.exoplayer.LoadControl.Parameters,
+        trackGroups: androidx.media3.exoplayer.source.TrackGroupArray,
+        trackSelections: Array<out androidx.media3.exoplayer.trackselection.ExoTrackSelection?>
+    ) = base.onTracksSelected(parameters, trackGroups, trackSelections)
+    override fun onStopped(playerId: androidx.media3.exoplayer.analytics.PlayerId) = base.onStopped(playerId)
+    override fun onReleased(playerId: androidx.media3.exoplayer.analytics.PlayerId) = base.onReleased(playerId)
+    override fun getAllocator(playerId: androidx.media3.exoplayer.analytics.PlayerId): androidx.media3.exoplayer.upstream.Allocator =
+        base.getAllocator(playerId)
+    override fun getBackBufferDurationUs(playerId: androidx.media3.exoplayer.analytics.PlayerId): Long = base.getBackBufferDurationUs(playerId)
+    override fun retainBackBufferFromKeyframe(playerId: androidx.media3.exoplayer.analytics.PlayerId): Boolean =
+        base.retainBackBufferFromKeyframe(playerId)
+    override fun shouldContinueLoading(parameters: androidx.media3.exoplayer.LoadControl.Parameters): Boolean =
+        base.shouldContinueLoading(parameters)
+
+    override fun shouldStartPlayback(parameters: androidx.media3.exoplayer.LoadControl.Parameters): Boolean {
+        val extraUs = extraRebufferMs * 1000L
+        if (!BufferLogic.holdLonger(parameters.rebuffering, extraUs, parameters.targetLiveOffsetUs != androidx.media3.common.C.TIME_UNSET)) {
+            return base.shouldStartPlayback(parameters)
+        }
+        // Same decision with less picture counted: the time rule then needs [extraRebufferMs] more, the size rule is untouched
+        val p = parameters
+        return base.shouldStartPlayback(
+            androidx.media3.exoplayer.LoadControl.Parameters(
+                p.playerId, p.timeline, p.mediaPeriodId, p.playbackPositionUs,
+                (p.bufferedDurationUs - extraUs).coerceAtLeast(0L), p.playbackSpeed, p.playWhenReady, p.rebuffering,
+                p.targetLiveOffsetUs, p.lastRebufferRealtimeMs
+            )
+        )
     }
 }

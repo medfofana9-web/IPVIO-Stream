@@ -165,7 +165,11 @@ fun SearchScreen(
     // channels and what is on TV. Each source loads on its own after a short typing pause; a slow one never holds up the rest.
     SportLeagues.init(ctx); SportFavs.init(ctx); SportPrefs.init(ctx)
     val live = remember(all) { all.filter { it.kind == Kind.LIVE } }
-    LaunchedEffect(Unit) { Stremio.ensure(ctx); launch(Dispatchers.IO) { runCatching { SearchSports.games() } } }
+    LaunchedEffect(Unit) { Stremio.ensure(ctx) }
+    val typing = q.isNotEmpty()
+    LaunchedEffect(typing) {
+        if (typing) runCatching { SearchSports.games() }
+    }
     val cm by produceState(q to (emptyList<Item>() to emptyList<Item>()), q) {
         if (q.length < 2) { value = q to (emptyList<Item>() to emptyList()); return@produceState }
         delay(300)
