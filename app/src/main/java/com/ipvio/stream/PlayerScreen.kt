@@ -283,13 +283,15 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
     var lastRepeatT by remember { mutableLongStateOf(0L) }
     var turbo by remember { mutableIntStateOf(0) }
     var ctrlLabel by remember { mutableStateOf("") }
-    var segs by remember { mutableStateOf<List<Seg>>(emptyList()) }
+    var segs by remember(cur.itemId, cur.season, cur.episode, cur.url) { mutableStateOf<List<Seg>>(emptyList()) }
+    val initialEpisodeSource = remember(cur.itemId, cur.season, cur.episode) { cur.url }
+    val markerItem = remember(cur.itemId, cur.url) { cur.itemId + "|" + AccountCloudLogic.hash(cur.url) }
     var introMarkVersion by remember { mutableIntStateOf(0) }
-    val savedIntro = remember(cur.itemId, cur.season, cur.episode, introMarkVersion, IntroMarks.syncRevision, dur) {
-        IntroMarks.load(ctx, cur.itemId, cur.season, cur.episode, dur)
+    val savedIntro = remember(markerItem, cur.season, cur.episode, introMarkVersion, IntroMarks.syncRevision, dur) {
+        IntroMarks.load(ctx, markerItem, cur.season, cur.episode, dur)
     }
-    val savedRecap = remember(cur.itemId, cur.season, cur.episode, introMarkVersion, IntroMarks.syncRevision, dur) {
-        IntroMarks.load(ctx, cur.itemId, cur.season, cur.episode, dur, "recap")
+    val savedRecap = remember(markerItem, cur.season, cur.episode, introMarkVersion, IntroMarks.syncRevision, dur) {
+        IntroMarks.load(ctx, markerItem, cur.season, cur.episode, dur, "recap")
     }
     var epg by remember { mutableStateOf<List<EpgEntry>>(emptyList()) }
     var banner by remember { mutableStateOf(false) }
@@ -620,11 +622,13 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
 
     fun playSource(s: Stremio.Source, why: String, revert: Boolean) {
         val at = player.currentPosition.coerceAtLeast(0L)
-        val prev = cur.url
+        val request = cur
+        val prev = request.url
         srcBusy = true
         scope.launch {
             val url = if (s.hash == null) s.url else runCatching { Debrid.resolve(s.hash, s.file) }.getOrNull()
             srcBusy = false
+            if (cur != request) return@launch
             if (url.isNullOrBlank()) { notice = "This source could not be opened"; return@launch }
             revertTo = if (revert) prev to at else null
             NowSources.currentKey = s.key
@@ -703,6 +707,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
             if (w == null || imdb == null) return false
             stremioTried = true
             stremioAsking = true
+            val request = cur
             scope.launch {
                 val fresh = try {
                     runCatching {
@@ -710,6 +715,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                         Stremio.lookupStreams(if (w.series) Kind.SERIES else Kind.MOVIE, imdb, w.season.coerceAtLeast(1), w.ep.coerceAtLeast(1), refresh = true).sources
                     }.getOrDefault(emptyList()).filter { it.url.isNotBlank() || it.hash != null }
                 } finally { stremioAsking = false }
+                if (cur != request || NowSources.want != w) return@launch
                 NowSources.list = Stremio.rank((NowSources.list + fresh).distinctBy { it.key }, w, NowSources.contentId)
                 val n = nextAddonSource()
                 if (BuildConfig.VERSION_NAME.endsWith("-test")) android.util.Log.i("FofPlay", "fallback asked: " + fresh.size + " results")
@@ -1043,9 +1049,10 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
     fun recoverLive(isStillInterrupted: () -> Boolean) {
         val delayMs = liveRecovery.nextDelay()
         if (delayMs == null) {
-            if (SportSession.owns(cur.itemId) && sportFailover(midGame = readyOnce)) return
+            val sports = SportSession.owns(cur.itemId)
+            if (sports && sportFailover(midGame = readyOnce)) return
             triedUrls.add(cur.url)
-            val alternate = currentAlts().firstOrNull { it.url !in triedUrls }
+            val alternate = if (sports) null else currentAlts().firstOrNull { it.url !in triedUrls }
             if (alternate != null) {
                 StartTrace.failover()
                 cur = cur.copy(url = alternate.url, startMs = 0L, note = null)
@@ -1126,7 +1133,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                     bufSince = 0L
                     if (player.playbackState == Player.STATE_READY) wdTries = 0
                 }
-                h.postDelayed(this, if (readyOnce) 5000 else 2000)
+                h.postDelayed(this, if (readyOnce && !(cur.live && SportSession.owns(cur.itemId))) 5000 else 2000)
             }
         }
         fun showInfo(w: Int, hh: Int) {
@@ -1251,6 +1258,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                 if (cur.archive == null && counts) DeadLinks.fail(ctx, cur.url, DeadLinkLogic.permanent(status))
                 // The next copy gets its own quick tries
                 if (sourceDown) { netTries = 0; netWaitStart[0] = 0L }
+                if (cur.live && cur.archive == null && SportSession.owns(cur.itemId) && sportFailover(midGame = readyOnce)) return
                 if (switchSource(if (decoder) "Unsupported playback format" else "Source unavailable", sameFirst = !decoder)) { pError = false; msg = null }
                 else if (Marathon.owns(cur.itemId)) { msg = "This episode will not play – next episode …"; marathonNext() }
                 else if (stremioFallback()) { msg = "Looking for another source in your Stremio addons …" }
@@ -1416,7 +1424,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         if (!SportSession.owns(cur.itemId) && cur.archive == null) SportSession.stop()
         SportSession.watching = cur.itemId
         readyOnce = false; stalls = emptyList(); deadLive = false
-        retries = 0; msg = null; boomerFail = false; buffering = true; segs = emptyList(); pos = 0; dur = 0; buffered = 0
+        retries = 0; msg = null; boomerFail = false; buffering = true; pos = 0; dur = 0; buffered = 0
         infoFor = ""; info = null; badges = emptyList(); nextDismissed = false
         if (cur.live) bannerTick++
         scrubTarget = -1L; resumeAfterScrub = false
@@ -1432,6 +1440,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
             return@LaunchedEffect
         }
         resolvedUrl = playUrl
+        applyTrackPrefs()
         if (cur.live && cur.archive == null) StartTrace.opening()
         if (cur.live && cur.archive == null && (LiveTimeshift.wanted(playUrl) || Recorder.isRecording(cur.itemId))) {
             // Live via the buffer on the device (rewind; with a running recording the same connection)
@@ -1905,6 +1914,9 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
     }
     LaunchedEffect(cur.itemId, cur.season, cur.episode, cur.url, hasDur, AppSettings.skipIntro, AppSettings.skipRecap) {
         if (cur.live || cur.archive != null || !hasDur || (!AppSettings.skipIntro && !AppSettings.skipRecap)) return@LaunchedEffect
+        // Episode databases cannot establish that timings match a replacement cut.
+        // The replacement can still use its own manual markers or a fresh audio match.
+        if (cur.url != initialEpisodeSource) return@LaunchedEffect
         val item = cur
         // Direct episode lookup first, without waiting for IMDb-to-TMDB conversion.
         val imdb = item.itemId.removePrefix("stremio:").substringBefore(':')
@@ -1935,6 +1947,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
     }
     LaunchedEffect(cur.itemId, cur.season, cur.episode, cur.url, hasDur, AppSettings.skipIntro) {
         if (cur.live || cur.archive != null || cur.season <= 0 || cur.episode <= 0 || !hasDur || !AppSettings.skipIntro) return@LaunchedEffect
+        val request = cur
         val seasonKey = cur.itemId + "|s" + cur.season
         val win = IntroSkipLogic.window(dur)
         IntroTap.start(seasonKey, (win / IntroPrintLogic.HOP_MS).toInt())
@@ -1945,6 +1958,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
             if (segs.any { it.label.startsWith("Intro") }) return@LaunchedEffect
             val (from, recent) = IntroTap.recent(60) ?: continue
             val j = withContext(Dispatchers.Default) { IntroPrintLogic.locate(tpl, recent) } ?: continue
+            if (cur != request) return@LaunchedEffect
             val now = player.currentPosition
             if (kotlin.math.abs((from + recent.size).toLong() * IntroPrintLogic.HOP_MS - now) > 5_000L) continue
             // A frame stands for the 0.5 s before it: the theme began about 0.5 s before its first frame
@@ -3077,11 +3091,11 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                         if (!cur.live && cur.season > 0 && cur.episode > 0) {
                             add(MenuEntry(31, "Mark Intro Start", null, false))
                             add(MenuEntry(32, "Mark Intro End", null, false))
-                            if (savedIntro != null || IntroMarks.hasStart(ctx, cur.itemId, cur.season, cur.episode))
+                            if (savedIntro != null || IntroMarks.hasStart(ctx, markerItem, cur.season, cur.episode))
                                 add(MenuEntry(33, "Clear Intro Markers", null, false))
                             add(MenuEntry(34, "Mark Recap Start", null, false))
                             add(MenuEntry(35, "Mark Recap End", null, false))
-                            if (savedRecap != null || IntroMarks.hasStart(ctx, cur.itemId, cur.season, cur.episode, "recap"))
+                            if (savedRecap != null || IntroMarks.hasStart(ctx, markerItem, cur.season, cur.episode, "recap"))
                                 add(MenuEntry(36, "Clear Recap Markers", null, false))
                         }
                         add(MenuEntry(6, "Show end time", if (AppSettings.showEndTime) "An" else "Aus", false))
@@ -3120,34 +3134,34 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                                     11 -> techOn = !techOn
                                     13 -> AppSettings.setAutoOutro(ctx, !AppSettings.autoSkipOutro)
                                     31 -> {
-                                        IntroMarks.markStart(ctx, cur.itemId, cur.season, cur.episode, player.currentPosition)
+                                        IntroMarks.markStart(ctx, markerItem, cur.season, cur.episode, player.currentPosition)
                                         introMarkVersion++; notice = "Intro start marked. Mark the end when it finishes."
                                         closePanel()
                                     }
                                     32 -> {
-                                        val ok = IntroMarks.finish(ctx, cur.itemId, cur.season, cur.episode, player.currentPosition, player.duration)
+                                        val ok = IntroMarks.finish(ctx, markerItem, cur.season, cur.episode, player.currentPosition, player.duration)
                                         introMarkVersion++
                                         notice = if (ok) "Skip Intro saved for this episode." else "Mark the intro start first, then its end."
                                         closePanel()
                                     }
                                     33 -> {
-                                        IntroMarks.clear(ctx, cur.itemId, cur.season, cur.episode)
+                                        IntroMarks.clear(ctx, markerItem, cur.season, cur.episode)
                                         introMarkVersion++; notice = "Intro markers cleared."
                                         closePanel()
                                     }
                                     34 -> {
-                                        IntroMarks.markStart(ctx, cur.itemId, cur.season, cur.episode, player.currentPosition, "recap")
+                                        IntroMarks.markStart(ctx, markerItem, cur.season, cur.episode, player.currentPosition, "recap")
                                         introMarkVersion++; notice = "Recap start marked. Mark the end when it finishes."
                                         closePanel()
                                     }
                                     35 -> {
-                                        val ok = IntroMarks.finish(ctx, cur.itemId, cur.season, cur.episode, player.currentPosition, player.duration, "recap")
+                                        val ok = IntroMarks.finish(ctx, markerItem, cur.season, cur.episode, player.currentPosition, player.duration, "recap")
                                         introMarkVersion++
                                         notice = if (ok) "Skip Recap saved for this episode." else "Mark the recap start first, then its end."
                                         closePanel()
                                     }
                                     36 -> {
-                                        IntroMarks.clear(ctx, cur.itemId, cur.season, cur.episode, "recap")
+                                        IntroMarks.clear(ctx, markerItem, cur.season, cur.episode, "recap")
                                         introMarkVersion++; notice = "Recap markers cleared."
                                         closePanel()
                                     }
