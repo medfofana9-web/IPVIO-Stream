@@ -394,6 +394,7 @@ object SportWatch {
         return hits.sortedWith(compareBy<Hit>(
             { if (DeadLinks.isDead(it.ch.url)) 1 else 0 },
             { if (it.show == "Addon") 1 else 0 },
+            { if (it.why == 3) 1 else 0 }, // Prefer a guide or channel name that identifies this matchup.
             { sectionRank(g, it) },
             { netRank(g, it) },
             { prio(it.why) },

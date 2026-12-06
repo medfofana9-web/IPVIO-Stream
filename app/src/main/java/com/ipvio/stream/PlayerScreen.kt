@@ -497,13 +497,10 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
     fun zap(d: Int) {
         // Sports game: Up/Down goes through the live games, one channel per game
         if (SportSession.owns(cur.itemId)) {
-            val l = SportSession.zapList()
-            if (l.size >= 2) {
-                val i = l.indexOfFirst { it.id == cur.itemId }.coerceAtLeast(0)
-                SportSession.switchedAt = System.currentTimeMillis()
-                switchTo(l[(i + d + l.size) % l.size], l)
-                return
-            }
+            val next = SportSession.adjacent(cur.itemId, d) ?: return
+            SportSession.switchedAt = System.currentTimeMillis()
+            switchTo(next, SportSession.zapList())
+            return
         }
         if (zapSrc.size < 2) return
         val i = if (curIdx < 0) 0 else curIdx
@@ -1059,7 +1056,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                 notice = "Trying another feed for this channel"
                 return
             }
-            msg = "This live feed could not reconnect."
+            msg = if (sports) "Could not reconnect to this game. Retry or choose another feed." else "This live feed could not reconnect."
             failed = true
             player.stop()
             return
@@ -1258,7 +1255,13 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                 if (cur.archive == null && counts) DeadLinks.fail(ctx, cur.url, DeadLinkLogic.permanent(status))
                 // The next copy gets its own quick tries
                 if (sourceDown) { netTries = 0; netWaitStart[0] = 0L }
-                if (cur.live && cur.archive == null && SportSession.owns(cur.itemId) && sportFailover(midGame = readyOnce)) return
+                if (cur.live && cur.archive == null && SportSession.owns(cur.itemId)) {
+                    if (!sportFailover(midGame = readyOnce)) {
+                        msg = "Could not play this game. Retry or choose another feed."
+                        failed = true
+                    }
+                    return
+                }
                 if (switchSource(if (decoder) "Unsupported playback format" else "Source unavailable", sameFirst = !decoder)) { pError = false; msg = null }
                 else if (Marathon.owns(cur.itemId)) { msg = "This episode will not play – next episode …"; marathonNext() }
                 else if (stremioFallback()) { msg = "Looking for another source in your Stremio addons …" }
@@ -2424,18 +2427,34 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                         PillButton("Retry", Modifier.focusRequester(retryFocus), light = true, raw = true) {
                             failed = false; msg = null; retries = 0; netTries = 0; netWaitStart[0] = 0L; pError = false
                             liveRecovery.reset()
+                            SportSession.retry(cur.itemId)
                             triedUrls.clear()
+                            player.playWhenReady = true
                             if (cur.live && cur.archive == null) LiveTimeshift.reconnect(player) else player.prepare()
                         }
                         // Other sources of exactly this movie/episode (addon streams or the playlist's other qualities)
+                        val game = SportSession.game(cur.itemId)
                         val gameSources = SportSession.streams(cur.itemId)
-                        if (gameSources.any { it.id != cur.itemId } || addonContent || currentAlts().size > 1) {
+                        if (game != null || gameSources.any { it.id != cur.itemId } || addonContent || currentAlts().size > 1) {
                             PillButton("Change source", raw = true) {
-                                failed = false; msg = null
+                                if (game == null) { failed = false; msg = null }
                                 when {
-                                    gameSources.any { it.id != cur.itemId } -> {
+                                    game != null -> {
+                                        val matchup = game.title.ifBlank { "${game.away.name} vs ${game.home.name}" }
                                         controls = false
-                                        streamPick = cur.title to gameSources
+                                        val request = cur
+                                        streamPick = matchup to gameSources
+                                        streamLoading = true
+                                        scope.launch {
+                                            try {
+                                                val all = withContext(Dispatchers.Default) { SportWatch.pickerChannels(game, liveAll) }
+                                                if (cur == request && streamPick != null) {
+                                                    streamPick = matchup to (gameSources + all).distinctBy { it.url }
+                                                }
+                                            } finally {
+                                                streamLoading = false
+                                            }
+                                        }
                                     }
                                     addonContent -> { controls = false; srcPanel = true }
                                     else -> openPanel(Panel.QUALITY)
