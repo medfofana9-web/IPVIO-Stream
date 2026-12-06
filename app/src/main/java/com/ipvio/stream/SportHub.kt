@@ -127,19 +127,19 @@ class HubCtx(val nav: HubNav, val live: List<Item>, private val onPlay: (Item, L
     /** Remember the open pages (Match Center, Watch Live …): Back from the player returns to exactly there. */
     fun play(ch: Item, list: List<Item>) { HubMemory.keep = nav.stack.toList(); nav.clear(); onPlay(ch, list) }
     /** Watch Live: start the best channel directly, otherwise show the Watch Live page (assign by hand). */
-    fun watch(g: SportData.Game) {
+    fun watch(g: SportData.Game, readyFeeds: List<Item> = emptyList()): kotlinx.coroutines.Job? {
         // On the first visit the playlist's channel index may still be warming.
         // Never interpret that unfinished lookup as "no stream" for a game.
         // Keep D-pad handling on the main thread and run source matching off it.
-        if (watchJob?.isActive == true && pendingGame == g.key) return
-        val scope = scopeApp ?: return
+        if (watchJob?.isActive == true && pendingGame == g.key) return watchJob
+        val scope = scopeApp ?: return null
         StartTrace.ok("sports")
         watchJob?.cancel()
         pendingGame = g.key
         watchJob = scope.launch {
             val pagesAtStart = nav.stack.toList()
             try {
-                val candidates = SportWatch.startupChannels(ctxApp, g, live)
+                val candidates = readyFeeds.ifEmpty { SportWatch.startupChannels(ctxApp, g, live) }
                 if (nav.stack.toList() != pagesAtStart) return@launch
                 StartTrace.picked(candidates.size)
                 if (candidates.isNotEmpty()) {
@@ -153,6 +153,7 @@ class HubCtx(val nav: HubNav, val live: List<Item>, private val onPlay: (Item, L
                 if (nav.stack.toList() == pagesAtStart) nav.open(HubPage.Watch(g))
             }
         }
+        return watchJob
     }
     /** A channel picked on the Watch Live page: same session, starting on that channel. */
     fun watchOn(g: SportData.Game, ch: Item, c: List<Item>) {
@@ -169,6 +170,7 @@ internal fun openInHub(p: HubPage) { HubMemory.keep = listOf(p) }
 internal object HubMemory {
     /** Pages that were open when a live stream started (restored when the hub comes back). */
     var keep: List<HubPage> = emptyList()
+    var returnGame: String? = null
     var tab = 0
     var sport: String? = null
     var day = 0
