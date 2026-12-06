@@ -51,8 +51,21 @@ public class FofNativePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "info", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openSideStore", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "playNative", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "playVlc", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "playVlc", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "setVlcCaptions", returnType: CAPPluginReturnPromise)
     ]
+
+    private weak var activeVlc: VlcPlayerViewController?
+    private var activeCaptionId = ""
+
+    @objc func setVlcCaptions(_ call: CAPPluginCall) {
+        guard let id = call.getString("captionId"), let text = call.getString("cuesJson"), text.utf8.count <= 2_500_000,
+              let data = text.data(using: .utf8), let cues = try? JSONDecoder().decode([VlcCaption].self, from: data) else { call.resolve(); return }
+        DispatchQueue.main.async {
+            if self.activeCaptionId == id { self.activeVlc?.setCaptions(Array(cues.prefix(12000))) }
+            call.resolve()
+        }
+    }
 
     // App version and the date the signing profile runs out (free Apple IDs: 7 days after the last refresh)
     @objc func info(_ call: CAPPluginCall) {
@@ -114,6 +127,9 @@ public class FofNativePlugin: CAPPlugin, CAPBridgedPlugin {
                 vcRef = nil
             }
             vcRef = vc
+            self.activeVlc = vc
+            self.activeCaptionId = call.getString("captionId") ?? ""
+            vc.captionsEnabled = call.getBool("captions") ?? true
             vc.modalPresentationStyle = .fullScreen
             self.bridge?.viewController?.present(vc, animated: true)
         }
@@ -132,7 +148,39 @@ public class FofNativePlugin: CAPPlugin, CAPBridgedPlugin {
 
 // Full-screen VLC player with the Fof TV look: tap to show/hide the controls; back and forward 10 s, play/pause,
 // a seek bar, time, close. The picture keeps the screen on while it plays.
+struct VlcCaption: Decodable {
+    let start: Double, end: Double, text: String
+}
+
 final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
+    var captionsEnabled = true
+    private var captions: [VlcCaption] = []
+    private let captionLabel = UILabel()
+    private var embeddedEnglish: Int32?
+    private var captionButton: UIButton?
+    private var captionOffset: Double = 0
+    func setCaptions(_ cues: [VlcCaption]) {
+        captions = cues.filter { $0.start.isFinite && $0.end.isFinite && $0.end > $0.start }.sorted { $0.start < $1.start }
+        refreshCaptions()
+    }
+    private func refreshCaptions() {
+        let names = player.videoSubTitlesNames as? [String] ?? []
+        let ids = player.videoSubTitlesIndexes as? [NSNumber] ?? []
+        if let i = names.firstIndex(where: { $0.localizedCaseInsensitiveContains("english") }), i < ids.count { embeddedEnglish = ids[i].int32Value }
+        if captionsEnabled, let track = embeddedEnglish {
+            if player.currentVideoSubTitleIndex != track { player.currentVideoSubTitleIndex = track }
+            captionLabel.text = nil
+        } else {
+            if (!captionsEnabled || !captions.isEmpty) && player.currentVideoSubTitleIndex != -1 { player.currentVideoSubTitleIndex = -1 }
+            let t = Double(player.time.intValue) - captionOffset
+            var low = 0, high = captions.count
+            while low < high { let mid = (low + high) / 2; if captions[mid].start <= t { low = mid + 1 } else { high = mid } }
+            let lines = captions[max(0, low - 32)..<low].filter { $0.end > t }.map { $0.text }.joined(separator: "\n")
+            captionLabel.text = captionsEnabled ? lines : nil
+        }
+        captionButton?.tintColor = captionsEnabled ? .white : .gray
+    }
+    @objc private func toggleCaptions() { captionsEnabled.toggle(); refreshCaptions(); scheduleHide() }
     private let url: URL, titleText: String, start: Double
     private let done: (Double, Double, Bool, Bool) -> Void
     var toTv = false
@@ -161,6 +209,11 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
         spinner.color = .white; spinner.translatesAutoresizingMaskIntoConstraints = false; spinner.startAnimating()
         view.addSubview(spinner)
         NSLayoutConstraint.activate([spinner.centerXAnchor.constraint(equalTo: view.centerXAnchor), spinner.centerYAnchor.constraint(equalTo: view.centerYAnchor)])
+        captionLabel.textColor = .white; captionLabel.font = .systemFont(ofSize: 24, weight: .semibold)
+        captionLabel.textAlignment = .center; captionLabel.numberOfLines = 0
+        captionLabel.shadowColor = .black; captionLabel.shadowOffset = CGSize(width: 1, height: 2)
+        captionLabel.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(captionLabel)
+        NSLayoutConstraint.activate([captionLabel.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 24), captionLabel.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -24), captionLabel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -64)])
         buildControls()
         let tap = UITapGestureRecognizer(target: self, action: #selector(toggleControls)); tap.cancelsTouchesInView = false
         view.addGestureRecognizer(tap)
@@ -199,6 +252,7 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
         let title = UILabel(); title.text = titleText; title.textColor = .white; title.font = .boldSystemFont(ofSize: 17); title.translatesAutoresizingMaskIntoConstraints = false
         let back = makeButton("gobackward.10", 30, #selector(back10)), fwd = makeButton("goforward.10", 30, #selector(fwd10))
         let tv = makeButton("tv", 22, #selector(tvTapped))
+        let cc = makeButton("captions.bubble", 22, #selector(toggleCaptions)); captionButton = cc
         playButton.setImage(UIImage(systemName: "pause.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 40, weight: .bold)), for: .normal)
         playButton.tintColor = .white; playButton.addTarget(self, action: #selector(playPause), for: .touchUpInside); playButton.translatesAutoresizingMaskIntoConstraints = false
         slider.minimumTrackTintColor = UIColor(red: 0.9, green: 0.04, blue: 0.08, alpha: 1); slider.maximumTrackTintColor = UIColor(white: 1, alpha: 0.3)
@@ -206,12 +260,13 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
         slider.addTarget(self, action: #selector(slideStart), for: .touchDown)
         slider.addTarget(self, action: #selector(slideEnd), for: [.touchUpInside, .touchUpOutside, .touchCancel])
         timeLabel.textColor = .white; timeLabel.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium); timeLabel.translatesAutoresizingMaskIntoConstraints = false
-        [close, title, back, playButton, fwd, slider, timeLabel, tv].forEach { controls.addSubview($0) }
+        [close, title, back, playButton, fwd, slider, timeLabel, tv, cc].forEach { controls.addSubview($0) }
         let g = controls.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
             close.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 16), close.topAnchor.constraint(equalTo: g.topAnchor, constant: 12),
             title.leadingAnchor.constraint(equalTo: close.trailingAnchor, constant: 16), title.centerYAnchor.constraint(equalTo: close.centerYAnchor),
-            title.trailingAnchor.constraint(lessThanOrEqualTo: tv.leadingAnchor, constant: -12),
+            title.trailingAnchor.constraint(lessThanOrEqualTo: cc.leadingAnchor, constant: -12),
+            cc.trailingAnchor.constraint(equalTo: tv.leadingAnchor, constant: -16), cc.centerYAnchor.constraint(equalTo: close.centerYAnchor),
             tv.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -16), tv.centerYAnchor.constraint(equalTo: close.centerYAnchor),
             playButton.centerXAnchor.constraint(equalTo: controls.centerXAnchor), playButton.centerYAnchor.constraint(equalTo: controls.centerYAnchor),
             back.centerYAnchor.constraint(equalTo: playButton.centerYAnchor), back.trailingAnchor.constraint(equalTo: playButton.leadingAnchor, constant: -56),
@@ -233,6 +288,7 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
         if t > 0 && !started { started = true; spinner.stopAnimating() }
         if !sliding && len > 0 { slider.value = Float(t) / Float(len) }
         timeLabel.text = fmt(t) + " / " + fmt(len)
+        refreshCaptions()
     }
 
     @objc private func toggleControls() { UIView.animate(withDuration: 0.2) { self.controls.alpha = self.controls.alpha > 0.5 ? 0 : 1 }; scheduleHide() }

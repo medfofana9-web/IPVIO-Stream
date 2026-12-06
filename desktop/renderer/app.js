@@ -1685,7 +1685,13 @@ async function playVlc(item, startS) {
   if (cur && !cur.live) saveResume(true);
   cur = item; window.__fofNativePlaying = true; stopEngines(); starting(false); $('#player').classList.add('hidden');
   try {
-    const r = await nat.playVlc({ url: item.url, title: item.title || '', sub: item.sub || '', start: startS != null ? startS : (item.start || 0) / 1000 });
+    const captionId = String(Date.now()) + ':' + Math.random();
+    const ctl = new AbortController(), timer = setTimeout(()=>ctl.abort(),15000);
+    const playing = nat.playVlc({ url: item.url, title: item.title || '', sub: item.sub || '', start: startS != null ? startS : (item.start || 0) / 1000, captionId, captions: captionsOn() });
+    if (captionsOn() && typeof nat.setVlcCaptions === 'function') lookupEnglish(item,ctl.signal).then(cues=>{
+      if(cur===item && cues.length) return nat.setVlcCaptions({captionId,cuesJson:JSON.stringify(cues)});
+    }).catch(()=>{});
+    let r; try { r = await playing; } finally { ctl.abort();clearTimeout(timer); }
     if (r && r.duration > 0) saveResume(true, r.position, r.duration);
     // TV button in the VLC player: continue this on the TV from the same spot
     if (r && r.tv && item.req) {
@@ -1850,25 +1856,136 @@ async function castLive(item) {
 
 // ------------------------------------------------------------------ player (hls.js for HLS, mpegts.js for live .ts, native for mp4/webm/mkv)
 const V = $('#video'); let hls = null, mts = null, cur = null, idleT = null, playTok = 0;
+// Shared subtitles: use embedded English first, otherwise look up exact movie/episode metadata.
+// Network lookup never blocks playback. All cues are plain text, never injected as HTML.
 const ccButton = document.createElement('button');
 ccButton.className = 'pl-pill hidden'; ccButton.type = 'button'; ccButton.title = 'English captions'; ccButton.textContent = 'CC';
 $('#pl-src').before(ccButton);
-function updateEmbeddedCaptions() {
-  const tracks = Array.from(V.textTracks || []).filter(t => t.kind === 'subtitles' || t.kind === 'captions');
-  const english = tracks.find(t => /^(en|eng)([-_]|$)/i.test(t.language || '') || /\benglish\b/i.test(t.label || ''));
-  ccButton.classList.toggle('hidden', !english || !cur || !!cur.live);
-  if (!english || !cur || cur.live) return;
-  const enabled = store.get('englishCaptions', true);
-  for (const track of tracks) track.mode = enabled && track === english ? 'showing' : 'disabled';
-  ccButton.setAttribute('aria-pressed', String(enabled)); ccButton.textContent = enabled ? 'CC On' : 'CC Off';
+const ccTiming = document.createElement('button');
+ccTiming.className = 'pl-pill hidden'; ccTiming.type = 'button'; ccTiming.textContent = 'CC timing';
+ccButton.after(ccTiming);
+const ccLayer = document.createElement('div');
+ccLayer.style.cssText = 'position:absolute;left:8%;right:8%;bottom:10%;text-align:center;white-space:pre-line;pointer-events:none;color:white;font-weight:600;font-size:clamp(18px,3vw,34px);line-height:1.25;text-shadow:0 2px 4px black,0 0 5px black;z-index:4';
+ccLayer.setAttribute('aria-live','off'); $('#player').appendChild(ccLayer);
+let subtitleCues = [], subtitleRequest = null, subtitleGeneration = 0, subtitleStatus = '', subtitleOffset = 0;
+const captionKey = () => 'englishCaptions:' + (acct.profile ? acct.profile.id : '');
+const captionsOn = () => store.get(captionKey(), store.get('englishCaptions', true));
+function subtitleIdentity(req) {
+  const id = String(req && req.id || '').match(/^tt\d{5,}$/);
+  if (!id) return '';
+  if (req.type === 'movie') return 'movie/' + id[0];
+  if (req.type === 'series' && +req.season > 0 && +req.episode > 0) return 'series/' + id[0] + ':' + +req.season + ':' + +req.episode;
+  return '';
 }
-ccButton.onclick = () => { store.set('englishCaptions', !store.get('englishCaptions', true)); updateEmbeddedCaptions(); };
+function parseSubtitleCues(text) {
+  const stamp = s => { const m = s.match(/(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})/); return m ? (+m[1]*3600 + +m[2]*60 + +m[3])*1000 + +m[4].padEnd(3,'0') : NaN; };
+  const out = [];
+  for (const block of String(text || '').replace(/^\uFEFF/,'').replace(/\r/g,'').split(/\n\s*\n/)) {
+    const lines = block.split('\n'), i = lines.findIndex(x => x.includes('-->'));
+    if (i < 0) continue;
+    const [a,b] = lines[i].split('-->'), start = stamp(a), end = stamp(b);
+    const line = lines.slice(i+1).join('\n').replace(/<[^>]*>|\{\\[^}]*\}/g,'').trim();
+    if (Number.isFinite(start) && Number.isFinite(end) && start >= 0 && end > start && line) out.push({start,end,text:line.slice(0,1000)});
+    if (out.length >= 12000) break;
+  }
+  return out.sort((a,b)=>a.start-b.start);
+}
+function subtitleRank(s, hint) {
+  const release = [s.subtitleFileName,s.movieReleaseName,s.releaseGroup,s.releaseFormat].join(' ').toLowerCase();
+  const words = new Set(String(hint || '').toLowerCase().match(/[a-z0-9]{3,}/g) || []);
+  return [...new Set(release.match(/[a-z0-9]{3,}/g) || [])].filter(w=>words.has(w)).length;
+}
+async function lookupEnglish(item, signal) {
+  const key = subtitleIdentity(item.req); if (!key) return [];
+  const hint = item.list && item.list[item.idx] && item.list[item.idx].file;
+  const r = await fetch('https://opensubtitles-v3.strem.io/subtitles/' + key + '.json', { signal, credentials:'omit',referrerPolicy:'no-referrer' });
+  if (!r.ok) return [];
+  const j = await r.json();
+  const list = (j.subtitles || []).filter(s => /^(en|eng)([-_]|$)/i.test(s.lang || '') && /^https:\/\//i.test(s.url || ''))
+    .sort((a,b)=>subtitleRank(b,hint)-subtitleRank(a,hint)).slice(0,3);
+  for (const s of list) {
+    try {
+      const f = await fetch(s.url,{signal,credentials:'omit',referrerPolicy:'no-referrer'});
+      if (!f.ok || +f.headers.get('content-length') > 2000000) continue;
+      const body = await f.text(); if (body.length > 2000000) continue;
+      const cues = parseSubtitleCues(body); if (cues.length) return cues;
+    } catch(e) { if (signal.aborted) throw e; }
+  }
+  return [];
+}
+function embeddedEnglish() {
+  return Array.from(V.textTracks || []).filter(t => t.kind === 'subtitles' || t.kind === 'captions')
+    .find(t => /^(en|eng)([-_]|$)/i.test(t.language || '') || /\benglish\b/i.test(t.label || ''));
+}
+function updateEmbeddedCaptions() {
+  const english = embeddedEnglish(), vod = cur && !cur.live && cur.req;
+  const enabled = captionsOn();
+  ccButton.classList.toggle('hidden', !vod);
+  if (!vod) return;
+  for (const track of Array.from(V.textTracks || []).filter(t=>t.kind==='subtitles'||t.kind==='captions')) {
+    const mode = enabled && track === english ? 'showing' : 'disabled';
+    if (track.mode !== mode) track.mode = mode;
+  }
+  ccButton.setAttribute('aria-pressed', String(enabled));
+  ccButton.textContent = !enabled ? 'CC Off' : english || subtitleCues.length ? 'CC On' : subtitleStatus === 'loading' ? 'CC …' : 'CC —';
+  ccButton.title = subtitleStatus === 'missing' && !english ? 'No English subtitles found' : 'English captions';
+  ccTiming.classList.toggle('hidden', !enabled || !!english || !subtitleCues.length);
+  if (!enabled || english || !subtitleCues.length) ccLayer.textContent = '';
+}
+function captionOffsetKey(item) {
+  const source = item.list && item.list[item.idx];
+  return 'ccOffset:' + (acct.profile ? acct.profile.id : '') + ':' + subtitleIdentity(item.req) + ':' + String(source && source.file || '').slice(0,100);
+}
+function startSubtitles(item) {
+  clearSubtitles();
+  if (!item || item.live || !item.req) return;
+  const gen = subtitleGeneration;
+  subtitleOffset = Number(store.get(captionOffsetKey(item),0)) || 0;
+  if (!captionsOn()) { updateEmbeddedCaptions(); return; }
+  subtitleStatus = 'loading'; updateEmbeddedCaptions();
+  const ctl = subtitleRequest = new AbortController();
+  const timer = setTimeout(()=>ctl.abort(),15000);
+  lookupEnglish(item,ctl.signal).then(cues=>{
+    if (gen !== subtitleGeneration || cur !== item) return;
+    subtitleCues = cues; subtitleStatus = cues.length ? 'ready' : 'missing'; updateEmbeddedCaptions();
+  }).catch(()=>{ if(gen===subtitleGeneration && cur===item){subtitleStatus='missing';updateEmbeddedCaptions();} }).finally(()=>clearTimeout(timer));
+}
+function clearSubtitles() {
+  subtitleGeneration++; if (subtitleRequest) subtitleRequest.abort(); subtitleRequest=null;
+  subtitleCues=[]; subtitleStatus=''; ccLayer.textContent=''; ccTiming.classList.add('hidden');
+}
+function subtitleTextAt(cues, ms) {
+  // Binary-search the last started cue and include any overlapping previous cues.
+  let lo=0,hi=cues.length;
+  while(lo<hi){const mid=(lo+hi)>>>1;if(cues[mid].start<=ms)lo=mid+1;else hi=mid;}
+  const lines=[];
+  for(let i=lo-1;i>=0 && i>=lo-32;i--) if(cues[i].end>ms) lines.unshift(cues[i].text);
+  return lines.join('\n');
+}
+setInterval(()=>{
+  if(!cur||cur.live||!subtitleCues.length||!captionsOn()||embeddedEnglish()||$('#player').classList.contains('hidden')) return;
+  const text=subtitleTextAt(subtitleCues,V.currentTime*1000-subtitleOffset);
+  if(ccLayer.textContent!==text)ccLayer.textContent=text;
+},100);
+ccButton.onclick = () => {
+  const enabled=!captionsOn(); store.set(captionKey(),enabled);
+  if(enabled && cur && !subtitleCues.length && !embeddedEnglish()) startSubtitles(cur);
+  else updateEmbeddedCaptions();
+};
+ccTiming.onclick = () => {
+  if(!cur)return;
+  const sheet=document.createElement('div');sheet.className='sheet-bg on';
+  sheet.innerHTML='<div class="sheet"><button class="sx" aria-label="Close">×</button><h2>Subtitle timing</h2><p>Adjust dialogue timing without restarting playback.</p><div class="btns"><button class="btn" data-step="-500">−0.5 s</button><button class="btn" data-step="500">+0.5 s</button><button class="btn" data-step="0">Reset</button></div><p id="cc-offset"></p></div>';
+  const item=cur, label=sheet.querySelector('#cc-offset'), refresh=()=>{label.textContent=(subtitleOffset/1000).toFixed(1)+' s';};
+  sheet.querySelectorAll('[data-step]').forEach(btn=>btn.onclick=()=>{if(cur!==item){sheet.remove();return;}const step=+btn.dataset.step;subtitleOffset=step?Math.max(-60000,Math.min(60000,subtitleOffset+step)):0;store.set(captionOffsetKey(item),subtitleOffset);refresh();});
+  sheet.onclick=e=>{if(e.target===sheet||e.target.closest('.sx'))sheet.remove();};document.body.appendChild(sheet);refresh();
+};
 if (V.textTracks && V.textTracks.addEventListener) {
   V.textTracks.addEventListener('addtrack', updateEmbeddedCaptions);
   V.textTracks.addEventListener('removetrack', updateEmbeddedCaptions);
 }
 V.addEventListener('loadedmetadata', updateEmbeddedCaptions);
-function stopEngines() { clearTimeout(V.wt); clearTimeout(V.sndT); if (hls) { hls.destroy(); hls = null; } if (mts) { try { mts.destroy(); } catch (e) {} mts = null; } V.removeAttribute('src'); V.load(); }
+function stopEngines() { clearSubtitles(); clearTimeout(V.wt); clearTimeout(V.sndT); if (hls) { hls.destroy(); hls = null; } if (mts) { try { mts.destroy(); } catch (e) {} mts = null; } V.removeAttribute('src'); V.load(); }
 function msg(t) { const m = $('#pl-msg'); if (!t) return m.classList.add('hidden'); m.textContent = t; m.classList.remove('hidden'); }
 function play(item) {
   if (castTV && item.live && !item.here) return castLive(item);
@@ -1889,6 +2006,7 @@ function play(item) {
     if (tok === playTok && item.start > 0 && isFinite(V.duration)) V.currentTime = Math.min(Math.max(0, V.duration - 1), Math.max(0, item.start / 1000 - 5));
   };
   startEngine(item, item.url, 0);
+  startSubtitles(item);
   startScoreBar();
   V.onerror = () => { if (tok === playTok && !hls && !mts) fail('This source does not play on the ' + HERE + ' (format). Trying the next one.'); };
   poke();
