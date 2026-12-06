@@ -187,11 +187,11 @@ object Catalog {
      * Cinemeta's text and pictures for any movie or series (also playlist titles), found by name: the detail page is
      * complete without a TMDB key. Null when the title is not found.
      */
-    suspend fun lookup(i: Item): Meta? {
+    suspend fun lookup(i: Item, requireTrailer: Boolean = false): Meta? {
         if (i.kind != Kind.MOVIE && i.kind != Kind.SERIES) return null
-        meta(i)?.let { return it }
+        meta(i)?.takeIf { !requireTrailer || it.trailerKey != null }?.let { return it }
         val imdb = runCatching { Stremio.imdbFor(i, i.id.removePrefix("stremio:")) }.getOrNull() ?: return null
-        metas["stremio:$imdb"]?.let { return it }
+        metas["stremio:$imdb"]?.takeIf { !requireTrailer || it.trailerKey != null }?.let { return it }
         return withContext(Dispatchers.IO) {
             runCatching {
                 val body = Net.base.newCall(Request.Builder().url("$CM/meta/${type(i.kind)}/$imdb.json").build()).execute()
@@ -199,8 +199,12 @@ object Catalog {
                 val o = JSONObject(body).optJSONObject("meta") ?: return@runCatching null
                 val f = infoOf(o) ?: return@runCatching null
                 val poster = o.optString("poster").takeIf { it.startsWith("http") }?.replace("/poster/small/", "/poster/medium/")
+                val trailers = o.optJSONArray("trailers")
+                val trailer = (0 until (trailers?.length() ?: 0)).firstNotNullOfOrNull { index ->
+                    trailers?.optJSONObject(index)?.optString("source")?.takeIf(youtubeTrailerId::matches)
+                }
                 Meta(0, i.kind == Kind.SERIES, poster ?: i.logo, f.bg, f.desc, f.rating?.toDoubleOrNull(), f.year, f.genres,
-                    minutes(f.runtime), imdbId = imdb, imdbRating = f.rating).also { metas["stremio:$imdb"] = it }
+                    minutes(f.runtime), trailerKey = trailer, imdbId = imdb, imdbRating = f.rating).also { metas["stremio:$imdb"] = it }
             }.getOrNull()
         }
     }

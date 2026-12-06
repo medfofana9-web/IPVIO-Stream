@@ -424,15 +424,15 @@ object MetaRepo {
                 o.optJSONArray("episode_run_time")?.let { if (it.length() > 0) it.getInt(0) else null }
             else o.optInt("runtime").takeIf { it > 0 }
             val imdb = if (b.isTv) o.optJSONObject("external_ids")?.str("imdb_id") else o.str("imdb_id")
-            var trailer: String? = null
-            o.optJSONObject("videos")?.optJSONArray("results")?.let { v ->
-                for (x in 0 until v.length()) {
-                    val e = v.getJSONObject(x)
-                    if (e.optString("site") == "YouTube" && e.optString("type") == "Trailer") {
-                        trailer = e.optString("key"); break
-                    }
+            val videos = o.optJSONObject("videos")?.optJSONArray("results")
+            val trailer = (0 until (videos?.length() ?: 0))
+                .mapNotNull { videos?.optJSONObject(it) }
+                .filter {
+                    it.optString("site") == "YouTube" && it.optString("type") == "Trailer" &&
+                        youtubeTrailerId.matches(it.optString("key"))
                 }
-            }
+                .maxByOrNull { (if (it.optString("iso_639_1") == "en") 2 else 0) + (if (it.optBoolean("official")) 1 else 0) }
+                ?.optString("key")
             var ov = o.str("overview")?.takeIf { it.isNotBlank() }
             if (ov == null && Lang.code() != "en") {
                 // TMDB has no text in this language: fetch the English text as a fallback (never keep the text of another language)
