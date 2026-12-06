@@ -38,6 +38,8 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -197,7 +199,9 @@ val SideStart: androidx.compose.ui.unit.Dp get() = if (SidebarPrefs.pos == Sideb
 
 @OptIn(ExperimentalComposeUiApi::class)
 @Composable
-fun Sidebar(tab: Int, onTab: (Int) -> Unit, modifier: Modifier, activeFocus: FocusRequester, onFocusIn: (Boolean) -> Unit) {
+fun Sidebar(tab: Int, onTab: (Int) -> Unit, modifier: Modifier, activeFocus: FocusRequester,
+    profileFocus: FocusRequester? = null, onProfile: (() -> Unit)? = null, onFocusIn: (Boolean) -> Unit
+) {
     var focusIn by remember { mutableStateOf(false) }   // = the sidebar has focus
     val ctxS = androidx.compose.ui.platform.LocalContext.current
     val pos = SidebarPrefs.pos
@@ -263,6 +267,7 @@ fun Sidebar(tab: Int, onTab: (Int) -> Unit, modifier: Modifier, activeFocus: Foc
                 visible.forEach { id ->
                     PillTab(MENU_LABELS[id], id == tab, if (id == tab) Modifier.focusRequester(activeFocus) else Modifier) { onPick(id) }
                 }
+                if (profileFocus != null && onProfile != null) SidebarProfile(true, profileFocus, onProfile, horizontal = true)
                 PillIcon(AIcon.Phone) { RemoteUi.show = true }
             }
         }
@@ -293,11 +298,18 @@ fun Sidebar(tab: Int, onTab: (Int) -> Unit, modifier: Modifier, activeFocus: Foc
                 .then(group)
                 .padding(start = dpx(10), end = dpx(10), top = dpx(40))
         ) {
-            Box(Modifier.padding(start = dpx(12)).size(dpx(40)), contentAlignment = Alignment.Center) { BrandMark(Modifier.fillMaxSize()) }
-            Spacer(Modifier.height(dpx(30)))
+            if (profileFocus != null && onProfile != null) {
+                SidebarProfile(expanded, profileFocus, onProfile)
+                Spacer(Modifier.height(dpx(16)))
+            } else {
+                Box(Modifier.padding(start = dpx(12)).size(dpx(40)), contentAlignment = Alignment.Center) { BrandMark(Modifier.fillMaxSize()) }
+                Spacer(Modifier.height(dpx(30)))
+            }
             Column(verticalArrangement = Arrangement.spacedBy(dpx(6))) {
-                visible.filter { it != MenuLogic.SETTINGS }.forEach { id ->
-                    SideItem(id, MENU_LABELS[id], id == tab, expanded, if (id == tab) Modifier.focusRequester(activeFocus) else Modifier) { onPick(id) }
+                visible.filter { it != MenuLogic.SETTINGS }.forEachIndexed { index, id ->
+                    val focus = if (id == tab) Modifier.focusRequester(activeFocus) else Modifier
+                    val up = if (index == 0 && profileFocus != null) Modifier.focusProperties { this.up = profileFocus } else Modifier
+                    SideItem(id, MENU_LABELS[id], id == tab, expanded, focus.then(up)) { onPick(id) }
                 }
             }
             // At the bottom (where the Mac app has the profile): Settings, then phone search (QR code)
@@ -307,6 +319,25 @@ fun Sidebar(tab: Int, onTab: (Int) -> Unit, modifier: Modifier, activeFocus: Foc
             Spacer(Modifier.height(dpx(6)))
             PhoneSearchItem(expanded, Modifier.padding(bottom = dpx(20)))
         }
+    }
+}
+
+@Composable
+private fun SidebarProfile(expanded: Boolean, requester: FocusRequester, onClick: () -> Unit, horizontal: Boolean = false) {
+    var focused by remember { mutableStateOf(false) }
+    val size = if (horizontal) Modifier.width(dpx(140)) else Modifier.fillMaxWidth()
+    Row(
+        size.height(dpx(48)).clip(RoundedCornerShape(dpx(10)))
+            .background(if (focused) Color.White else Color.Transparent)
+            .focusRequester(requester).onFocusChanged { focused = it.isFocused }
+            .semantics { contentDescription = "Profiles" }
+            .clickable(onClick = onClick).padding(horizontal = dpx(14)),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(dpx(12))
+    ) {
+        ActiveAvatar(dpx(36))
+        if (expanded) Text("Profiles", raw = true, color = if (focused) Color(0xFF0B0F19) else Color.White,
+            fontSize = spx(17), fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 

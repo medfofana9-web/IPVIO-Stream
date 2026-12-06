@@ -273,6 +273,16 @@ fun HomeScreen(
     // Header (search, reminders, profile) and quick access as in the design
     var picker by remember { mutableStateOf(false) }
     var profileMenu by remember { mutableStateOf(false) }
+    val sidebarProfile = remember { FocusRequester() }
+    var profileFromSidebar by remember { mutableStateOf(false) }
+    fun closeProfile() {
+        profileMenu = false
+        val target = if (profileFromSidebar) sidebarProfile else HeaderFocus.profile
+        scope.launch {
+            delay(60)
+            runCatching { target.requestFocus() }
+        }
+    }
     var joinParty by remember { mutableStateOf(false) }
     var surprise by remember { mutableStateOf(false) }
     val ready = remember { mutableStateListOf<Item>() }
@@ -347,7 +357,7 @@ fun HomeScreen(
             onReminder = { r -> byId[r.chId]?.let(onOpen) },
             onNewEpisode = { id -> byId[id]?.let(onOpen) },
             // Only one profile: go directly to the profile page of settings (before: general settings)
-            onProfile = { profileMenu = true },
+            onProfile = { profileFromSidebar = false; profileMenu = true },
             tabs = hTabs,
             areaTab = tab,
             // Round 20: the View button is gone (now in Settings > View), only bell and profile at the top right
@@ -859,8 +869,8 @@ fun HomeScreen(
         }
         // Profile circle: who is watching, and the ways to switch or manage (Netflix style)
         if (profileMenu) {
-            BackHandler { profileMenu = false }
-            Box(Modifier.fillMaxSize().background(Color(0x99000000)).clickable { profileMenu = false }, contentAlignment = Alignment.TopEnd) {
+            BackHandler { closeProfile() }
+            Box(Modifier.fillMaxSize().background(Color(0x99000000)).clickable { closeProfile() }, contentAlignment = Alignment.TopEnd) {
                 Column(
                     Modifier.padding(top = dpx(84), end = DS.PageX).width(dpx(380)).glass(RoundedCornerShape(DS.RadiusL), 2)
                         .clickable(enabled = false) {}.padding(dpx(14)),
@@ -890,13 +900,15 @@ fun HomeScreen(
         if (joinParty) { BackHandler { joinParty = false }; JoinPartyDialog { joinParty = false } }
         if (surprise) SurpriseMeDialog(onOpen, heroPlay) { surprise = false }
         if (picker) {
-            BackHandler { picker = false }
+            BackHandler { picker = false; closeProfile() }
             ProfilePicker { id -> picker = false; if (id != Profiles.active) Profiles.switchTo(ctx, id) else if (Taste.needed(ctx)) Profiles.reopen(ctx) }
         }
         Sidebar(
             tab,
             { id -> scope.launch { states.getOrNull(id)?.scrollToItem(0) }; onTab(id) },
-            Modifier.align(SidebarPrefs.align()), sideFocus
+            Modifier.align(SidebarPrefs.align()), sideFocus,
+            profileFocus = sidebarProfile,
+            onProfile = { profileFromSidebar = true; profileMenu = true }
         ) { inSidebar = it }
     }
 }
