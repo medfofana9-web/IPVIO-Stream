@@ -329,7 +329,7 @@ internal object IntroPrints {
 
     /** The intro template for this season, else the show's latest. */
     fun template(c: Context, seasonKey: String, showId: String): IntArray? =
-        read(file(c, "tpl", seasonKey)) ?: read(file(c, "tpl", showId))
+        read(file(c, "tpl_v2", seasonKey))
 
     private fun log(s: String) { if (BuildConfig.VERSION_NAME.endsWith("-test")) android.util.Log.i("FofPlay", s) }
 
@@ -337,7 +337,7 @@ internal object IntroPrints {
      * An episode was heard: with database (or heard) intro times its intro becomes the template; else it is compared with
      * the previous episode of the season and the shared stretch becomes the template. The show's intro length follows.
      */
-    fun finished(c: Context, seasonKey: String, showId: String, print: IntArray, known: Pair<Long, Long>?) {
+    fun finished(c: Context, seasonKey: String, showId: String, episode: Int, print: IntArray, known: Pair<Long, Long>?) {
         val app = c.applicationContext
         io.launch {
             val heard = print.count { it >= 0 }
@@ -349,14 +349,15 @@ internal object IntroPrints {
                 val b = (known.second / IntroPrintLogic.HOP_MS).toInt().coerceAtMost(print.size - 1)
                 if (b - a >= IntroPrintLogic.MIN_RUN) print.copyOfRange(a, b + 1).takeIf { t -> t.count { it >= 0 } * 10 >= t.size * 8 }?.let { tpl = it }
             }
-            if (tpl == null) read(file(app, "print", seasonKey))?.let { prev ->
-                IntroPrintLogic.common(prev, print)?.let { (_, rb) -> tpl = print.copyOfRange(rb.first, rb.last + 1); log("intro shared " + rb.first / 10 + "s-" + (rb.last + 1) / 10 + "s") }
+            val previous = read(file(app, "print_v2", seasonKey))
+            // Replaying or changing sources within one episode cannot teach a season template.
+            if (tpl == null && previous != null && previous.size > 1 && previous[0] != episode) {
+                IntroPrintLogic.common(previous.copyOfRange(1, previous.size), print)?.let { (_, rb) -> tpl = print.copyOfRange(rb.first, rb.last + 1); log("intro shared " + rb.first / 10 + "s-" + (rb.last + 1) / 10 + "s") }
             }
-            write(file(app, "print", seasonKey), print)
+            write(file(app, "print_v2", seasonKey), intArrayOf(episode) + print)
             val t = tpl
             if (t != null && IntroPrintLogic.varied(t)) {
-                write(file(app, "tpl", seasonKey), t)
-                write(file(app, "tpl", showId), t)
+                write(file(app, "tpl_v2", seasonKey), t)
                 log("intro learned " + t.size / 10 + "s")
                 withContext(Dispatchers.Main) { IntroLearn.save(app, showId, t.size.toLong() * IntroPrintLogic.HOP_MS) }
             }

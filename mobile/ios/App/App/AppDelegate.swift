@@ -216,8 +216,9 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
         }
         let w = introWindows.first { Double(time) >= $0.start && Double(time) < $0.end-1000 && $0.end <= Double(length) }
         let undo = introUndo.map { $0.until > ProcessInfo.processInfo.systemUptime } ?? false
-        introButton.isHidden = w == nil && !undo
-        introButton.setTitle(w.map { $0.kind == "recap" ? "Skip Recap" : "Skip Intro" } ?? "Undo skip", for: .normal)
+        let fallback = introSeason > 0 && introEpisode > 0 && length > 0 && introWindows.isEmpty && controls.alpha > 0.5 && Double(time) < min(720000, Double(length)/2)
+        introButton.isHidden = w == nil && !undo && !fallback
+        introButton.setTitle(w.map { $0.kind == "recap" ? "Skip Recap" : "Skip Intro" } ?? (undo ? "Undo skip" : "Skip forward 30 s"), for: .normal)
     }
     @objc private func skipIntroTapped() {
         let t = player.time.intValue, len = player.media?.length.intValue ?? 0
@@ -225,6 +226,8 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
             introUndo = (t, ProcessInfo.processInfo.systemUptime + 12); player.time = VLCTime(int: Int32(w.end)); lastAdvance = ProcessInfo.processInfo.systemUptime
         } else if let undo = introUndo, undo.until > ProcessInfo.processInfo.systemUptime {
             introUndo = nil; player.time = VLCTime(int: undo.position); lastAdvance = ProcessInfo.processInfo.systemUptime
+        } else if introSeason > 0 && introEpisode > 0 && len > 0 && introWindows.isEmpty && Double(t) < min(720000, Double(len)/2) {
+            introUndo = (t, ProcessInfo.processInfo.systemUptime + 12); player.time = VLCTime(int: Int32(min(Int64(t)+30000, Int64(len)-1000))); lastAdvance = ProcessInfo.processInfo.systemUptime
         }
     }
     func setCaptions(_ cues: [VlcCaption]) {

@@ -7,10 +7,9 @@ import androidx.compose.runtime.setValue
 import org.json.JSONObject
 
 /**
- * "Skip intro" for every episode (27 Nov 2026). Most shows have no intro times in the online databases, so the button
- * never appeared. Now, early in an episode with no known intro, the control bar opens on a "Skip intro" button: it jumps
- * forward by the length learned for the show (60 s the first time). Where the viewer lands after nudging with Left/Right
- * is remembered, so the next episode's jump is right. Known times (TheIntroDB, SkipDB, marked by hand) still come first.
+ * Known times (TheIntroDB, SkipDB, marked by hand) and sufficiently matched sound come first.
+ * When no timestamp is known, the control bar offers a clearly labeled 30-second forward seek.
+ * Ordinary seeking never confirms an intro boundary.
  *
  * Pure rules (tested in IntroSkipLogicTest).
  */

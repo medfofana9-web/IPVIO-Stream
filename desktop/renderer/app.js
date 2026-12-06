@@ -2123,8 +2123,10 @@ function updateIntro() {
   if(!cur||cur.live||!episodeSkipIdentity(cur.req)||$('#player').classList.contains('hidden')||$('#player').classList.contains('mini')||!Number.isFinite(V.duration)||V.seeking){introPill.classList.add('hidden');return;}
   const w=activeSkipWindow(introWindows,V.currentTime*1000);
   const undo=introUndo&&Date.now()<introUndo.until;
-  introPill.textContent=w?(w.kind==='recap'?'Skip Recap':'Skip Intro'):undo?'Undo skip':'';
-  introPill.classList.toggle('hidden',!w&&!undo);
+  const fallback=!introWindows.length&&!$('#player').classList.contains('idle')&&V.currentTime<Math.min(720,V.duration/2);
+  introPill.textContent=w?(w.kind==='recap'?'Skip Recap':'Skip Intro'):undo?'Undo skip':fallback?'Skip forward 30 s':'';
+  introPill.setAttribute('aria-label',introPill.textContent);
+  introPill.classList.toggle('hidden',!w&&!undo&&!fallback);
 }
 async function fetchIntroWindows(item) {
   const ep=episodeSkipIdentity(item.req),duration=V.duration;
@@ -2148,6 +2150,7 @@ introPill.onclick=()=>{
   const w=activeSkipWindow(introWindows,V.currentTime*1000);
   if(w&&w.end<=V.duration*1000){introUndo={pos:V.currentTime,until:Date.now()+12000};V.currentTime=w.end/1000;updateIntro();setTimeout(updateIntro,12000);}
   else if(introUndo&&Date.now()<introUndo.until){const at=introUndo.pos;introUndo=null;V.currentTime=at;updateIntro();}
+  else if(!introWindows.length&&V.currentTime<Math.min(720,V.duration/2)){introUndo={pos:V.currentTime,until:Date.now()+12000};V.currentTime=Math.min(V.currentTime+30,V.duration-1);updateIntro();setTimeout(updateIntro,12000);}
 };
 V.addEventListener('loadedmetadata',()=>{if(cur)fetchIntroWindows(cur);});
 V.addEventListener('durationchange',()=>{if(cur)fetchIntroWindows(cur);});
@@ -2283,7 +2286,7 @@ function fail(t, kind) {
 }
 function closePlayer() { finishStall(); startTok++; playTok++; starting(false); stopCorner(); clearScoreBar(); saveResume(true); if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {}); stopEngines(); cur = null; $('#player').classList.add('hidden'); if (document.fullscreenElement) document.exitFullscreen(); }
 function fmt(s) { if (!isFinite(s)) return 'LIVE'; s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); }
-function poke() { $('#player').classList.remove('idle'); clearTimeout(idleT); idleT = setTimeout(() => { if (!V.paused) $('#player').classList.add('idle'); }, 3000); }
+function poke() { $('#player').classList.remove('idle'); updateIntro(); clearTimeout(idleT); idleT = setTimeout(() => { if (!V.paused) $('#player').classList.add('idle'); updateIntro(); }, 3000); }
 V.ontimeupdate = () => {
   saveResume(false);
   const d = V.duration, p = V.currentTime;

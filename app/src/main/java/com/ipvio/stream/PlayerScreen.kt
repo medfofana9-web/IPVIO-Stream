@@ -360,7 +360,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         segs.firstOrNull { s ->
             p >= s.start && p < s.end - 1000 && when {
                 s.label.startsWith("Intro") -> AppSettings.skipIntro && savedIntro == null
-                s.label.startsWith("Recap") -> AppSettings.skipRecap && savedRecap == null
+                s.label.startsWith("Recap") || s.label.startsWith("Rückblick") -> AppSettings.skipRecap && savedRecap == null
                 else -> true
             }
         }
@@ -1906,13 +1906,13 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
     LaunchedEffect(cur.itemId, cur.season, cur.episode, cur.url, hasDur, AppSettings.skipIntro, AppSettings.skipRecap) {
         if (cur.live || cur.archive != null || !hasDur || (!AppSettings.skipIntro && !AppSettings.skipRecap)) return@LaunchedEffect
         val item = cur
-        // Addon titles have no TMDB number of their own: it comes from Cinemeta, so "Skip intro" works for them too
-        val tid = if (cur.tmdbId > 0) cur.tmdbId else if (cur.itemId.startsWith("stremio:")) IntroDb.tmdbForImdb(cur.itemId.removePrefix("stremio:"), cur.season > 0) else 0
-        var found = if (tid > 0) IntroDb.get(tid, cur.season, cur.episode, dur) else emptyList()
-        // No intro there: ask SkipDB (by IMDb id) too
-        val imdb = cur.itemId.removePrefix("stremio:").substringBefore(':')
-        if (found.none { it.label.startsWith("Intro") } && StremioLogic.isImdb(imdb)) {
-            val more = IntroDb.skipDb(imdb, cur.season, cur.episode, dur)
+        // Direct episode lookup first, without waiting for IMDb-to-TMDB conversion.
+        val imdb = item.itemId.removePrefix("stremio:").substringBefore(':')
+        var found = if (StremioLogic.isImdb(imdb)) IntroDb.skipDb(imdb, item.season, item.episode, dur) else emptyList()
+        if (found.isNotEmpty() && cur == item) segs = found + segs.filter { s -> found.none { it.label == s.label } }
+        if (found.none { it.label.startsWith("Intro") }) {
+            val tid = if (item.tmdbId > 0) item.tmdbId else if (StremioLogic.isImdb(imdb)) IntroDb.tmdbForImdb(imdb, item.season > 0) else 0
+            val more = if (tid > 0) IntroDb.get(tid, item.season, item.episode, dur) else emptyList()
             found = found + more.filter { m -> found.none { it.label == m.label } }
         }
         if (cur.url != item.url || cur.itemId != item.itemId || cur.season != item.season || cur.episode != item.episode) return@LaunchedEffect
@@ -1927,9 +1927,10 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
     // section, so "Skip intro" shows by itself and OK lands where the theme ends
     DisposableEffect(cur.itemId, cur.season, cur.episode, cur.url) {
         val showId = cur.itemId
+        val episodeNumber = cur.episode
         val seasonKey = cur.itemId + "|s" + cur.season
         onDispose {
-            IntroTap.finish()?.let { (k, print, known) -> if (k == seasonKey) IntroPrints.finished(ctx, k, showId, print, known) }
+            IntroTap.finish()?.let { (k, print, known) -> if (k == seasonKey) IntroPrints.finished(ctx, k, showId, episodeNumber, print, known) }
         }
     }
     LaunchedEffect(cur.itemId, cur.season, cur.episode, cur.url, hasDur, AppSettings.skipIntro) {
@@ -1960,10 +1961,10 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
     }
     // Only a user-confirmed window for this exact episode may be used as a fallback.
     LaunchedEffect(manualIntroActive, AppSettings.autoSkipIntro) {
-        if (manualIntroActive && AppSettings.autoSkipIntro) savedIntro?.let { player.seekTo(it.endMs) }
+        if (manualIntroActive && AppSettings.autoSkipIntro) savedIntro?.let { if (IntroSkipLogic.active(it.startMs, it.endMs, player.currentPosition, player.duration)) player.seekTo(it.endMs) }
     }
     LaunchedEffect(manualRecapActive, AppSettings.autoSkipRecap) {
-        if (manualRecapActive && AppSettings.autoSkipRecap) savedRecap?.let { player.seekTo(it.endMs) }
+        if (manualRecapActive && AppSettings.autoSkipRecap) savedRecap?.let { if (IntroSkipLogic.active(it.startMs, it.endMs, player.currentPosition, player.duration)) player.seekTo(it.endMs) }
     }
     // Optional: skip the intro automatically
     LaunchedEffect(activeSeg, AppSettings.autoSkipIntro, AppSettings.autoSkipOutro) {
