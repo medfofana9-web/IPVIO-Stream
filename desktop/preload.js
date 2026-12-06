@@ -4,6 +4,7 @@ const v = (process.argv.find(a => a.startsWith('--fof-version=')) || '').split('
 contextBridge.exposeInMainWorld('fof', {
   version: v,
   platform: process.platform,
+  vault: (op,value) => ipcRenderer.invoke('session-vault',String(op),typeof value==='string'?value:undefined),
   airplay: url => ipcRenderer.invoke('airplay', String(url)),
   smartTv: {
     find: () => ipcRenderer.invoke('tvs'),

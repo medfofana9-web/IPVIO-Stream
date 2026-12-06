@@ -7,7 +7,7 @@
 //
 // Streams from IPTV providers are often plain http and send no CORS headers, so web security is off for this
 // private player window (it only loads the app's own files).
-const { app, BrowserWindow, Menu, shell, session, dialog, ipcMain, powerSaveBlocker } = require('electron');
+const { app, BrowserWindow, Menu, shell, session, dialog, ipcMain, powerSaveBlocker, safeStorage } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { pathToFileURL } = require('url');
@@ -179,7 +179,9 @@ function createWindow() {
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
-      sandbox: false,
+      sandbox: true,
+      nodeIntegration: false,
+      nodeIntegrationInSubFrames: false,
       additionalArguments: ['--fof-version=' + app.getVersion()],
       webSecurity: false,
       backgroundThrottling: false
@@ -224,6 +226,7 @@ app.whenReady().then(() => {
     d.requestHeaders.Referer = 'https://fof.tv/'; cb({ requestHeaders: d.requestHeaders });
   });
   setupDownloads();
+  setupSessionVault();
   createWindow();
   // Check at start and every 2 hours while the app is open
   setTimeout(() => checkUpdates(false), 4000);
@@ -242,6 +245,17 @@ function saveDownloads() { try { fs.writeFileSync(DL_LIST(), JSON.stringify(down
 function sendDownloads() { if (win) win.webContents.send('downloads', downloads.map(d => Object.assign({}, d, { item: undefined }))); }
 function trustedIpc(e) {
   return !!(win && e.sender === win.webContents && e.senderFrame && !e.senderFrame.parent && loadedDir && e.senderFrame.url === pathToFileURL(path.join(loadedDir,'index.html')).href);
+}
+function setupSessionVault() {
+  const file=()=>path.join(app.getPath('userData'),'account-session.enc');
+  ipcMain.handle('session-vault', (e, op, value) => {
+    if(!trustedIpc(e))throw Error('Not allowed');
+    if(op==='clear'){try{fs.unlinkSync(file());}catch(err){if(err.code!=='ENOENT')throw err;}return {ok:true};}
+    if(!safeStorage.isEncryptionAvailable())return {ok:false};
+    if(op==='read'){try{return {ok:true,value:safeStorage.decryptString(fs.readFileSync(file()))};}catch(err){if(err.code==='ENOENT')return {ok:true,value:null};throw err;}}
+    if(op==='write'&&typeof value==='string'&&value.length<=65536){const temp=file()+'.tmp';fs.writeFileSync(temp,safeStorage.encryptString(value),{mode:0o600});fs.renameSync(temp,file());return {ok:true};}
+    throw Error('Invalid vault operation');
+  });
 }
 function setupDownloads() {
   try { downloads = JSON.parse(fs.readFileSync(DL_LIST(), 'utf8')).filter(d => d.state === 'done' && fs.existsSync(d.file)); } catch (e) { downloads = []; }

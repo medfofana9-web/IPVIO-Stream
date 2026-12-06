@@ -20,14 +20,42 @@ const store = {
 };
 function toast(msg, ms = 3500) { const t = $('#toast'); t.textContent = msg; t.classList.remove('hidden'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), ms); }
 
-let session = store.get('session', null);
+let session = store.get('session', null), sessionEpoch=0;
+let sessionReady=false, vaultAvailable=false, vaultTail=Promise.resolve();
+function sessionVault(op,value) {
+  if(window.fof && typeof window.fof.vault==='function')return window.fof.vault(op,value);
+  const native=NATIVE && window.Capacitor.Plugins && window.Capacitor.Plugins.FofNative;
+  if(native && typeof native.sessionVault==='function')return native.sessionVault({op,value});
+  return Promise.resolve({ok:false});
+}
+function persistSession(value) {
+  const epoch=sessionEpoch;
+  const work=async()=>{
+    if(epoch!==sessionEpoch)return;
+    try{const r=await sessionVault(value?'write':'clear',value?JSON.stringify(value):undefined);
+      if(epoch!==sessionEpoch)return;
+      if(r&&r.ok){vaultAvailable=true;store.del('session');return;}
+    }catch(e){}
+    // Older shells still work; once migrated, never downgrade the credential store to plaintext.
+    if(value&&!vaultAvailable)store.set('session',value);
+    else if(!value)store.del('session');
+    else toast('Could not save sign-in securely on this device.');
+  };
+  vaultTail=vaultTail.then(work,work);return vaultTail;
+}
+async function restoreSession(){
+  if(sessionReady)return;sessionReady=true;
+  try{const r=await sessionVault('read');if(r&&r.ok){vaultAvailable=true;if(r.value){const parsed=JSON.parse(r.value);if(parsed.access&&parsed.refresh){session=parsed;store.del('session');return;}}if(session)await persistSession(session);}}catch(e){}
+}
 
 async function auth(path, body) {
+  const epoch=sessionEpoch;
   const r = await fetch(SB + path, { method: 'POST', headers: { apikey: ANON, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error_description || j.msg || j.message || ('Sign-in failed (' + r.status + ')'));
+  if(epoch!==sessionEpoch)throw Error('Signed out');
   session = { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000, email: (j.user && j.user.email) || (session && session.email) };
-  store.set('session', session);
+  await persistSession(session);
   return session;
 }
 let refreshFlight = null;
@@ -52,7 +80,7 @@ async function sb(path, opts = {}) {
   return txt ? JSON.parse(txt) : null;
 }
 const rpc = (name, args = {}) => sb('/rest/v1/rpc/' + name, { method: 'POST', body: args });
-function signOut() { session = null; store.del('session'); store.del('profile'); location.reload(); }
+async function signOut() { sessionEpoch++; session = null; store.del('session'); store.del('profile'); await persistSession(null); location.reload(); }
 
 function deviceId() {
   let id = store.get('device', null);
@@ -2368,6 +2396,7 @@ document.addEventListener('keydown', e => {
 
 // ------------------------------------------------------------------ start
 async function start() {
+  await restoreSession();
   if (!session) return showSignIn();
   $('#app').innerHTML = '<div class="center"><div class="spin"></div></div>';
   try { await loadAccount(); }
@@ -2613,7 +2642,8 @@ function bbShow(m) {
   $('.bbbg', b).style.backgroundImage = `url('${esc(m.background || (tt ? bgOf(tt) : ''))}')`;
   glowArt(m.background || (tt ? bgOf(tt) : ''));
   $('.bbk', b).textContent = '';
-  $('.bbt', b).innerHTML = tt ? `<img src="${esc(logoOf(tt))}" alt="${esc(m.name)}" onerror="this.outerHTML='${esc(m.name).replace(/'/g, '&#39;')}'">` : esc(m.name);
+  const heading=$('.bbt',b);heading.textContent=m.name||'';
+  if(tt){const logo=document.createElement('img');logo.alt=m.name||'';logo.onerror=()=>{if(heading.contains(logo))heading.textContent=m.name||'';};logo.src=logoOf(tt);heading.replaceChildren(logo);}
   $('.bbm', b).innerHTML = [m.genres && m.genres[0], m.runtime, m.releaseInfo || m.year].filter(Boolean).map(esc).join(' · ') + (m.imdbRating ? ` · IMDb ${esc(m.imdbRating)}` : '');
   $('.bbd', b).textContent = m.description || '';
   const type = m.type === 'series' ? 'series' : 'movie';

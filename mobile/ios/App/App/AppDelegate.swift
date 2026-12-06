@@ -4,6 +4,7 @@ import AVKit
 import WebKit
 import Capacitor
 import MobileVLCKit
+import Security
 
 // Fof TV for iPhone: the shared Fof TV screens (desktop/renderer) in a Capacitor web view, with native video
 // (inline, full screen, AirPlay, picture in picture) and a small native plugin for the sideload expiry reminder.
@@ -52,8 +53,30 @@ public class FofNativePlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "openSideStore", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "playNative", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "playVlc", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "setVlcCaptions", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "setVlcCaptions", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "sessionVault", returnType: CAPPluginReturnPromise)
     ]
+
+    @objc func sessionVault(_ call: CAPPluginCall) {
+        let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.fof.tv.ios.session", kSecAttrAccount as String: "account"]
+        switch call.getString("op") ?? "" {
+        case "read":
+            var q = query; q[kSecReturnData as String] = true; q[kSecMatchLimit as String] = kSecMatchLimitOne
+            var result: CFTypeRef?; let status = SecItemCopyMatching(q as CFDictionary, &result)
+            if status == errSecItemNotFound { call.resolve(["ok": true]); return }
+            guard status == errSecSuccess, let data = result as? Data, let value = String(data: data, encoding: .utf8) else { call.resolve(["ok": false]); return }
+            call.resolve(["ok": true, "value": value])
+        case "write":
+            guard let value = call.getString("value"), let data = value.data(using: .utf8), data.count <= 65536 else { call.resolve(["ok": false]); return }
+            let attrs: [String: Any] = [kSecValueData as String: data, kSecAttrAccessible as String: kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly]
+            var status = SecItemUpdate(query as CFDictionary, attrs as CFDictionary)
+            if status == errSecItemNotFound { var q = query; attrs.forEach { q[$0.key] = $0.value }; status = SecItemAdd(q as CFDictionary, nil) }
+            call.resolve(["ok": status == errSecSuccess])
+        case "clear":
+            let status = SecItemDelete(query as CFDictionary); call.resolve(["ok": status == errSecSuccess || status == errSecItemNotFound])
+        default: call.resolve(["ok": false])
+        }
+    }
 
     private weak var activeVlc: VlcPlayerViewController?
     private var activeCaptionId = ""
