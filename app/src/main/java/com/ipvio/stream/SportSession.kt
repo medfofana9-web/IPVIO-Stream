@@ -156,6 +156,19 @@ object SportSession {
             order = listOf(start.key) + feeds.keys
             version++
         }
+        val context = app ?: return
+        val found = kotlinx.coroutines.withTimeoutOrNull(8_000L) { SportAddons.find(context, start) }.orEmpty()
+        if (found.isEmpty()) return
+        kotlinx.coroutines.withContext(Dispatchers.Main) {
+            val existing = cands[start.key] ?: return@withContext
+            val used = cands.values.flatten().mapTo(HashSet()) { it.url }
+            val extra = found.filter { it.id !in gameOfCh && used.add(it.url) }
+            if (extra.isNotEmpty()) {
+                cands[start.key] = existing + extra
+                extra.forEach { gameOfCh[it.id] = start.key }
+                version++
+            }
+        }
     }
 
     /** Up/Down list: one channel per live game. */

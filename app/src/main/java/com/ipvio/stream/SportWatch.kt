@@ -327,6 +327,20 @@ object SportWatch {
             if (exact) out.add(Hit(s.ch, 1, s.prog.title))
             else if (showMatches(g, s.prog.title)) out.add(Hit(s.ch, 6, s.prog.title))
         }
+        // A provider can attach guide data to just one quality of a channel.
+        val guideMatches = out.filter { it.why == 1 }.associateBy { channelFamily(it.ch) }
+        if (guideMatches.isNotEmpty()) {
+            val at = if (g.state == 1) System.currentTimeMillis() / 1000 else g.start
+            val exactIds = out.mapTo(HashSet()) { it.ch.id }
+            for (ch in live) {
+                if (ch.id in exactIds) continue
+                val guideMatch = guideMatches[channelFamily(ch)] ?: continue
+                val ownGuide = SportGuard.entryAt(Xmltv.forChannel(ch.tvgId), at)
+                if (SportGuard.inactive(ch.title)) continue
+                if (ownGuide != null && !SportData.matches(g, ownGuide.title)) continue
+                out.add(Hit(ch, 1, guideMatch.show))
+            }
+        }
         // Streams of the game from the addons (Pengu …): exact, so before the network guesses
         SportAddons.cached(g).forEach { out.add(Hit(it, 2, "Addon")) }
         if (pr != null) {
@@ -353,6 +367,10 @@ object SportWatch {
         synchronized(cache) { if (cache.size > 800) cache.clear(); cache[g.key] = fullSig to r }
         return r
     }
+
+    private data class ChannelFamily(val source: Int, val group: String, val language: String, val name: String)
+
+    private fun channelFamily(ch: Item) = ChannelFamily(ch.src, ch.group, ch.lang, LiveBundleLogic.baseName(ch.title))
 
     /** See [SportGuard]: demotes guessed hits (network 3, team 4, learned 5) that the channel itself contradicts. */
     private fun guard(g: SportData.Game, out: MutableList<Hit>) {
@@ -393,8 +411,9 @@ object SportWatch {
         val c = SportSession.appCtx()
         return hits.sortedWith(compareBy<Hit>(
             { if (DeadLinks.isDead(it.ch.url)) 1 else 0 },
+            { if (it.autoEligible) 0 else 1 },
+            { if (it.why == 3) 1 else 0 },
             { if (it.show == "Addon") 1 else 0 },
-            { if (it.why == 3) 1 else 0 }, // Prefer a guide or channel name that identifies this matchup.
             { sectionRank(g, it) },
             { netRank(g, it) },
             { prio(it.why) },
@@ -480,10 +499,11 @@ internal fun WatchPage(g0: SportData.Game, hub: HubCtx) {
             }
         }.also { SportWatch.lastHits[g.key] = it }
     }
-    val hits = hitsLoading.orEmpty()
+    val hits = hitsLoading.orEmpty().distinctBy { it.ch.url }
     val automatic = hits.filter { it.autoEligible }
-    LaunchedEffect(g.key, g.state, retry, automatic.isNotEmpty()) {
-        if (g.state == 2 || (automatic.isNotEmpty() && retry == 0)) {
+    val manual = hits.filterNot { it.autoEligible }
+    LaunchedEffect(g.key, g.state, retry) {
+        if (g.state == 2) {
             addonPending = false
             return@LaunchedEffect
         }
@@ -497,12 +517,12 @@ internal fun WatchPage(g0: SportData.Game, hub: HubCtx) {
             } catch (e: Exception) {
                 AutoReport.issue(ctx, "sports", "add-on lookup failed: " + e.javaClass.simpleName)
             } finally { addonPending = false }
-            if (automatic.isNotEmpty() || g.state != 1) break
+            if (hitsState.value.orEmpty().any { it.autoEligible } || g.state != 1) break
             delay(12_000L)
             refresh = true
         } while (true)
     }
-    val searching = hitsLoading == null || (automatic.isEmpty() && addonPending)
+    val searching = hitsLoading == null || (hits.isEmpty() && addonPending)
     LaunchedEffect(g.key, searching, automatic.isEmpty()) {
         if (g.state == 1 && !searching && automatic.isEmpty() && SportAddons.report(g) != null) {
             FrameStats.incident(ctx, FrameStats.Incident.SPORTS_NO_MATCH)
@@ -549,7 +569,7 @@ internal fun WatchPage(g0: SportData.Game, hub: HubCtx) {
         }
         val reports = SportAddons.report(g)
         if (clean) {
-            if (!searching && hits.isNotEmpty()) SourcesTitle(hits.size)
+            if (!searching && addonPending) Text("Looking for more matchup feeds…", color = Muted, fontSize = spx(15), raw = true)
         } else Text(
             "IPTV: " + when {
                 hub.live.isEmpty() -> "no channels loaded"
@@ -564,7 +584,12 @@ internal fun WatchPage(g0: SportData.Game, hub: HubCtx) {
             AIcon.Live, "Choose a source",
             "The guide and add-ons haven’t confirmed a feed for this event. Retry sources or choose an IPTV channel."
         ) else LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = dpx(30)), verticalArrangement = Arrangement.spacedBy(dpx(4))) {
-            itemsIndexed(hits, key = { _, h -> h.ch.id }) { i, h ->
+            val sources = automatic + manual
+            if (automatic.isNotEmpty()) item(key = "matched-heading") {
+                Text("Matched feeds · ${automatic.size}", color = Color.White, fontSize = spx(20), fontWeight = FontWeight.Bold, raw = true)
+            }
+            itemsIndexed(sources, key = { _, h -> h.ch.id }) { i, h ->
+                if (i == automatic.size) Text("Unconfirmed channels · ${manual.size}", color = Muted, fontSize = spx(18), fontWeight = FontWeight.SemiBold, raw = true, modifier = Modifier.padding(top = dpx(12), bottom = dpx(6)))
                 if (clean) SourceRow(h, best = i == 0 && h.autoEligible) { hub.watchOn(g, h.ch, automatic.map { it.ch }) }
                 else FRow({ hub.watchOn(g, h.ch, automatic.map { it.ch }) }) {
                     TeamLogo(h.ch.logo, h.ch.title.take(2), dpx(44))
