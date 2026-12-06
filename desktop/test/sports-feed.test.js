@@ -10,6 +10,7 @@ const code = [
   grab(/const TEAM_GENERIC = [^\n]+\n/),
   grab(/const NFL_ALIASES = [^\n]+\n/),
   ...['nflCodes','nflNames','nflRejected','nflMatch','nflTeamFeed'].map(n => grab(new RegExp('function ' + n + '\\([^\\n]*\\) \\{[\\s\\S]*?\\n\\}\\n'))),
+  grab(/function sportRejected\(g, title\) \{[\s\S]*?\n\}\n/),
   grab(/function gameChannels\(g\) \{[\s\S]*?\n\}\n/),
   grab(/const sameGameFeed = [^\n]+\n/),
   grab(/const GAME_TRIES = [^\n]+\n/),
@@ -102,3 +103,21 @@ assert.ok(nflList.some(c => c.url === 'nfl:away' && !ctx.sameGameFeed(c)));
 assert.ok(!nflList.some(c => ['nfl:wrong-la','nfl:wrong-event','nfl:replay','nfl:redzone'].includes(c.url)));
 assert.ok(!ctx.sameGameFeed(nflList.find(c => c.url === 'nfl:network')));
 console.log('NFL team category and same-game matching: all checks passed');
+
+ctx.live.chans = [
+  { name: 'NBA: 76ers vs Rockets Backup', url: 'safe:backup' },
+  { name: 'NBA: 76ers vs Rockets FHD', url: 'safe:main' },
+  { name: 'NBA: 76ers vs Rockets HD', url: 'safe:main' },
+  { name: 'NBA: 76ers vs Rockets Replay', url: 'bad:replay' },
+  { name: 'NFL: 76ers vs Rockets', url: 'bad:league' },
+  { name: 'NBA: 76ers vs Rockets Highlights', url: 'bad:highlights' },
+  { name: 'NBA: 76ers at Celtics', url: 'bad:match' }
+];
+const safe = ctx.gameChannels(g);
+assert.strictEqual(JSON.stringify(safe.filter(ctx.sameGameFeed).map(c => c.url).sort()), JSON.stringify(['safe:backup','safe:main']));
+assert.ok(ctx.sameGameFeed(safe.find(c => c.url === 'safe:backup')), 'quality penalties cannot invalidate exact identity');
+assert.ok(!safe.some(c => c.url.startsWith('bad:')));
+const soccer = { id:'s1', lk:'epl', nets:[], date:g.date, home:team('Arsenal','Arsenal','Arsenal','','ARS'), away:team('Chelsea','Chelsea','Chelsea','','CHE') };
+ctx.live.chans = [{name:'EPL: Arsenal vs Chelsea',url:'good'}, {name:'EPL: Arsenal vs Chelsea Replay',url:'replay'}, {name:'EPL: Arsenal at Liverpool',url:'wrong'}];
+assert.strictEqual(JSON.stringify(ctx.gameChannels(soccer).map(c=>c.url)), JSON.stringify(['good']));
+console.log('all-sport wrong-game protections: all checks passed');

@@ -53,6 +53,16 @@ class SportGuardTest {
         assertEquals(SportGuard.Verdict.GUIDE_INACTIVE, SportGuard.check("EPL 04", EpgEntry("No EVENT Today", "", 100, 200), pacersKnicks))
     }
 
+    @Test fun explicitWrongGameBeatsDescription() {
+        val e = EpgEntry("NBA: Lakers vs Celtics", "Next: Knicks vs Pacers", 100, 200)
+        assertEquals(SportGuard.Verdict.OTHER_EVENT, SportGuard.check("Pacers vs Knicks", e, pacersKnicks))
+        assertEquals(SportGuard.Verdict.INACTIVE, SportGuard.check("Pacers vs Knicks Replay", null, pacersKnicks))
+        assertEquals(SportGuard.Verdict.OTHER_EVENT, SportGuard.check("ESPN", EpgEntry("Pacers vs Knicks Highlights", "", 100, 200), pacersKnicks))
+        assertTrue(SportGuard.wrongLeague("NFL: DET vs CHI", "NBA"))
+        assertFalse(SportGuard.wrongLeague("NBA: DET vs CHI", "NBA"))
+        assertFalse(SportGuard.wrongLeague("MLS: Inter Miami vs LA Galaxy", "MLS"))
+    }
+
     @Test fun staleGuideEntriesAreIgnored() {
         val list = listOf(EpgEntry("Old show", "", 0, 50), EpgEntry("Now", "", 50, 150))
         assertNull(SportGuard.entryAt(list, 200))

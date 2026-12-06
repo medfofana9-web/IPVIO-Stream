@@ -1300,7 +1300,7 @@ function spPanel(g) {
   if (live && HOVER && !WEB) setTimeout(async () => {
     if (!$('#spv') || renderSports.sel !== g.id) return;
     try { await loadLive(); } catch (e) { return; }
-    const c = gameChannels(g)[0]; if (!c || renderSports.sel !== g.id || !$('#spv')) return;
+    const c = gameChannels(g).find(sameGameFeed); if (!c || renderSports.sel !== g.id || !$('#spv')) return;
     $('#spch').textContent = chShort(c.name); startPreview($('#spv').parentNode, c);
   }, 1200);
 }
@@ -1525,6 +1525,12 @@ function nflTeamFeed(g, c) {
   const h = [...nflNames(g.home), ...nflCodes(g.home)].includes(clean), a = [...nflNames(g.away), ...nflCodes(g.away)].includes(clean);
   return h !== a;
 }
+function sportRejected(g, title) {
+  const n = foldName(title);
+  if (/\b(replays?|recaps?|highlights|classic games?|encore|radio|red\s?zone|whiparound|pre\s?game|post\s?game|no (event|game|match)|off air|offline)\b/.test(n)) return true;
+  const tags = n.match(/\b(nba|wnba|nfl|nhl|mlb|mls|ncaaf|ncaab)\b/g) || [];
+  return tags.some(t => t !== g.lk);
+}
 function gameChannels(g) {
   const norm = s => ' ' + foldName(s) + ' ';
   const has = (n, w) => { const k = foldName(w); return k.length > 2 && n.includes(' ' + k + ' '); };
@@ -1543,10 +1549,11 @@ function gameChannels(g) {
   const teamHit = (n, t) => has(n, t.nick) || has(n, t.short) || has(n, t.name) || (t.city && t.nick && has(n, t.city + ' ' + t.nick))
     || own[t === g.home ? 'home' : 'away'].some(w => n.includes(' ' + w + ' '));
   live.chans.forEach(c => {
+    if (sportRejected(g, c.name)) return;
     const n = norm(c.name); let sc = 0;
     const lower = String(c.name || '').toLowerCase();
     const dm = lower.match(/\b(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/) || lower.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{1,2})\b/);
-    const isEvent = !!dm || / vs?\.? | v | @ |: .+ - /i.test(' ' + c.name + ' ');
+    const isEvent = !!dm || / vs?\.? | v | @ | at |: .+ [-–—] /i.test(' ' + c.name + ' ');
     if (isEvent) {
       if (dm) {
         const day = +(/\d/.test(dm[1]) ? dm[1] : dm[2]), mon = MON.indexOf((/\d/.test(dm[1]) ? dm[2] : dm[1]).slice(0, 3));
@@ -1566,13 +1573,15 @@ function gameChannels(g) {
     }
     if (!sc && nets.some(w => n.includes(' ' + w + ' ')) && /\b(us|usa)\b/.test(n)) sc = 5;
     if (!sc) return;
+    const exact = sc === 12;
     if (/\b(fhd|hd|1080)\b/.test(n)) sc += 0.5;
     if (/\b(4k|uhd)\b/.test(n)) sc += 0.3;
     if (/\b(backup|raw|plus)\b/.test(n)) sc -= 0.4;
     if (/\bradio\b/.test(n)) sc -= 6;   // audio only: after every TV channel
-    out.push(Object.assign({ sc }, c));
+    out.push(Object.assign({}, c, { sc, exact }));
   });
-  return out.sort((a, b) => b.sc - a.sc).slice(0, 30);
+  const seen = new Set();
+  return out.sort((a, b) => Number(b.exact) - Number(a.exact) || b.sc - a.sc).filter(c => !seen.has(c.url) && seen.add(c.url)).slice(0, 30);
 }
 // Channel name without the provider's date and time ("NBA 02: Nets vs. Hornets @ 28 Nov 05:58 PM ET" → "NBA 02: Nets vs. Hornets")
 const chShort = n => String(n || '').replace(/\s*@\s*\d{1,2}\s+[A-Za-z]{3,9}\.?\s+\d{1,2}:\d{2}\s*([AP]M)?\s*[A-Z]{0,4}\s*$/i, '').trim();
@@ -1591,7 +1600,7 @@ async function quickGame(g) {
   playGame(g, list, 0);
 }
 // Same-game feeds: event channels that name both teams (and, when dated, the game's day) – see gameChannels (sc 12)
-const sameGameFeed = c => !!c && c.sc >= 12;
+const sameGameFeed = c => !!c && c.exact === true;
 const GAME_TRIES = 3;   // at most this many same-game feeds are tried automatically per start
 function playGame(g, list, i, o = {}) {
   const c = list[i];
@@ -1616,7 +1625,7 @@ async function watchGame(g) {
   const live = g.state === 'in', pre = g.state === 'pre';
   const side = (t, dir) => `<div class="wh-t" style="background:linear-gradient(${dir},${teamCol(t.color)},${teamCol(t.color)}33)"><span class="wh-lg">${t.logo ? `<img src="${esc(t.logo)}" onerror="this.style.visibility='hidden'">` : esc(t.abbr || '')}</span><b>${esc(t.short || t.name)}</b><small>${esc(t.record || '')}</small></div>`;
   const mid = `<div class="wh-m">${live ? '<span class="live">LIVE</span>' : ''}<b>${pre ? esc(new Date(g.date).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) : esc((g.away.score || '0') + ' – ' + (g.home.score || '0'))}</b><small>${esc([live ? g.detail : g.state === 'post' ? 'Final' : new Date(g.date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }), g.nets.length ? 'On ' + g.nets.join(', ') : ''].filter(Boolean).join(' · '))}</small></div>`;
-  const why = c => c.sc >= 12 ? 'This game' : c.sc >= 9 ? 'Team channel · may show something else' : 'National broadcast · check it carries this game';
+  const why = c => sameGameFeed(c) ? 'This game' : c.sc >= 9 ? 'Team channel · may show something else' : 'National broadcast · check it carries this game';
   $('.sheet', bg).classList.add('wl');
   $('.sheet', bg).innerHTML = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">${esc(g.league || 'Watch')}</small><div class="wh">${side(g.away, '135deg')}${mid}${side(g.home, '225deg')}</div>` +
     (list.length ? `<div class="wl-h">Sources <small>${list.length} found · best first</small></div><div class="chlist">${list.map((c, i) => `<div class="src" data-i="${i}" tabindex="0"><span class="wl-lg">${c.logo ? `<img loading="lazy" src="${esc(c.logo)}" onerror="this.remove()">` : ''}</span><div class="nm2"><b>${esc(chShort(c.name))}</b><small>${why(c)}</small></div><span class="wl-cs">${i === 0 ? '<span class="wl-c best">Best pick</span>' : ''}${c.last ? '<span class="wl-c ok">Worked before</span>' : '<span class="wl-c">Available</span>'}</span></div>`).join('')}</div>`

@@ -292,7 +292,7 @@ object SportWatch {
      * Never channels of other matches.
      */
     fun pickerChannels(g: SportData.Game, live: List<Item>): List<Item> =
-        resolve(g, live).filter { it.autoEligible || it.why in 4..5 || it.show.endsWith(" feed") }.map { it.ch }
+        resolve(g, live).filter { it.autoEligible || it.why in 4..5 || it.show.endsWith(" feed") || it.show.startsWith("Unconfirmed broadcast") }.map { it.ch }
 
     fun resolve(g: SportData.Game, live0: List<Item>): List<Hit> {
         // Today's channel names from the provider (event channels are renamed every day)
@@ -308,7 +308,7 @@ object SportWatch {
             fixed?.hashCode() ?: 0, learned.hashCode(), SportLearn.version,
             if (pr != null) 1 else 0,
             g.nets.hashCode(), g.tv.hashCode(), g.state,
-            g.start.hashCode(), g.end.hashCode()
+            g.start.hashCode(), g.end.hashCode(), (System.currentTimeMillis() / 30_000L).toInt()
         ).fold(17) { acc, n -> acc * 31 + n }
         synchronized(cache) { cache[g.key]?.let { if (it.first == fullSig) return it.second } }
         val out = ArrayList<Hit>()
@@ -386,15 +386,21 @@ object SportWatch {
         val at = if (g.state == 1) nowS else g.start
         for (i in out.indices) {
             val h = out[i]
-            if (h.why !in 3..5) continue
+            if (h.why !in 0..5) continue
             val guide = runCatching { SportGuard.entryAt(Xmltv.forChannel(h.ch.tvgId), at) }.getOrNull()
             // Before kickoff a team channel saying "Live in 2 hours" is expected: only its guide at kickoff counts
             val title = if (g.state == 1) h.ch.title else ""
-            if (g.league == "NFL" && h.why == 3) {
-                // CBS and FOX can air different simultaneous regional games. A network name alone is not proof.
-                if (guide != null && showMatches(g, guide.title) && !SportGuard.inactive(title))
-                    out[i] = Hit(h.ch, 1, guide.title)
-                else out[i] = Hit(h.ch, 6, "Unconfirmed NFL broadcast")
+            if (SportGuard.nonGame(title) || SportGuard.wrongLeague(title, g.league)) {
+                out[i] = Hit(h.ch, 6, "Not the live matchup")
+                continue
+            }
+            // Exact event names and guide matches keep their rank unless the current guide explicitly contradicts them.
+            // Generic or missing guide data does not invalidate an exact event title.
+            if (h.why == 3) {
+                val confirmed = guide != null && SportGuard.check(title, guide) { showMatches(g, it) } == SportGuard.Verdict.OK &&
+                    (showMatches(g, guide.title) || showMatches(g, guide.desc))
+                if (confirmed) out[i] = Hit(h.ch, 1, guide!!.title)
+                else out[i] = Hit(h.ch, 6, "Unconfirmed broadcast · choose manually")
                 continue
             }
             when (SportGuard.check(title, guide) { showMatches(g, it) }) {
@@ -405,7 +411,7 @@ object SportWatch {
                 SportGuard.Verdict.INACTIVE -> out[i] = Hit(h.ch, 6, "No event on this channel now")
                 // Team feed of a team that plays today: a guide placeholder ("No EVENT Today") is often stale on these
                 // feeds, so it stays automatic; network and learned guesses need the guide to agree
-                SportGuard.Verdict.GUIDE_INACTIVE -> if (h.why != 4) out[i] = Hit(h.ch, 6, "Guide: no event on this channel")
+                SportGuard.Verdict.GUIDE_INACTIVE -> if (h.why != 4 && !(h.why == 2 && showMatches(g, title))) out[i] = Hit(h.ch, 6, "Guide: no event on this channel")
                 SportGuard.Verdict.OTHER_EVENT -> out[i] = Hit(h.ch, 6, "Guide shows another event: " + guide?.title.orEmpty())
             }
         }

@@ -211,7 +211,22 @@ object SportSession {
         if ((autoTries[k] ?: 0) >= MAX_AUTO) return null
         autoTries[k] = (autoTries[k] ?: 0) + 1
         val failedUrl = cands[k]?.firstOrNull { it.id == chId }?.url
-        val n = cands[k]?.firstOrNull { it.id !in failed && it.url != failedUrl && !DeadLinks.isDead(it.url) }
+        val g = SportFeed.latest[k] ?: return null
+        if (g.state != 1) return null
+        val n = cands[k]?.firstOrNull { ch ->
+            if (ch.id in failed || ch.url == failedUrl || DeadLinks.isDead(ch.url)) false
+            else {
+                val fresh = SportFresh.apply(listOf(ch)).firstOrNull() ?: ch
+                val guide = runCatching { SportGuard.entryAt(Xmltv.forChannel(fresh.tvgId), System.currentTimeMillis() / 1000) }.getOrNull()
+                val title = fresh.title
+                val verdict = SportGuard.check(title, guide) { SportWatch.showMatches(g, it) }
+                !SportGuard.wrongLeague(title, g.league) &&
+                    !SportGuard.inactive(title) &&
+                    (verdict == SportGuard.Verdict.OK || (verdict == SportGuard.Verdict.GUIDE_INACTIVE && SportWatch.showMatches(g, title))) &&
+                    (SportWatch.showMatches(g, title) && SportData.dateFits(g, title) ||
+                        guide != null && (SportWatch.showMatches(g, guide.title) || SportWatch.showMatches(g, guide.desc)))
+            }
+        }
         if (n == null) return null
         pick[k] = n
         return n

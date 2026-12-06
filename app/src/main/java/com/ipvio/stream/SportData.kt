@@ -584,6 +584,7 @@ object SportData {
     }
 
     private fun matchesNow(g: Game, text: String): Boolean {
+        if (SportGuard.nonGame(text) || SportGuard.wrongLeague(text, g.league)) return false
         val n = normCached(text)
         if (g.solo) {
             val event = normCached(g.title)

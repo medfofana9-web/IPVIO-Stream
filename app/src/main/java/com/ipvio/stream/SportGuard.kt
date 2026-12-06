@@ -27,6 +27,18 @@ object SportGuard {
      */
     private val VS = Regex("""\S.*\s(vs\.?|v\.?|@)\s.*\S""", RegexOption.IGNORE_CASE)
 
+    private val NON_GAME = Regex("""\b(replays?|recaps?|highlights|classic games?|encore|radio|red\s?zone|whiparound|pre[- ]?game|post[- ]?game)\b""", RegexOption.IGNORE_CASE)
+    fun nonGame(text: String?): Boolean = !text.isNullOrBlank() && NON_GAME.containsMatchIn(text)
+    private val LEAGUE = Regex("""\b(nba|wnba|nfl|nhl|mlb|mls|ncaaf|ncaab)\b""", RegexOption.IGNORE_CASE)
+    fun wrongLeague(text: String, league: String): Boolean {
+        val expected = when (league) {
+            "College Basketball", "Women's College Basketball" -> "ncaab"
+            "College Football" -> "ncaaf"
+            else -> league.lowercase()
+        }
+        return LEAGUE.findAll(text).any { it.value.lowercase() != expected }
+    }
+
     /** Does this channel name or guide text say nothing is on (placeholder / off-air / later)? */
     fun inactive(text: String?): Boolean = !text.isNullOrBlank() && INACTIVE.containsMatchIn(text)
 
@@ -48,12 +60,15 @@ object SportGuard {
      * to contradict), [isThisGame]: does a text name this game (both teams / the event).
      */
     fun check(channelTitle: String, guide: EpgEntry?, isThisGame: (String) -> Boolean): Verdict {
-        if (inactive(channelTitle) && !isThisGame(channelTitle)) return Verdict.INACTIVE
+        if (nonGame(channelTitle) || (inactive(channelTitle) && !isThisGame(channelTitle))) return Verdict.INACTIVE
         if (guide == null) return Verdict.OK
         val t = guide.title
-        if (isThisGame(t) || isThisGame(guide.desc)) return Verdict.OK
+        if (nonGame(t)) return Verdict.OTHER_EVENT
+        if (isThisGame(t)) return Verdict.OK
+        // An explicit different matchup beats a description mentioning this game.
         if (namesMatchup(t)) return Verdict.OTHER_EVENT
         if (inactive(t)) return Verdict.GUIDE_INACTIVE
+        if (isThisGame(guide.desc)) return Verdict.OK
         return Verdict.OK
     }
 }
