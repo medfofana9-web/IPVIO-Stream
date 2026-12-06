@@ -117,13 +117,52 @@ object SportNet {
     fun leagueTags(league: String): List<String> = when (league) {
         "NBA" -> listOf("nba")
         "WNBA" -> listOf("wnba")
-        "NFL" -> listOf("nfl")
+        "NFL" -> listOf("nfl", "nfl sunday ticket", "sunday ticket")
         "NHL" -> listOf("nhl")
         "MLB" -> listOf("mlb")
         "MLS" -> listOf("mls")
         "College Football" -> listOf("ncaaf", "ncaa", "college football", "cfb")
         "College Basketball", "Women's College Basketball" -> listOf("ncaab", "ncaa", "college basketball", "cbb", "march madness")
         else -> listOf(norm(league)).filter { it.length >= 3 }
+    }
+
+    // Full team identity, never a city by itself: LA and New York have two NFL teams.
+    private val NFL_ALIASES = listOf(setOf("jax", "jac"), setOf("lar", "la", "stl"), setOf("lac", "sd"),
+        setOf("was", "wsh"), setOf("tb", "tam"), setOf("lv", "las", "oak"), setOf("kc", "kcc"),
+        setOf("sf", "sfo"), setOf("ne", "nwe"), setOf("gb", "gnb"), setOf("no", "nor"), setOf("ari", "arz"))
+    fun nflCodes(abbr: String): Set<String> {
+        val key = norm(abbr)
+        return if (key.length !in 2..4) emptySet() else NFL_ALIASES.firstOrNull { key in it } ?: setOf(key)
+    }
+    fun nflNames(name: String): Set<String> {
+        val full = norm(name)
+        return setOf(full, full.substringAfterLast(' ')).filter { it.length >= 3 }.toSet()
+    }
+    private val NFL_OTHER = Regex("""\b(nba|wnba|nhl|mlb|ncaa\w*|college football|cfl|ufl)\b""")
+    private val NFL_NOT_LIVE = Regex("""\b(replay|replays|recap|recaps|highlights|radio|pregame|postgame|redzone|red zone|no event|no game|off air|offline)\b""")
+    fun nflRejected(text: String): Boolean = norm(text).let { NFL_OTHER.containsMatchIn(it) || NFL_NOT_LIVE.containsMatchIn(it) }
+    /** Two distinct team names or an explicit pair of team codes. */
+    fun nflMatch(title: String, home: String, homeCode: String, away: String, awayCode: String): Boolean {
+        if (nflRejected(title)) return false
+        val n = " " + norm(title) + " "
+        val h = nflNames(home); val a = nflNames(away)
+        if ((h - a).any { n.contains(" $it ") } && (a - h).any { n.contains(" $it ") }) return true
+        val hc = nflCodes(homeCode); val ac = nflCodes(awayCode)
+        return Regex("""(?i)(?<![a-z0-9])([a-z]{2,4})\s*(?:@|at|vs\.?|v\.?|-)\s*([a-z]{2,4})(?![a-z0-9])""")
+            .findAll(title).any { m ->
+                val x = m.groupValues[1].lowercase(); val y = m.groupValues[2].lowercase()
+                (x in hc && y in ac) || (x in ac && y in hc)
+            }
+    }
+    /** A dedicated team feed is a candidate, not proof it is showing the game. */
+    fun nflTeamOf(title: String, group: String, home: String, homeCode: String, away: String, awayCode: String): Int {
+        if (!hasTag("$title $group", leagueTags("NFL")) || nflRejected("$title $group")) return 0
+        val noise = setOf("us", "usa", "nfl", "sunday", "ticket", "team", "teams", "tv", "channel", "feed",
+            "live", "hd", "fhd", "uhd", "sd", "4k", "1080p", "720p", "60fps", "50fps", "hevc", "backup", "alt", "vip", "premium")
+        val clean = norm(title).split(' ').filter { it !in noise && !it.matches(Regex("""\d{1,3}""")) }.joinToString(" ")
+        val h = clean in nflNames(home) || clean in nflCodes(homeCode)
+        val a = clean in nflNames(away) || clean in nflCodes(awayCode)
+        return if (h == a) 0 else if (h) 1 else 2
     }
 
     fun hasTag(text: String, tags: List<String>): Boolean {

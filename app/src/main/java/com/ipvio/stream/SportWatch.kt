@@ -196,6 +196,12 @@ object SportWatch {
     /** Team channels: sports channels whose name or group carries the league tag and name exactly one of the two teams. */
     private fun teamChannels(g: SportData.Game, pr: Prep): List<Pair<Item, Int>> {
         if (g.solo) return emptyList()
+        if (g.league == "NFL") {
+            return pr.team.mapNotNull { (c, _, _) ->
+                val side = SportNet.nflTeamOf(c.title, c.group, g.home.name, g.home.abbr, g.away.name, g.away.abbr)
+                if (side == 0) null else c to side
+            }.sortedBy { it.second }
+        }
         val tags = SportNet.leagueTags(g.league).map { " $it " }
         if (tags.isEmpty()) return emptyList()
         val soccer = SportData.isSoccer(g)
@@ -222,6 +228,7 @@ object SportWatch {
     /** Words a provider uses for a soccer competition's own section ("Live | UEFA Champions League", "Live | EPL", "Live | La Liga"). */
     private val SECTION = mapOf(
         "NBA" to listOf("nba", "league pass"),
+        "NFL" to listOf("nfl", "sunday ticket"),
         "Premier League" to listOf("premier league", "epl", "english premier"),
         "Champions League" to listOf("champions league", "ucl"),
         "Europa League" to listOf("europa league", "uel"),
@@ -245,7 +252,7 @@ object SportWatch {
      */
     private fun sectionRank(g: SportData.Game, h: Hit): Int {
         if (h.why != 2 && h.why != 1 && h.why != 0) return 1
-        if (g.league != "NBA" && !SportData.isSoccer(g)) return 1
+        if (g.league != "NBA" && g.league != "NFL" && !SportData.isSoccer(g)) return 1
         val words = SECTION[g.league] ?: listOf(SportNet.norm(g.league)).filter { it.length >= 3 }
         val grp = " " + SportNet.norm(h.ch.group) + " "
         val ttl = " " + SportNet.norm(h.ch.title) + " "
@@ -383,6 +390,13 @@ object SportWatch {
             val guide = runCatching { SportGuard.entryAt(Xmltv.forChannel(h.ch.tvgId), at) }.getOrNull()
             // Before kickoff a team channel saying "Live in 2 hours" is expected: only its guide at kickoff counts
             val title = if (g.state == 1) h.ch.title else ""
+            if (g.league == "NFL" && h.why == 3) {
+                // CBS and FOX can air different simultaneous regional games. A network name alone is not proof.
+                if (guide != null && showMatches(g, guide.title) && !SportGuard.inactive(title))
+                    out[i] = Hit(h.ch, 1, guide.title)
+                else out[i] = Hit(h.ch, 6, "Unconfirmed NFL broadcast")
+                continue
+            }
             when (SportGuard.check(title, guide) { showMatches(g, it) }) {
                 // The team's own channel whose guide names this game ("NBA: Pistons at Magic", "DET @ ORL"): as good as
                 // an exact match, so it is tried with the event feeds instead of after them

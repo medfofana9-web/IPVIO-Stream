@@ -1493,6 +1493,38 @@ function foldName(s) { return String(s || '').toLowerCase().replace(/ø/g, 'o').
   .replace(/[^a-z0-9]+/g, ' ').trim(); }
 // Words too common to name a team on their own (a club's own city is only ambiguous when two clubs share it)
 const TEAM_GENERIC = new Set(['club', 'city', 'united', 'real', 'athletic', 'atletico', 'sporting', 'inter', 'borussia', 'olympique', 'racing', 'dynamo', 'dinamo', 'rovers', 'wanderers', 'albion', 'county', 'town', 'west', 'north', 'south', 'east', 'saint', 'red', 'star', 'young', 'boys', 'the', 'and', 'madrid', 'milan', 'manchester', 'london', 'glasgow', 'sheffield', 'bristol', 'munich', 'lisbon']);
+// NFL team feeds can be grouped by category ID (Xtream) or group-title (M3U).
+const NFL_ALIASES = [['jax','jac'],['lar','la','stl'],['lac','sd'],['was','wsh'],['tb','tam'],['lv','las','oak'],['kc','kcc'],['sf','sfo'],['ne','nwe'],['gb','gnb'],['no','nor'],['ari','arz']];
+function nflCodes(t) {
+  const a = foldName(t.abbr);
+  return a.length >= 2 && a.length <= 4 ? NFL_ALIASES.find(x => x.includes(a)) || [a] : [];
+}
+function nflNames(t) {
+  const n = foldName(t.name);
+  return [...new Set([n, n.split(' ').pop()])].filter(x => x && x.length >= 3);
+}
+function nflRejected(s) {
+  return /\b(nba|wnba|nhl|mlb|ncaa\w*|college football|cfl|ufl|replay|replays|recap|recaps|highlights|radio|pregame|postgame|redzone|red zone|no event|no game|off air|offline)\b/.test(foldName(s));
+}
+function nflMatch(g, title) {
+  if (nflRejected(title)) return false;
+  const n = ' ' + foldName(title) + ' ', h = nflNames(g.home), a = nflNames(g.away);
+  if (h.some(k => !a.includes(k) && n.includes(' ' + k + ' ')) && a.some(k => !h.includes(k) && n.includes(' ' + k + ' '))) return true;
+  const hc = nflCodes(g.home), ac = nflCodes(g.away);
+  return [...String(title).matchAll(/(?<![a-z0-9])([a-z]{2,4})\s*(?:@|at|vs\.?|v\.?|-)\s*([a-z]{2,4})(?![a-z0-9])/gi)].some(m => {
+    const x = m[1].toLowerCase(), y = m[2].toLowerCase();
+    return (hc.includes(x) && ac.includes(y)) || (ac.includes(x) && hc.includes(y));
+  });
+}
+function nflTeamFeed(g, c) {
+  const group = ((live.cats || []).find(x => String(x.id) === String(c.cat)) || {}).name || c.cat || '';
+  const label = c.name + ' ' + group;
+  if (!/\b(nfl|sunday ticket)\b/.test(foldName(label)) || nflRejected(label)) return false;
+  const noise = new Set('us usa nfl sunday ticket team teams tv channel feed live hd fhd uhd sd 4k 1080p 720p 60fps 50fps hevc backup alt vip premium'.split(' '));
+  const clean = foldName(c.name).split(' ').filter(w => !noise.has(w) && !/^\d{1,3}$/.test(w)).join(' ');
+  const h = [...nflNames(g.home), ...nflCodes(g.home)].includes(clean), a = [...nflNames(g.away), ...nflCodes(g.away)].includes(clean);
+  return h !== a;
+}
 function gameChannels(g) {
   const norm = s => ' ' + foldName(s) + ' ';
   const has = (n, w) => { const k = foldName(w); return k.length > 2 && n.includes(' ' + k + ' '); };
@@ -1520,8 +1552,12 @@ function gameChannels(g) {
         const day = +(/\d/.test(dm[1]) ? dm[1] : dm[2]), mon = MON.indexOf((/\d/.test(dm[1]) ? dm[2] : dm[1]).slice(0, 3));
         if (day !== gDay || mon !== gMon) return;
       }
-      if (!(teamHit(n, g.home) && teamHit(n, g.away))) return;
+      if (g.lk === 'nfl' ? !nflMatch(g, c.name) : !(teamHit(n, g.home) && teamHit(n, g.away))) return;
       sc = 12;
+    } else if (g.lk === 'nfl') {
+      if (nflRejected(c.name)) return;
+      if (nflMatch(g, c.name)) sc = 12;
+      else if (nflTeamFeed(g, c)) sc = 10;
     } else for (const t of [g.home, g.away]) {
       // Without a league tag (soccer): only a channel that is just the team ("Hull City", "Barça TV"), not a long show title
       if (!league && chMark(c.name).length > (t.name || t.short).length + 10) continue;

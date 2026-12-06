@@ -590,6 +590,7 @@ object SportData {
             return event.contains(' ') && event != normCached(g.league) &&
                 event !in genericEventTitles && has(n, event)
         }
+        if (g.league == "NFL") return SportNet.nflMatch(text, g.home.name, g.home.abbr, g.away.name, g.away.abbr)
         val home = eventKeys(g.home)
         val away = eventKeys(g.away)
         val shared = home.intersect(away.toSet())

@@ -8,6 +8,8 @@ const code = [
   grab(/const NET_ALIASES = [^\n]+\n/),
   grab(/function foldName\(s\) [\s\S]*?\.trim\(\); \}\n/),
   grab(/const TEAM_GENERIC = [^\n]+\n/),
+  grab(/const NFL_ALIASES = [^\n]+\n/),
+  ...['nflCodes','nflNames','nflRejected','nflMatch','nflTeamFeed'].map(n => grab(new RegExp('function ' + n + '\\([^\\n]*\\) \\{[\\s\\S]*?\\n\\}\\n'))),
   grab(/function gameChannels\(g\) \{[\s\S]*?\n\}\n/),
   grab(/const sameGameFeed = [^\n]+\n/),
   grab(/const GAME_TRIES = [^\n]+\n/),
@@ -77,3 +79,26 @@ assert.strictEqual(JSON.stringify(groups[0][1].map(g => g.id)), JSON.stringify([
 assert.strictEqual(JSON.stringify(groups[1][1].map(g => g.id)), JSON.stringify(['nfl-upcoming']));
 assert.strictEqual(JSON.stringify(groups[3][1].map(g => g.id)), JSON.stringify(['nfl-final']));
 console.log('mixed-sport Live Now: all checks passed');
+
+const nfl = { id: 'nfl1', lk: 'nfl', nets: ['FOX'], date: '2026-12-06T21:05:00Z',
+  home: team('Los Angeles Rams', 'Rams', 'Rams', 'Los Angeles', 'LAR'),
+  away: team('Seattle Seahawks', 'Seahawks', 'Seahawks', 'Seattle', 'SEA') };
+ctx.live.cats = [{ id: '77', name: 'USA | NFL Teams' }];
+ctx.live.chans = [
+  { name: 'NFL: SEA @ LA', url: 'nfl:codes' },
+  { name: 'NFL: Rams vs Seahawks', url: 'nfl:event' },
+  { name: 'USA | Rams FHD', cat: '77', url: 'nfl:home' },
+  { name: 'SEA HD', cat: '77', url: 'nfl:away' },
+  { name: 'NFL: Los Angeles Chargers', cat: '77', url: 'nfl:wrong-la' },
+  { name: 'NFL: Rams vs Cardinals', cat: '77', url: 'nfl:wrong-event' },
+  { name: 'NFL: Rams vs Seahawks Replay', url: 'nfl:replay' },
+  { name: 'NFL RedZone', cat: '77', url: 'nfl:redzone' },
+  { name: 'US | FOX', url: 'nfl:network' }
+];
+const nflList = ctx.gameChannels(nfl);
+assert.strictEqual(JSON.stringify(nflList.filter(ctx.sameGameFeed).map(c => c.url).sort()), JSON.stringify(['nfl:codes','nfl:event']));
+assert.ok(nflList.some(c => c.url === 'nfl:home' && !ctx.sameGameFeed(c)));
+assert.ok(nflList.some(c => c.url === 'nfl:away' && !ctx.sameGameFeed(c)));
+assert.ok(!nflList.some(c => ['nfl:wrong-la','nfl:wrong-event','nfl:replay','nfl:redzone'].includes(c.url)));
+assert.ok(!ctx.sameGameFeed(nflList.find(c => c.url === 'nfl:network')));
+console.log('NFL team category and same-game matching: all checks passed');

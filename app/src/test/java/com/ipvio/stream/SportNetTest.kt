@@ -37,6 +37,21 @@ class SportNetTest {
         assertFalse(SportNet.hasTag("USA | WNBA", SportNet.leagueTags("NBA")))
     }
 
+    @Test fun nflTeamIdentity() {
+        fun team(title: String, group: String = "USA | NFL Teams") =
+            SportNet.nflTeamOf(title, group, "Los Angeles Rams", "LAR", "Seattle Seahawks", "SEA")
+        assertEquals(1, team("USA | Rams FHD"))
+        assertEquals(2, team("SEA HD"))
+        assertEquals(0, team("Los Angeles Chargers"))
+        assertEquals(0, team("NFL: Rams vs Cardinals"))
+        assertEquals(0, team("NFL RedZone"))
+        assertEquals(0, team("Rams HD", "USA | News"))
+        assertTrue(SportNet.nflMatch("NFL: SEA @ LA", "Los Angeles Rams", "LAR", "Seattle Seahawks", "SEA"))
+        assertTrue(SportNet.nflMatch("NFL: Rams vs Seahawks", "Los Angeles Rams", "LAR", "Seattle Seahawks", "SEA"))
+        assertFalse(SportNet.nflMatch("NFL: Chargers vs Seahawks", "Los Angeles Rams", "LAR", "Seattle Seahawks", "SEA"))
+        assertFalse(SportNet.nflMatch("NFL: Rams vs Seahawks Replay", "Los Angeles Rams", "LAR", "Seattle Seahawks", "SEA"))
+    }
+
     @Test fun provider_names() {
         assertEquals(SportNet.key("FS1"), SportNet.key("FOX Sports 1 FHD"))
         assertEquals(SportNet.key("ESPNU"), SportNet.key("ESPN U"))
