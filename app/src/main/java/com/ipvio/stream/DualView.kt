@@ -56,6 +56,7 @@ internal fun SecondStream(item: Item, split: Boolean, audioOn: Boolean, modifier
     // One automatic second try: a provider often needs a moment before it accepts the extra connection
     var retries by remember { mutableIntStateOf(0) }
     var retryTick by remember { mutableIntStateOf(0) }
+    val tier = remember(ctx) { Mem.tier(ctx) }
     // small = tile of the multi view: lowest load (small picture, small buffer), because up to four players run at once
     val p = remember {
         runCatching {
@@ -90,6 +91,8 @@ internal fun SecondStream(item: Item, split: Boolean, audioOn: Boolean, modifier
                     if (small) (if (audioOn) 540 else 360) else if (split) 720 else 480
                 )
                 .setMaxVideoBitrate(if (small) (if (audioOn) 3_500_000 else 1_200_000) else Int.MAX_VALUE)
+                // Muted tiles still show video but don't need an audio decoder on memory-limited TV sticks.
+                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, tier <= 1 && !audioOn)
                 .build()
         }
     }

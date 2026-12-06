@@ -59,6 +59,9 @@ object MultiViewLogic {
 
     fun tiles(layout: Int): Int = if (layout >= QUAD) 4 else 2
 
+    /** The layout supports two or four visible tiles, never three hidden/active slots. */
+    fun safeSlots(codecInstances: Int, memoryTier: Int): Int = if (codecInstances >= 4 && memoryTier > 0) 4 else 2
+
     /** Start channels: the first distinct live channels from favorites, then history, then the list. */
     fun startChannels(live: List<Item>, favs: List<String>, hist: List<String>, n: Int = 2): List<Item> {
         val byId = live.associateBy { it.id }
@@ -78,8 +81,9 @@ object MultiViewLogic {
 @Composable
 fun MultiViewScreen(live: List<Item>, start: List<Item>? = null, onExit: ((Item?) -> Unit)? = null, onClose: () -> Unit = {}) {
     // [start]: channels picked by the caller (from the player: the game being watched is tile 1; sports: one per live game)
-    val cap = MultiViewLogic.maxStreams
-    val slots = remember { mutableStateListOf<Item>().also { it.addAll((start ?: MultiViewLogic.startChannels(live, Library.favs.toList(), History.ids.toList())).take(cap)) } }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val cap = remember(ctx) { MultiViewLogic.safeSlots(MultiViewLogic.maxStreams, Mem.tier(ctx)) }
+    val slots = remember { mutableStateListOf<Item>().also { it.addAll((start ?: MultiViewLogic.startChannels(live, Library.favs.toList(), History.ids.toList())).distinctBy { it.id }.take(cap)) } }
     var layout by remember { mutableIntStateOf(if (slots.size > 2 && cap >= 4) MultiViewLogic.QUAD else MultiViewLogic.GRID) }
     var audio by remember { mutableIntStateOf(0) }
     var picking by remember { mutableIntStateOf(-1) }
@@ -105,22 +109,28 @@ fun MultiViewScreen(live: List<Item>, start: List<Item>? = null, onExit: ((Item?
     limit?.let { s -> StreamLimitDialog(s, onRetry = { limit = null }, onClose = { limit = null }) }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     fun put(p: Int, ch: Item) {
+        if (slots.withIndex().any { (i, item) -> i != p && item.id == ch.id }) return
         val replacing = p in 0 until slots.size
         scope.launch {
             val full = ConnGuard.blockedBy(ch.url, replacing = replacing)
             if (full != null) { limit = full; return@launch }
+            if (slots.withIndex().any { (i, item) -> i != p && item.id == ch.id }) return@launch
+            if (replacing && p !in slots.indices) return@launch
+            tried.remove(p)
             ConnGuard.changed(replacing)
-            if (replacing) slots[p] = ch else if (p == slots.size && slots.size < cap) slots.add(ch)
+            if (replacing) slots[p] = ch else if (p == slots.size && slots.size < minOf(cap, MultiViewLogic.tiles(layout))) slots.add(ch)
         }
     }
     fun nextChannel(i: Int, ch: Item) {
-        val seen = tried.getOrPut(i) { HashSet() }.apply { add(ch.id) }
+        val seen = tried.getOrPut(i) { HashSet() }.apply { add(ch.id) }.toSet()
+        if (seen.size >= 3) return
+        val occupied = slots.mapTo(HashSet()) { it.id }
         scope.launch {
             val alt = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                 val g = SportSession.game(ch.id) ?: SportFeed.latest.values.firstOrNull { it.state == 1 && runCatching { SportWatch.channels(it, live).any { c -> c.id == ch.id } }.getOrDefault(false) }
-                g?.let { game -> runCatching { SportWatch.channels(game, live) }.getOrDefault(emptyList()).firstOrNull { c -> c.id !in seen && slots.none { s -> s.id == c.id } } }
+                g?.let { game -> runCatching { SportWatch.channels(game, live) }.getOrDefault(emptyList()).firstOrNull { c -> c.id !in seen && c.id !in occupied } }
             }
-            if (alt != null && slots.getOrNull(i)?.id == ch.id) slots[i] = alt
+            if (alt != null && slots.getOrNull(i)?.id == ch.id && slots.none { it.id == alt.id }) slots[i] = alt
         }
     }
     Dialog(onDismissRequest = { if (full >= 0) full = -1 else close() }, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
@@ -140,7 +150,9 @@ fun MultiViewScreen(live: List<Item>, start: List<Item>? = null, onExit: ((Item?
                     // Going from four tiles back to two: close the extra streams (they hold provider connections)
                     val n = MultiViewLogic.tiles(layout)
                     while (slots.size > n) slots.removeAt(slots.lastIndex)
+                    tried.keys.retainAll(0 until n)
                     if (audio >= n) audio = 0
+                    if (full >= n) full = -1
                 }
                 if (slots.size < MultiViewLogic.tiles(layout)) SmallPill("Add game", icon = AIcon.Plus) { pickAt(slots.size) }
                 SmallPill("Exit", icon = AIcon.Close) { close() }
@@ -195,10 +207,18 @@ fun MultiViewScreen(live: List<Item>, start: List<Item>? = null, onExit: ((Item?
                 menuFor = -1
                 when (a) {
                     0 -> audio = i
-                    1 -> full = if (full == i) -1 else i
+                    1 -> { full = if (full == i) -1 else i; if (full >= 0) audio = i }
                     2 -> pickAt(i)
-                    3 -> if (slots.size > 1 && i < slots.size) { slots.removeAt(i); if (audio >= slots.size) audio = 0; if (full >= slots.size) full = -1 }
-                    4 -> if (i in 1 until slots.size) { val t = slots[0]; slots[0] = slots[i]; slots[i] = t; if (audio == i) audio = 0 else if (audio == 0) audio = i }
+                    3 -> if (slots.size > 1 && i < slots.size) {
+                        slots.removeAt(i); tried.clear()
+                        audio = when { audio == i -> 0; audio > i -> audio - 1; else -> audio }
+                        full = when { full == i -> -1; full > i -> full - 1; else -> full }
+                    }
+                    4 -> if (i in 1 until slots.size) {
+                        val t = slots[0]; slots[0] = slots[i]; slots[i] = t; tried.clear()
+                        if (audio == i) audio = 0 else if (audio == 0) audio = i
+                        if (full == i) full = 0 else if (full == 0) full = i
+                    }
                 }
             }
         }
@@ -224,9 +244,14 @@ fun MultiViewScreen(live: List<Item>, start: List<Item>? = null, onExit: ((Item?
 @Composable
 private fun TileScore(ch: Item, live: List<Item>, modifier: Modifier) {
     // The session already knows which game a channel carries; otherwise matched once (not on every redraw)
-    val g = SportSession.game(ch.id) ?: androidx.compose.runtime.remember(ch.id, SportFeed.latest.size) {
-        SportFeed.latest.values.firstOrNull { g -> g.state == 1 && !g.solo && SportWatch.channels(g, live).any { it.id == ch.id } }
-    } ?: return
+    val gameNow = SportSession.game(ch.id)
+    val games = SportFeed.latest.values.toList()
+    val matched by androidx.compose.runtime.produceState<SportData.Game?>(null, ch.id, live, games) {
+        value = gameNow ?: kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            games.firstOrNull { g -> g.state == 1 && !g.solo && SportWatch.channels(g, live).any { it.id == ch.id } }
+        }
+    }
+    val g = gameNow ?: matched ?: return
     // Scores only with the score overlay switched on (off by default, see ScoreSpoilerLogic)
     val txt = if (SportPrefs.hideScores || !SportAlerts.miniOn) g.away.short + " at " + g.home.short + "  ·  " + g.detail
         else g.away.short + " " + g.away.score.orEmpty() + " – " + g.home.score.orEmpty() + " " + g.home.short + "  ·  " + g.detail
