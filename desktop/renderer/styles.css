@@ -450,3 +450,18 @@ input { font: inherit; }
  .spin::after,.ps-line i,.sheet .skel{animation:none!important}
  .spin::after,.ps-line i{left:32%}
 }
+
+.trailer-dialog {
+  box-sizing: border-box;
+  width: min(1120px, calc(100vw - 48px), calc((100vh - 120px) * 16 / 9));
+  max-width: none;
+  padding: 16px;
+  color: #fff;
+  background: #141418;
+  border: 1px solid #ffffff26;
+  border-radius: 16px;
+  box-shadow: 0 24px 80px #000a;
+}
+.trailer-dialog::backdrop { background: #050507db; }
+.trailer-dialog header { display: flex; justify-content: space-between; align-items: center; gap: 16px; margin-bottom: 12px; }
+.trailer-dialog iframe { display: block; width: 100%; aspect-ratio: 16 / 9; border: 0; border-radius: 8px; background: #000; }

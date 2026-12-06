@@ -51,18 +51,6 @@ import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
-import java.net.URLEncoder
-
-fun openTrailer(ctx: Context, key: String?, title: String) {
-    val uri = if (key != null) "https://www.youtube.com/watch?v=$key"
-    else "https://www.youtube.com/results?search_query=" + URLEncoder.encode("$title Trailer", "UTF-8")
-    try {
-        ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(uri)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_USER_ACTION))
-    } catch (e: Exception) {
-        Toast.makeText(ctx, Lang.tr("No app is available to open the trailer."), Toast.LENGTH_LONG).show()
-    }
-}
-
 fun openExternal(ctx: Context, url: String, title: String) {
     val i = Intent(Intent.ACTION_VIEW).setDataAndType(Uri.parse(url), "video/*").putExtra("title", title)
     try {
@@ -166,6 +154,23 @@ private fun DetailScreenFull(
                 imdbRating = meta?.imdbRating ?: cm.imdbRating) ?: cm
         }
         metaDone = true
+    }
+    val metadataTrailer = meta?.trailerKey?.takeIf(youtubeTrailerId::matches)
+    val catalogTrailer by produceState<String?>(null, item.id, metadataTrailer, showActions, metaDone) {
+        value = if (showActions && metaDone && metadataTrailer == null && item.kind != Kind.LIVE)
+            Catalog.lookup(item, requireTrailer = true)?.trailerKey else null
+    }
+    val trailerKey = metadataTrailer ?: catalogTrailer
+    val trailerFocus = remember { FocusRequester() }
+    var playingTrailer by remember(item.id) { mutableStateOf<String?>(null) }
+    playingTrailer?.let { key ->
+        TrailerDialog(item.title, key) {
+            playingTrailer = null
+            scope.launch {
+                withFrameNanos { }
+                runCatching { trailerFocus.requestFocus() }
+            }
+        }
     }
     val credits by produceState<Credits?>(null, meta?.tmdbId) {
         val m = meta
@@ -514,7 +519,7 @@ private fun DetailScreenFull(
                         .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }) {
                         meta?.backdrop?.let { AsyncImage(if (Lite.on) cardBackdrop(it) else it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter) }
                         // Trailer fades in over the picture after a few seconds on the page's buttons (muted, never focused)
-                        if (showActions) HeroTrailer(meta?.trailerKey, heroFocused, Modifier.fillMaxSize())
+                        if (showActions && playingTrailer == null) HeroTrailer(trailerKey, heroFocused, Modifier.fillMaxSize())
                         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xD9000000), 0.4f to Color(0x66000000), 0.65f to Color.Transparent)))
                         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to if (embedded) Color(0xD9000000) else Bg)))
                     }
@@ -617,7 +622,7 @@ private fun DetailScreenFull(
                                     rated = when (rated) { 0 -> 1; 1 -> -1; else -> 0 }
                                     Taste.rate(ctx, item.id, rated)
                                 }
-                                if (meta?.trailerKey != null) HeroButton("Trailer", AIcon.Play, false, Modifier, bh) { openTrailer(ctx, meta?.trailerKey, item.title) }
+                                if (trailerKey != null) HeroButton("Watch Trailer", AIcon.Play, false, Modifier.focusRequester(trailerFocus), bh) { playingTrailer = trailerKey }
                                 // Keep addon sources one remote click away for every movie/TV title,
                                 // even if a provider stream already exists.
                                 if (item.kind != Kind.LIVE && Stremio.addons.any { it.streams }) {
@@ -663,7 +668,6 @@ private fun DetailScreenFull(
                                 }
                                 val acts = ArrayList<Triple<String, AIcon?, () -> Unit>>()
                                 if (Stremio.addons.isNotEmpty() && item.kind != Kind.LIVE) acts.add(Triple("Choose a stream", AIcon.Globe) { stremioAuto = false; showStremio = true })
-                                acts.add(Triple("Trailer", AIcon.Play) { openTrailer(ctx, meta?.trailerKey, item.title) })
                                 val fav = Library.isFav(item.id)
                                 acts.add(Triple(if (fav) "Remove from Favorites" else "Add to Favorites", if (fav) AIcon.HeartFilled else AIcon.Heart) { Library.toggleFav(ctx, item.id) })
                                 if (!playUrl.isNullOrBlank()) acts.add(Triple("Open externally", AIcon.External) { playUrl?.let { openExternal(ctx, it, item.title) } })

@@ -541,7 +541,7 @@ function trailerIn(hero, type, id, onPlay) {
   trailerIn.t = setTimeout(async () => {
     const m = await metaOf(type, id);
     const k = m && m.trailers && m.trailers[0] && String(m.trailers[0].source || '').replace(/[^\w-]/g, '');
-    if (!k || !document.body.contains(hero) || !$('#player').classList.contains('hidden')) return;
+    if (!k || $('.trailer-dialog[open]') || !document.body.contains(hero) || !$('#player').classList.contains('hidden')) return;
     const f = document.createElement('iframe');
     f.className = 'trailer'; f.allow = 'autoplay; encrypted-media';
     f.src = `https://www.youtube-nocookie.com/embed/${k}?autoplay=1&mute=1&controls=0&modestbranding=1&playsinline=1&rel=0&iv_load_policy=3&disablekb=1&fs=0&showinfo=0`;
@@ -768,6 +768,44 @@ async function renderCategory(pg, type) {
 }
 
 // ------------------------------------------------------------------ title page
+function titleTrailer(meta) {
+  return (Array.isArray(meta.trailers) ? meta.trailers : []).find(trailer =>
+    typeof trailer?.source === 'string' && /^[A-Za-z0-9_-]{11}$/.test(trailer.source))?.source;
+}
+
+async function watchTrailer(videoId, title, trigger) {
+  clearTimeout(trailerIn.t);
+  document.querySelectorAll('iframe.trailer').forEach(frame => frame.remove());
+  trailerIn.on = false;
+  if (NATIVE) {
+    const native = window.Capacitor.Plugins?.FofNative;
+    try {
+      if (!native?.watchTrailer) throw new Error('Trailer player unavailable');
+      await native.watchTrailer({ videoId, title });
+    } catch {
+      toast('Trailer player unavailable. Install the latest iPhone build.');
+    }
+    return;
+  }
+
+  const dialog = document.createElement('dialog');
+  dialog.className = 'trailer-dialog';
+  dialog.setAttribute('aria-label', 'Trailer for ' + title);
+  dialog.innerHTML = `<header><strong>${esc(title)}</strong><button class="btn" autofocus>Close</button></header>
+    <iframe title="Trailer" allow="autoplay; encrypted-media; fullscreen" allowfullscreen
+      sandbox="allow-scripts allow-same-origin allow-presentation"></iframe>`;
+  const frame = $('iframe', dialog);
+  frame.src = `https://www.youtube-nocookie.com/embed/${videoId}?autoplay=1&playsinline=1&rel=0`;
+  frame.addEventListener('error', () => toast('Trailer unavailable'));
+  $('button', dialog).onclick = () => dialog.close();
+  dialog.addEventListener('close', () => {
+    dialog.remove();
+    if (trigger.isConnected) trigger.focus({ preventScroll: true });
+  }, { once: true });
+  $('#page').append(dialog);
+  dialog.showModal();
+}
+
 async function renderDetail(pg, { type, id, play }) {
   pg.innerHTML = '<div class="spin"></div>';
   const m = await metaOf(type, id);
@@ -776,12 +814,13 @@ async function renderDetail(pg, { type, id, play }) {
   const resume = acct.watch.find(w => ttOf(w.id) === id);
   let season = resume && resume.s && seasons.includes(resume.s) ? resume.s : seasons[0];
   const runtime = m.runtime ? esc(m.runtime) : '';
+  const trailerId = titleTrailer(m);
   pg.innerHTML = `<div class="detail"><div class="hero"><div class="bg" style="background-image:url('${esc(m.background || bgOf(id))}')"></div><div class="shade"></div>
     <div class="info"><button class="btn gl round" id="back" title="Back" aria-label="Back"><i class=ic-chevl></i></button>
       <img class="logo" src="${esc(m.logo || logoOf(id))}" onerror="this.outerHTML='<h1 class=htitle>${esc(m.name).replace(/'/g, '&#39;')}</h1>'">
       <div class="meta">${m.imdbRating ? `` : ''}<span>${esc(m.releaseInfo || m.year || '')}</span>${runtime ? `<span>${runtime}</span>` : ''}${seasons.length ? `<span>${seasons.length} Season${seasons.length > 1 ? 's' : ''}</span>` : ''}${m.imdbRating ? `<span>IMDb ${esc(m.imdbRating)}</span>` : ''}</div>
       <p class="desc">${esc(m.description || '')}</p>
-      <div class="btns"><button class="btn primary" id="dplay"><i class=ic-play></i>${resume ? (resume.s ? `Resume S${resume.s} E${resume.e}` : 'Resume') : 'Play'}</button><button class="btn" id="mlb">${acct.mylist.includes('stremio:' + id) ? '<i class=ic-check></i>In My List' : '<i class=ic-plus></i>My List'}</button>${m.trailers && m.trailers.length ? '<button class="btn" id="trl">Trailer</button>' : ''}</div>
+      <div class="btns"><button class="btn primary" id="dplay"><i class=ic-play></i>${resume ? (resume.s ? `Resume S${resume.s} E${resume.e}` : 'Resume') : 'Play'}</button><button class="btn" id="mlb">${acct.mylist.includes('stremio:' + id) ? '<i class=ic-check></i>In My List' : '<i class=ic-plus></i>My List'}</button>${trailerId ? '<button class="btn" id="trl"><i class=ic-play></i>Watch Trailer</button>' : ''}</div>
       <div class="cast">${(m.genres || []).length ? `<b>Genres:</b> ${esc(m.genres.join(', '))}<br>` : ''}${(m.cast || []).length ? `<b>Cast:</b> ${esc(m.cast.slice(0, 6).join(', '))}` : ''}</div>
     </div></div>
     ${type === 'series' ? `<div class="section epc"><h3>Episodes</h3><div class="seasons" id="seasons"></div><div class="strip"><button class="arrow l"><i class=ic-chevl></i></button><div class="track" id="eplist"></div><button class="arrow r"><i class=ic-chevr></i></button></div><div class="epinfo" id="epinfo"></div></div>` : ''}
@@ -794,7 +833,7 @@ async function renderDetail(pg, { type, id, play }) {
     if (type !== 'series' || ep) setTimeout(() => streamsFor({ type, id, season: ep && ep.season, episode: ep && ep.episode }).catch(() => {}), 300);
   }
   $('#mlb').onclick = async () => { const on = await toggleMyList('stremio:' + id); $('#mlb').innerHTML = on ? '<i class=ic-check></i>In My List' : '<i class=ic-plus></i>My List'; toast(on ? 'Added to My List' : 'Removed from My List', 1800); };
-  if (m.trailers && m.trailers.length) $('#trl').onclick = () => window.open('https://www.youtube.com/watch?v=' + m.trailers[0].source);
+  if (trailerId) $('#trl').onclick = event => watchTrailer(trailerId, m.name, event.currentTarget);
   const epsOf = s => (m.videos || []).filter(v => v.season === s).sort((a, b) => a.episode - b.episode);
   // Same as the TV (layout C): seasons across the top, one row of wide episode cards with the title on the picture,
   // and the episode under the pointer described below. Opens at the episode you are on.

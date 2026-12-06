@@ -51,11 +51,33 @@ public class FofNativePlugin: CAPPlugin, CAPBridgedPlugin {
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "info", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openSideStore", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "watchTrailer", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "playNative", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "playVlc", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "setVlcCaptions", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "sessionVault", returnType: CAPPluginReturnPromise)
     ]
+
+    @objc func watchTrailer(_ call: CAPPluginCall) {
+        guard let videoId = call.getString("videoId"),
+              videoId.range(of: #"^[A-Za-z0-9_-]{11}$"#, options: .regularExpression) != nil else {
+            call.reject("Invalid trailer")
+            return
+        }
+        let title = call.getString("title") ?? "Trailer"
+        DispatchQueue.main.async { [weak self] in
+            guard let presenter = self?.bridge?.viewController, presenter.presentedViewController == nil else {
+                call.reject("Trailer player unavailable")
+                return
+            }
+            let player = TrailerViewController(videoId: videoId)
+            player.title = title
+            let navigation = UINavigationController(rootViewController: player)
+            navigation.overrideUserInterfaceStyle = .dark
+            navigation.modalPresentationStyle = .fullScreen
+            presenter.present(navigation, animated: true) { call.resolve() }
+        }
+    }
 
     @objc func sessionVault(_ call: CAPPluginCall) {
         let query: [String: Any] = [kSecClass as String: kSecClassGenericPassword, kSecAttrService as String: "com.fof.tv.ios.session", kSecAttrAccount as String: "account"]
@@ -430,5 +452,83 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
         UIApplication.shared.isIdleTimerDisabled = false
         let tv = toTv
         dismiss(animated: true) { self.done(pos, dur, self.ended, failed); _ = tv }
+    }
+}
+
+private final class TrailerViewController: UIViewController, WKNavigationDelegate {
+    private let videoId: String
+    private let player: WKWebView
+
+    init(videoId: String) {
+        self.videoId = videoId
+        let configuration = WKWebViewConfiguration()
+        configuration.allowsInlineMediaPlayback = true
+        configuration.mediaTypesRequiringUserActionForPlayback = []
+        player = WKWebView(frame: .zero, configuration: configuration)
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    required init?(coder: NSCoder) { return nil }
+
+    override func viewDidLoad() {
+        super.viewDidLoad()
+        view.backgroundColor = .black
+        navigationItem.rightBarButtonItem = UIBarButtonItem(
+            barButtonSystemItem: .done, target: self, action: #selector(closeTrailer)
+        )
+        player.navigationDelegate = self
+        player.isOpaque = false
+        player.backgroundColor = .black
+        player.scrollView.isScrollEnabled = false
+        player.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(player)
+        let safeArea = view.safeAreaLayoutGuide
+        NSLayoutConstraint.activate([
+            player.leadingAnchor.constraint(equalTo: safeArea.leadingAnchor),
+            player.trailingAnchor.constraint(equalTo: safeArea.trailingAnchor),
+            player.topAnchor.constraint(equalTo: safeArea.topAnchor),
+            player.bottomAnchor.constraint(equalTo: safeArea.bottomAnchor)
+        ])
+        guard let embed = URL(string: "https://www.youtube-nocookie.com/embed/\(videoId)?autoplay=1&playsinline=1&rel=0"),
+              let bundleId = Bundle.main.bundleIdentifier else {
+            showUnavailable()
+            return
+        }
+        var request = URLRequest(url: embed)
+        request.setValue("https://\(bundleId.lowercased())/", forHTTPHeaderField: "Referer")
+        player.load(request)
+    }
+
+    @objc private func closeTrailer() {
+        player.stopLoading()
+        dismiss(animated: true)
+    }
+
+    func webView(_ webView: WKWebView, decidePolicyFor action: WKNavigationAction,
+                 decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
+        guard let frame = action.targetFrame, let url = action.request.url,
+              url.scheme == "https",
+              !frame.isMainFrame || (url.host == "www.youtube-nocookie.com" && url.path.hasPrefix("/embed/")) else {
+            decisionHandler(.cancel)
+            return
+        }
+        decisionHandler(.allow)
+    }
+
+    func webView(_ webView: WKWebView, didFailProvisionalNavigation navigation: WKNavigation!, withError error: Error) {
+        showUnavailable()
+    }
+
+    private func showUnavailable() {
+        player.isHidden = true
+        let label = UILabel()
+        label.text = "Trailer unavailable"
+        label.textColor = .white
+        label.translatesAutoresizingMaskIntoConstraints = false
+        view.addSubview(label)
+        NSLayoutConstraint.activate([
+            label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
+            label.centerYAnchor.constraint(equalTo: view.centerYAnchor)
+        ])
     }
 }
