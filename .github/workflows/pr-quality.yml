@@ -81,5 +81,7 @@ jobs:
         working-directory: mobile/ios/App
         run: |
           set -o pipefail
-          pod install --repo-update | tail -10
-          xcodebuild -workspace App.xcworkspace -scheme App -configuration Debug -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build | tail -40
+          pod install --repo-update
+          test -f Pods/Manifest.lock
+          cmp Podfile.lock Pods/Manifest.lock
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Debug -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build > xcodebuild.log 2>&1 || { grep -n -E "error:|BUILD FAILED" xcodebuild.log || true; tail -80 xcodebuild.log; exit 1; }
