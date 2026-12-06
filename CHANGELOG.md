@@ -2,9 +2,9 @@
 
 ## Unreleased – Android TV playback and subtitles
 
-- Live playback limits automatic reconnects and can move to another feed for the same channel or game. Movie and episode recovery resumes at the current position.
+- Live playback limits automatic reconnects and can move to another feed for the same channel or game. A feed that plays again for 10 s after a reconnect gets its full budget back, so channels whose provider drops the connection regularly keep playing. Movie and episode recovery resumes at the current position.
 - Movies and episodes default to English subtitles. Saved preferences still apply. The player checks embedded tracks before searching OpenSubtitles.
-- Concurrent requests for the same addon lookup share the in-progress work. Addon stream requests have a deadline and are canceled when their owning lookup closes.
+- Concurrent requests for the same addon lookup share the in-progress work. Addon stream requests have a 30 s deadline (long enough for DragonStreams' slow answers) and are canceled when their owning lookup closes.
 - Playback reports include first-frame timing and more context for repeated buffering. Playback test logs omit stream addresses.
 - Automatic playlist refresh waits for playback to finish. Startup and recurring activity tasks are canceled when the activity closes.
 - Online subtitles are drawn by the app with their timing applied on screen. Timing changes, "Sync to a line" and the automatic voice sync no longer reopen the video, so the mid-movie rebuffer when the auto-sync finished is gone. Remembered timings still apply.

@@ -43,7 +43,10 @@ object Stremio {
 
     private const val PREFS = "fof_stremio"
     private val http by lazy { Net.withTimeouts(10, 20) }
-    private val streamHttp by lazy { http.newBuilder().callTimeout(12, TimeUnit.SECONDS).build() }
+    // Bounded, but long enough for DragonStreams, which often answers after 15 s (29 Nov 2026; playback test "Fixture
+    // Nine"). 12 s cut its answer off, so the hanging copy was all that was left. Play does not wait for this deadline:
+    // it starts as soon as a preferred source is in (see the lookup's partial answers).
+    private val streamHttp by lazy { http.newBuilder().callTimeout(30, TimeUnit.SECONDS).build() }
 
     var addons by mutableStateOf<List<Addon>>(emptyList())
         private set
