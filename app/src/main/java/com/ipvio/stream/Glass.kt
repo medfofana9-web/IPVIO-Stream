@@ -19,8 +19,8 @@ import androidx.compose.ui.unit.dp
  * Brushes are cached per theme background, so drawing allocates nothing.
  */
 object FofGlass {
-    private val bodyAlpha = floatArrayOf(0.55f, 0.70f, 0.88f)
-    private val sheenTop = floatArrayOf(0.10f, 0.07f, 0.06f)
+    private val bodyAlpha = floatArrayOf(0.76f, 0.82f, 0.92f)
+    private val sheenTop = floatArrayOf(0.065f, 0.045f, 0.035f)
     private var cacheBg: Color? = null
     private val cache = HashMap<Int, Brush>()
 

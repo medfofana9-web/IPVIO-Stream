@@ -143,8 +143,8 @@ fun PSkipPill(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) 
     Row(
         modifier
             .graphicsLayer { scaleX = sc; scaleY = sc }
-            .height(38.dp).clip(shape)
-            .then(if (f) Modifier.background(DS.FocusFill) else Modifier.background(FofGlass.body(0, false)).background(FofGlass.sheen(0, false)).border(1.dp, FofGlass.edge(false), shape))
+            .height(44.dp)
+            .then(if (f) Modifier.clip(shape).background(DS.FocusFill) else Modifier.glass(shape, 0))
             .onFocusChanged { f = it.isFocused }
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp),
@@ -152,7 +152,7 @@ fun PSkipPill(text: String, modifier: Modifier = Modifier, onClick: () -> Unit) 
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         PlayerIcon(PIcon.NextEp, if (f) DS.FocusInk else Color.White, size = 16.dp)
-        Text(if (f && !text.endsWith("(OK)")) "$text  (OK)" else text, color = if (f) DS.FocusInk else Color.White, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(if (f && !text.endsWith("(OK)")) "$text  (OK)" else text, color = if (f) DS.FocusInk else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 

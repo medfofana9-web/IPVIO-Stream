@@ -32,10 +32,12 @@ jobs:
           npx cap sync ios
       - name: VLC (CocoaPods)
         working-directory: mobile/ios/App
-        run: set -o pipefail
+        run: |
+          set -euo pipefail
           pod install --repo-update
           test -f Pods/Manifest.lock
           cmp Podfile.lock Pods/Manifest.lock
+          test -d App.xcworkspace
       - name: Build for iPhone (unsigned)
         working-directory: mobile/ios/App
         run: |

@@ -75,7 +75,7 @@ val Muted = Color(0xFFA0A6B8)
 object Tok {
     val TextHi = Color(0xFFF4F6FB)
     val TextMid = Color(0xFFD3D7E2)
-    val TextLow = Color(0xFFA0A6B8)
+    val TextLow = Color(0xFFADB3C2)
     /** Card/row at rest, marked row */
     val Card: Color get() = lerp(Look.surf, Color.White, 0.03f)
     val CardFocus: Color get() = lerp(Look.surf2, Color.White, 0.08f)
@@ -134,7 +134,7 @@ object DS {
     val Overlay2 = Color(0x22FFFFFF)
     val Overlay3 = Color(0x33FFFFFF)
     val Overlay4 = Color(0x40FFFFFF)
-    val Hairline = Color(0x1AFFFFFF)
+    val Hairline = Color(0x20FFFFFF)
     val Scrim = Color(0xAA000000)
 
     // Text and signal colors
@@ -144,7 +144,7 @@ object DS {
 
     // Focus for buttons
     val FocusFill = Color.White
-    val FocusInk = Color(0xFF0B0F19)
+    val FocusInk = Color(0xFF101014)
 }
 
 /** Surface of a row with focus (derived from the theme, fits every background). */

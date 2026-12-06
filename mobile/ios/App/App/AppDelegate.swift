@@ -300,7 +300,7 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
         NSLayoutConstraint.activate([captionLabel.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 24), captionLabel.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -24), captionLabel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -64)])
         buildControls()
         introButton.setTitle("Skip Intro", for: .normal); introButton.setTitleColor(.white, for: .normal); introButton.titleLabel?.font = .systemFont(ofSize: 16, weight: .semibold)
-        introButton.backgroundColor = UIColor(white: 0.1, alpha: 0.92); introButton.layer.cornerRadius = 8; introButton.contentEdgeInsets = UIEdgeInsets(top: 12, left: 18, bottom: 12, right: 18); introButton.isHidden = true
+        introButton.backgroundColor = UIColor(white: 0.1, alpha: 0.92); introButton.layer.cornerRadius = 21; introButton.layer.borderWidth = 1; introButton.layer.borderColor = UIColor.white.withAlphaComponent(0.2).cgColor; introButton.contentEdgeInsets = UIEdgeInsets(top: 12, left: 18, bottom: 12, right: 18); introButton.isHidden = true
         introButton.translatesAutoresizingMaskIntoConstraints = false; introButton.addTarget(self, action: #selector(skipIntroTapped), for: .touchUpInside); view.addSubview(introButton)
         NSLayoutConstraint.activate([introButton.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -24), introButton.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -84)])
         let tap = UITapGestureRecognizer(target: self, action: #selector(toggleControls)); tap.cancelsTouchesInView = false

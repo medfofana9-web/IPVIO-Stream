@@ -737,7 +737,7 @@ async function renderMyList(pg) {
   pg.innerHTML = '<div class="search"><h1 style="font-size:40px;margin:0 0 24px">My List</h1><div class="grid" id="ml"><div class="spin" style="grid-column:1/-1"></div></div></div>';
   const l = await myListItems(120);
   if (current !== 'mylist' || !$('#ml')) return;
-  $('#ml').innerHTML = l.length ? l.map(m => cardHtml(m, m.type, { poster: true })).join('') : '<div class="empty" style="grid-column:1/-1;padding:20px 0">Nothing in My List yet. Add titles with the + My List button on a title page (here or on the TV).</div>';
+  $('#ml').innerHTML = l.length ? l.map(m => cardHtml(m, m.type, { poster: true })).join('') : '<div class="fof-state" style="grid-column:1/-1"><h2>Your list is empty</h2><p>Save movies and series from any title page. Your list follows your profile across devices.</p></div>';
   wireRows($('#ml'));
 }
 
@@ -771,7 +771,7 @@ async function renderCategory(pg, type) {
 async function renderDetail(pg, { type, id, play }) {
   pg.innerHTML = '<div class="spin"></div>';
   const m = await metaOf(type, id);
-  if (!m) { pg.innerHTML = '<div class="empty">This title could not be loaded.</div>'; return; }
+  if (!m) { pg.innerHTML = '<div class="search"><div class="fof-state"><h2>Title unavailable</h2><p>We could not load the title details. Your library has not changed.</p><button class="btn primary" id="retry-title">Try again</button></div></div>'; $('#retry-title',pg).onclick=()=>openTitle(type,id); return; }
   const seasons = type === 'series' ? [...new Set((m.videos || []).map(v => v.season).filter(s => s > 0))].sort((a, b) => a - b) : [];
   const resume = acct.watch.find(w => ttOf(w.id) === id);
   let season = resume && resume.s && seasons.includes(resume.s) ? resume.s : seasons[0];
@@ -1422,7 +1422,7 @@ async function renderSports(pg) {
   const pins = pinList().map(p => ({ p, c: pinResolve(p) }));
   const pinHtml = `<h3 class="spsec">Your Channels</h3>${pins.map((x, i) => `<div class="pinc" data-p="${i}" tabindex="0"><span class="pinlg" style="background:${pinCol(x.c ? x.c.name : x.p)}">${x.c && x.c.logo ? `<img src="${esc(x.c.logo)}" onerror="this.remove()">` : ''}<b>${esc(pinLabel(x.p, x.c))}</b></span><div class="pinnm"><b>${esc(pinLabel(x.p, x.c))}</b><small>${x.c ? esc(x.c.name) : live.loaded ? 'Not in your playlist' : 'Finding channel…'}</small></div><button class="pinx" title="Unpin"><i class=ic-x></i></button></div>`).join('')}<button class="pinadd">+ Pin a channel</button>`;
   const listHtml = pinHtml + groups.filter(([, l]) => l.length).map(([h, l]) => `<h3 class="spsec">${h === 'Live Now' ? '<i></i>' : ''}${h}<small>${l.length} ${l.length === 1 ? 'game' : 'games'}</small></h3>${l.map(g => { idx.push(g); return spCard(g, n++); }).join('')}`).join('');
-  if (!listHtml) { $('#sg').innerHTML = '<div class="empty" style="padding:30px 0">No games today in this league.</div>'; return; }
+  if (!listHtml) { $('#sg').innerHTML = '<div class="fof-state"><h2>No games today</h2><p>Choose another league to see more upcoming games.</p></div>'; return; }
   // Split view (same as the TV): games on the left, the selected one large on the right
   const keep = renderSports.sel;
   $('#sg').innerHTML = tvRemoteHtml(idx) + `<div class="spsplit"><div class="splist">${listHtml}</div><div class="sppanel" id="spp"></div></div>`;
@@ -1734,7 +1734,7 @@ async function runSearch(q) {
   // The kind of the best match comes first (searching a show shows TV Shows first, a movie Movies first)
   const secS = sr.length ? '<h4>TV Shows</h4>' + sr.slice(0, 24).map(m => cardHtml(m, 'series', { poster: true, cap: true })).join('') : '';
   const secM = mv.length ? '<h4>Movies</h4>' + mv.slice(0, 24).map(m => cardHtml(m, 'movie', { poster: true, cap: true })).join('') : '';
-  box.innerHTML = ((bestH + (best && best[1] === 'movie' ? secM + secS : secS + secM)) || '') + liveH || `<div class="empty" style="grid-column:1/-1;padding:20px 0">No results for "${esc(q)}".</div>`;
+  box.innerHTML = ((bestH + (best && best[1] === 'movie' ? secM + secS : secS + secM)) || '') + liveH || `<div class="fof-state" style="grid-column:1/-1"><h2>No matches</h2><p>We couldn’t find “${esc(q)}”. Try a different title, shorter search or spelling.</p></div>`;
   wireRows(box);
   box.querySelectorAll('.card,[data-ci]').forEach(el => el.addEventListener('click', () => rememberSearch(q), true));
   box.querySelectorAll('[data-ci]').forEach(el => el.onclick = () => { const c = ch[+el.dataset.ci]; play({ url: c.url, title: c.name, sub: 'Live TV', live: true, zap: ch, zi: +el.dataset.ci }); });
