@@ -1701,6 +1701,24 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
     // after the start, offered as "English · online" in Audio & Subtitles (one press, no search). Turned on by
     // themselves only when the subtitle settings want them.
     var onlineEn by remember { mutableStateOf<List<OnlineSubsLogic.Sub>>(emptyList()) }
+    // Looked up while the video starts (a few small requests, nothing to the video's server): when the stream turns out to
+    // have no subtitles in the wanted language, the files are already on the TV and only the matching step is left
+    LaunchedEffect(cur.url) {
+        if (cur.live || cur.archive != null) return@LaunchedEffect
+        val mem = TrackMemory.get(ctx, cur.itemId)
+        if (mem != null && mem.second == null) return@LaunchedEffect
+        if (mem == null && AppSettings.subtitleMode(false) == TrackLogic.SUB_OFF) return@LaunchedEffect
+        val want = TrackLogic.norm(mem?.second ?: AppSettings.subLangEffective()) ?: return@LaunchedEffect
+        val forUrl = cur.url
+        runCatching {
+            val imdb = imdbOfCur() ?: return@runCatching
+            val all = OnlineSubs.all(imdb, cur.season > 0 || cur.episode > 0, cur.season, cur.episode, null)
+            for (lang in listOf(want, "en").distinct()) {
+                if (cur.url != forUrl) return@runCatching
+                OnlineSubsLogic.pick(all, lang, 3, subHint()).forEach { OnlineSubs.file(ctx, it) }
+            }
+        }
+    }
     LaunchedEffect(cur.url, readyOnce) {
         // Dolby goes straight to the TV again for the next video unless its online subtitles need syncing
         if (onlineSubsFor != cur.url) SyncAudio.wanted = false
@@ -1708,7 +1726,8 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         onlineSubsFor = cur.url
         onlineEn = emptyList()
         val forUrl = cur.url
-        delay(1_500)
+        // Long enough for the stream's own subtitle tracks to be listed
+        delay(700)
         runCatching {
             val mem = TrackMemory.get(ctx, cur.itemId)
             val want = TrackLogic.norm(mem?.second ?: AppSettings.subLangEffective())
