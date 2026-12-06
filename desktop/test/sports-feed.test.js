@@ -60,3 +60,20 @@ assert.strictEqual(ctx.normalizeSportPick('epl'), 'soccer');
 assert.strictEqual(ctx.normalizeSportPick('ncaaf'), 'nfl');
 assert.strictEqual(ctx.normalizeSportPick('unknown'), 'all');
 console.log('sports categories: all checks passed');
+
+const groupsCode = grab(/function sportsGroups\(all, isFollowed\) \{[\s\S]*?\n\}\n/);
+vm.runInContext(groupsCode + '\nthis.sportsGroups = sportsGroups;', ctx);
+const fixtures = [
+  { id: 'nfl-fav', lk: 'nfl', state: 'in' },
+  { id: 'nfl-other', lk: 'nfl', state: 'in' },
+  { id: 'nba-live', lk: 'nba', state: 'in' },
+  { id: 'soccer-live', lk: 'epl', state: 'in' },
+  { id: 'nfl-upcoming', lk: 'nfl', state: 'pre' },
+  { id: 'nfl-final', lk: 'nfl', state: 'post' }
+];
+const groups = ctx.sportsGroups(fixtures, g => g.id === 'nfl-fav' || g.id === 'nfl-upcoming');
+assert.strictEqual(groups[0][0], 'Live Now');
+assert.strictEqual(JSON.stringify(groups[0][1].map(g => g.id)), JSON.stringify(['nfl-fav', 'nfl-other', 'nba-live', 'soccer-live']));
+assert.strictEqual(JSON.stringify(groups[1][1].map(g => g.id)), JSON.stringify(['nfl-upcoming']));
+assert.strictEqual(JSON.stringify(groups[3][1].map(g => g.id)), JSON.stringify(['nfl-final']));
+console.log('mixed-sport Live Now: all checks passed');

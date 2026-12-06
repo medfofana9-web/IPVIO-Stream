@@ -508,8 +508,8 @@ private fun HubOverview(feed: SportFeed.State, hub: HubCtx, selectedSport: Strin
         // The day's biggest games in team colors (live first, then by how popular the league is)
         val top10 = games.filter { it.state != 2 && !it.solo && statusKind(it) != 6 }
             .sortedWith(compareBy({ if (it.state == 1) 0 else 1 }, { if (SportHubFavs.isFavGame(it)) 0 else 1 }, { popularity(it) })).take(10)
-        if (top10.size >= 3) item(key = "top10") { Box(Modifier.padding(top = dpx(8))) { GameTileRow("Top 10 Games Today", top10, hub, null) } }
         grid("live", "Live Now", liveAll)
+        if (top10.size >= 3) item(key = "top10") { Box(Modifier.padding(top = dpx(8))) { GameTileRow("Top 10 Games Today", top10, hub, null) } }
         // My teams: only games not already in the Top 10 above (the same games side by side made the page repeat itself)
         val shown = if (top10.size >= 3) top10.map { it.key }.toSet() else emptySet()
         val mineRest = mine.filter { it.key !in shown }

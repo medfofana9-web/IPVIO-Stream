@@ -785,6 +785,11 @@ object SportLeagues {
         if (inited) return
         inited = true
         off.addAll((prefs(c).getString("off", "") ?: "").split("|").filter { it.isNotBlank() })
+        // Enable the newly promoted NFL category once for existing profiles, without resetting other preferences.
+        if (!prefs(c).getBoolean("fof_nfl_enabled_v1", false)) {
+            off.removeAll { it == "NFL" }
+            prefs(c).edit().putString("off", off.joinToString("|")).putBoolean("fof_nfl_enabled_v1", true).apply()
+        }
         // Fof TV (US): cricket and the German second division start switched off (once; can be turned on under Leagues)
         if (!prefs(c).getBoolean("fof_def1", false)) {
             listOf("Cricket", "2. Bundesliga").forEach { if (it !in off) off.add(it) }

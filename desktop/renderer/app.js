@@ -1409,6 +1409,12 @@ async function tvWatchGame(g) {
   document.head.appendChild(st);
 })();
 
+// Live games always belong to Live Now, including followed teams and NFL games.
+function sportsGroups(all, isFollowed) {
+  const mine = all.filter(g => g.state === 'pre' && isFollowed(g));
+  return [['Live Now', all.filter(g => g.state === 'in')], ['Your Teams', mine], ['Coming Up', all.filter(g => g.state === 'pre' && !mine.includes(g)).sort((a, b) => new Date(a.date) - new Date(b.date))], ['Final', all.filter(g => g.state === 'post')]];
+}
+
 async function renderSports(pg) {
   if (acct.playlist) loadLive().catch(() => {});
   pg.innerHTML = `<div class="sports"><h1>Sports</h1><div class="chips">${SPORT_TABS.map(([k, l]) => `<button data-k="${k}" class="${k === sportPick ? 'on' : ''}">${l}</button>`).join('')}</div><div id="sg"><div class="spin"></div></div></div>`;
@@ -1418,14 +1424,13 @@ async function renderSports(pg) {
   const lists = await Promise.all(ls.map(l => scoreboard(l[2]).then(gs => gs.map(g => Object.assign(g, { league: l[1], lk: l[0] })))));
   if (current !== 'sports' || !$('#sg') || selectedSport !== sportPick) return;
   const seen = new Set(); const all = lists.flat().filter(g => !seen.has(g.id) && seen.add(g.id));
-  const mine = all.filter(g => g.state !== 'post' && (followed(teamKey(g, g.home)) || followed(teamKey(g, g.away))));
-  const groups = [['Your Teams', mine], ['Live Now', all.filter(g => g.state === 'in' && !mine.includes(g))], ['Coming Up', all.filter(g => g.state === 'pre' && !mine.includes(g)).sort((a, b) => new Date(a.date) - new Date(b.date))], ['Final', all.filter(g => g.state === 'post')]];
+  const groups = sportsGroups(all, g => followed(teamKey(g, g.home)) || followed(teamKey(g, g.away)));
   let n = 0; const idx = [];
   // Pins need the channel list: never hold the games back for it, draw again once it is there
   if (!live.loaded && acct.playlist && !renderSports.wait) { renderSports.wait = 1; loadLive().then(() => { renderSports.wait = 0; if (current === 'sports') renderSports(pg); }).catch(() => { renderSports.wait = 0; }); }
   const pins = pinList().map(p => ({ p, c: pinResolve(p) }));
   const pinHtml = `<h3 class="spsec">Your Channels</h3>${pins.map((x, i) => `<div class="pinc" data-p="${i}" tabindex="0"><span class="pinlg" style="background:${pinCol(x.c ? x.c.name : x.p)}">${x.c && x.c.logo ? `<img src="${esc(x.c.logo)}" onerror="this.remove()">` : ''}<b>${esc(pinLabel(x.p, x.c))}</b></span><div class="pinnm"><b>${esc(pinLabel(x.p, x.c))}</b><small>${x.c ? esc(x.c.name) : live.loaded ? 'Not in your playlist' : 'Finding channel…'}</small></div><button class="pinx" title="Unpin"><i class=ic-x></i></button></div>`).join('')}<button class="pinadd">+ Pin a channel</button>`;
-  const listHtml = pinHtml + groups.filter(([, l]) => l.length).map(([h, l]) => `<h3 class="spsec">${h === 'Live Now' ? '<i></i>' : ''}${h}<small>${l.length} ${l.length === 1 ? 'game' : 'games'}</small></h3>${l.map(g => { idx.push(g); return spCard(g, n++); }).join('')}`).join('');
+  const listHtml = groups.filter(([, l]) => l.length).map(([h, l]) => `<h3 class="spsec">${h === 'Live Now' ? '<i></i>' : ''}${h}<small>${l.length} ${l.length === 1 ? 'game' : 'games'}</small></h3>${l.map(g => { idx.push(g); return spCard(g, n++); }).join('')}`).join('') + pinHtml;
   if (!listHtml) { $('#sg').innerHTML = '<div class="fof-state"><h2>No games today</h2><p>Choose another league to see more upcoming games.</p></div>'; return; }
   // Split view (same as the TV): games on the left, the selected one large on the right
   const keep = renderSports.sel;
