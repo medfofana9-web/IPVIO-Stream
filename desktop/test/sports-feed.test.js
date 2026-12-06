@@ -45,3 +45,18 @@ assert.strictEqual(ctx.nextGameFeed(cur), null, 'no more same-game feeds: stop a
 // Not a game (plain channel, episode): no automatic feed change
 assert.strictEqual(ctx.nextGameFeed({ live: true, zap: list, url: 'u:net' }), null);
 console.log('sports-feed: all checks passed (' + list.length + ' candidates)');
+
+ // Sport filters stay visible and only NFL belongs to the NFL category.
+const tabCode = grab(/const LEAGUES = \[[\s\S]*?\n\];\n/) +
+  grab(/const SPORT_TABS = [^\n]+\n/) + grab(/const sportForLeague = [^\n]+\n/) +
+  grab(/const leaguesForSport = [^\n]+\n/) + grab(/const normalizeSportPick = [^\n]+\n/);
+vm.runInContext(tabCode + '\nthis.tabs = SPORT_TABS; this.leaguesForSport = leaguesForSport; this.normalizeSportPick = normalizeSportPick;', ctx);
+assert.strictEqual(JSON.stringify(ctx.tabs.map(t => t[1])), JSON.stringify(['All', 'Basketball', 'Soccer', 'NFL']));
+assert.strictEqual(JSON.stringify(ctx.leaguesForSport('nfl').map(l => l[2])), JSON.stringify(['football/nfl']));
+assert.ok(ctx.leaguesForSport('basketball').every(l => l[2].startsWith('basketball/')));
+assert.ok(ctx.leaguesForSport('soccer').every(l => l[2].startsWith('soccer/')));
+assert.strictEqual(ctx.normalizeSportPick('nba'), 'basketball');
+assert.strictEqual(ctx.normalizeSportPick('epl'), 'soccer');
+assert.strictEqual(ctx.normalizeSportPick('ncaaf'), 'nfl');
+assert.strictEqual(ctx.normalizeSportPick('unknown'), 'all');
+console.log('sports categories: all checks passed');

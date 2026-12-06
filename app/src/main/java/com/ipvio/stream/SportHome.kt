@@ -58,7 +58,7 @@ object SportPrefs {
 
 /** Leagues checked for the home row "Live sports" (team sports with a day schedule). */
 // Fof TV: the leagues each profile follows (taste setup / Leagues on-off), from the main pro leagues and soccer competitions
-private val HOME_LEAGUES = listOf("NFL", "NBA", "WNBA", "College Football", "Premier League", "Champions League", "LaLiga", "Serie A", "Bundesliga", "Ligue 1", "MLS",
+private val HOME_LEAGUES = listOf("NFL", "NBA", "WNBA", "Premier League", "Champions League", "LaLiga", "Serie A", "Bundesliga", "Ligue 1", "MLS",
     "Europa League", "Liga MX", "Concacaf Nations League", "International Friendlies", "FA Cup", "Copa del Rey", "Club World Cup")
 
 /**

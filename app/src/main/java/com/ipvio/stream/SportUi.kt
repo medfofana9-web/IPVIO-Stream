@@ -358,7 +358,7 @@ internal fun HubTabs(tabs: List<String>, cur: String, first: FocusRequester? = n
     }
 }
 
-/** Sport filter: "All" plus the ten sports; [counts] shows how many games each sport has (null = no counts). */
+/** Sport filter: All, Basketball, Soccer and NFL, even when no games are live. */
 @Composable
 internal fun SportFilter(
     sel: String?, counts: Map<String, Int>?,
@@ -371,11 +371,7 @@ internal fun SportFilter(
     val dn = if (down != null) Modifier.focusProperties { this.down = down } else Modifier
     LazyRow(horizontalArrangement = Arrangement.spacedBy(dpx(10)), contentPadding = PaddingValues(horizontal = DS.PageX, vertical = dpx(4))) {
         item(key = "all") { FilterPill("All", sel == null, (if (firstReq != null) Modifier.trackFocus(firstReq) else Modifier.trackFocus()).then(dn)) { onSel(null) } }
-        // Fof TV: only sports with games right now (plus the chosen one), and none whose leagues are all switched off
-        val shownSports = SportData.SPORTS.filter { sp ->
-            sp.key == sel || ((counts == null || (counts[sp.key] ?: 0) > 0) && SportData.LEAGUES.any { it.sport == sp.key && SportLeagues.on(it) })
-        }
-        items(shownSports, key = { it.key }) { s ->
+        items(SportData.SPORTS, key = { it.key }) { s ->
             val n = counts?.get(s.key)
             FilterPill(Lang.tr(s.label) + (if (n != null && n > 0) "  $n" else ""), sel == s.key, Modifier.trackFocus().then(dn), raw = true) { onSel(if (sel == s.key) null else s.key) }
         }

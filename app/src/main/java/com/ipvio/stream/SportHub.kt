@@ -325,6 +325,9 @@ fun SportHub(live: List<Item>, onPlay: (Item, List<Item>) -> Unit) {
                     modifier = Modifier.padding(start = dpx(8), top = dpx(10)))
             }
         }
+        if (tab == 0 && General.sportLive) {
+            SportFilter(sport, null) { sport = it; HubMemory.sport = it }
+        }
         // Content ends at the tab bar: rows and enlarged tiles never slide over the tabs
         Box(Modifier.weight(1f).fillMaxWidth().clipToBounds()) {
         if (!General.sportLive && tab != 6 && tab != 7) {
@@ -332,7 +335,16 @@ fun SportHub(live: List<Item>, onPlay: (Item, List<Item>) -> Unit) {
                 "Einschalten") { General.setSportLive(ctx, true) }
         } else when (tab) {
             // Clean look (Nuvio style): the split view – games on the left, the selected game large on the right
-            0 -> if (FofPrefs.cleanLook && feed.games.isNotEmpty()) SportSplit(feed.games, hub) else HubOverview(feed, hub) { retry++ }
+            0 -> {
+                val selected = sport
+                val filtered = remember(feed, selected) {
+                    SportFeed.State(feed.games.filter { sportMatch(it, selected) }, feed.done, feed.total, feed.failed)
+                }
+                key(selected) {
+                    if (FofPrefs.cleanLook && filtered.games.isNotEmpty()) SportSplit(filtered.games, hub)
+                    else HubOverview(filtered, hub, selected) { retry++ }
+                }
+            }
             1 -> HubLive(feed, hub, sport, sportReq) { sport = it; HubMemory.sport = it }
             2 -> HubSchedule(hub, sport) { sport = it; HubMemory.sport = it }
             3 -> HubLeagues(hub)
@@ -414,7 +426,7 @@ private fun buildOverview(raw: List<SportData.Game>, hub: HubCtx, matchChannels:
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun HubOverview(feed: SportFeed.State, hub: HubCtx, onRetry: () -> Unit) {
+private fun HubOverview(feed: SportFeed.State, hub: HubCtx, selectedSport: String?, onRetry: () -> Unit) {
     val ctx = LocalContext.current
     val model by produceState<HubOverviewModel?>(null, feed.games) {
         // Games at once, then the same page with the channel matches (which channel shows which game)
@@ -459,7 +471,7 @@ private fun HubOverview(feed: SportFeed.State, hub: HubCtx, onRetry: () -> Unit)
     LazyColumn(state = listState, modifier = Modifier.onFocusChanged { inList = it.hasFocus }, contentPadding = PaddingValues(horizontal = DS.PageX, vertical = dpx(8)), verticalArrangement = Arrangement.spacedBy(dpx(14))) {
         when {
             // feed.games too: the page model can lag a moment behind the feed, and must never show "no games" meanwhile
-            games.isNotEmpty() || feed.games.isNotEmpty() || ahead.soccer.isNotEmpty() || ahead.nba.isNotEmpty() || ahead.football.isNotEmpty() -> {}
+            games.isNotEmpty() || feed.games.isNotEmpty() || (ahead.soccer + ahead.nba + ahead.football).any { sportMatch(it, selectedSport) && SportFavs.isFavGame(it) && it.state != 2 } -> {}
             // Still waiting for leagues: never say "no games" before every league has answered
             feed.loading || feed.done < feed.total -> item(key = "load") { HubLoading("Lade Spiele …") }
             feed.failed -> item(key = "err") {
@@ -476,7 +488,7 @@ private fun HubOverview(feed: SportFeed.State, hub: HubCtx, onRetry: () -> Unit)
         val liveAll = games.filter { it.state == 1 }.sortedWith(compareBy({ if (it.solo) 1 else 0 }, { if (it.key in m.withCh) 0 else 1 }, { if (SportHubFavs.isFavGame(it)) 0 else 1 }, { popularity(it) }))
         val comingUp = upcoming.filter { it.start >= nowS - 3 * 3600 }.sortedWith(compareBy({ it.start }, { if (SportHubFavs.isFavGame(it)) 0 else 1 })).take(40)
         val mine = (games + ahead.soccer + ahead.nba + ahead.football).distinctBy { it.key }
-            .filter { SportFavs.isFavGame(it) && it.state != 2 }.sortedBy { if (it.state == 1) 0L else it.start }
+            .filter { sportMatch(it, selectedSport) && SportFavs.isFavGame(it) && it.state != 2 }.sortedBy { if (it.state == 1) 0L else it.start }
         fun grid(key: String, title: String, l: List<SportData.Game>) {
             if (l.isEmpty()) return
             item(key = key + "_h") {

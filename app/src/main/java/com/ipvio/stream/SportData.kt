@@ -61,7 +61,7 @@ object SportData {
     class Sport(val key: String, val label: String)
 
     val SPORTS = listOf(
-        Sport("soccer", "Fußball"), Sport("basketball", "Basketball"), Sport("nfl", "American Football")
+        Sport("basketball", "Basketball"), Sport("soccer", "Soccer"), Sport("nfl", "NFL")
     )
 
     /**
@@ -125,7 +125,7 @@ object SportData {
     )
 
     /** Popular competitions for the overview (shown if active). */
-    private val ALL_LEAGUES_F by lazy { ALL_LEAGUES.filter { it.sport in FOLLOW } }
+    private val ALL_LEAGUES_F by lazy { ALL_LEAGUES.filter { it.sport in FOLLOW && (it.sport != "nfl" || it.path == "football/nfl") } }
 
     val POPULAR = listOf("Premier League", "Champions League", "NBA", "NFL", "LaLiga", "MLS", "WNBA", "College Football", "College Basketball", "Serie A", "Bundesliga", "Ligue 1")
 

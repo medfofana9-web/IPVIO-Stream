@@ -52,7 +52,7 @@ internal object SportShowcase {
 
     /** English row title per sport key. */
     fun title(sport: String): String = when (sport) {
-        "soccer" -> "Soccer"; "basketball" -> "Basketball"; "nfl" -> "Football"; "nhl" -> "Hockey"
+        "soccer" -> "Soccer"; "basketball" -> "Basketball"; "nfl" -> "NFL"; "nhl" -> "Hockey"
         "tennis" -> "Tennis"; "f1" -> "Formula 1"; "mlb" -> "Baseball"; "ufc" -> "UFC / MMA"
         "cricket" -> "Cricket"; "golf" -> "Golf"; else -> sport.replaceFirstChar { it.uppercase() }
     }
@@ -265,7 +265,7 @@ internal object SportAhead {
     @Volatile private var last = Week(emptyList(), emptyList())
 
     /** Week ahead besides soccer: NBA and WNBA, NFL and college football (college basketball has too many games per day). */
-    private val AHEAD_OTHER = setOf("NBA", "WNBA", "NFL", "College Football")
+    private val AHEAD_OTHER = setOf("NBA", "WNBA", "NFL")
 
     fun cached(): Week = last
 

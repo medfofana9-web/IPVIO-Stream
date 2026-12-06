@@ -1244,14 +1244,17 @@ function stopPreview() { if (!preview) return; try { preview.h.destroy(); } catc
 
 // ------------------------------------------------------------------ sports (ESPN scoreboards, like the TV's Sports)
 const LEAGUES = [
-  // Only what is watched here: basketball (NBA, WNBA), football (NFL, college) and soccer's top leagues and cups
-  ['nba', 'NBA', 'basketball/nba'], ['wnba', 'WNBA', 'basketball/wnba'], ['nfl', 'NFL', 'football/nfl'], ['ncaaf', 'College Football', 'football/college-football'],
+  // Basketball, NFL and soccer's top leagues and cups.
+  ['nba', 'NBA', 'basketball/nba'], ['wnba', 'WNBA', 'basketball/wnba'], ['nfl', 'NFL', 'football/nfl'],
   ['epl', 'Premier League', 'soccer/eng.1'], ['ucl', 'Champions League', 'soccer/uefa.champions'], ['laliga', 'La Liga', 'soccer/esp.1'],
   ['bund', 'Bundesliga', 'soccer/ger.1'], ['seriea', 'Serie A', 'soccer/ita.1'], ['ligue1', 'Ligue 1', 'soccer/fra.1'],
   ['uel', 'Europa League', 'soccer/uefa.europa'], ['mls', 'MLS', 'soccer/usa.1']
 ];
-let sportPick = store.get('sport', 'all');
-if (sportPick !== 'all' && !LEAGUES.some(l => l[0] === sportPick)) sportPick = 'all';
+const SPORT_TABS = [['all', 'All'], ['basketball', 'Basketball'], ['soccer', 'Soccer'], ['nfl', 'NFL']];
+const sportForLeague = l => l[2].startsWith('basketball/') ? 'basketball' : l[2].startsWith('soccer/') ? 'soccer' : l[2] === 'football/nfl' ? 'nfl' : '';
+const leaguesForSport = sport => LEAGUES.filter(l => sport === 'all' || sportForLeague(l) === sport);
+const normalizeSportPick = pick => SPORT_TABS.some(([k]) => k === pick) ? pick : sportForLeague(LEAGUES.find(l => l[0] === pick) || ['', '', '']) || (pick === 'ncaaf' ? 'nfl' : 'all');
+let sportPick = normalizeSportPick(store.get('sport', 'all'));
 
 async function scoreboard(path, live) {
   // live: a fresh answer past ESPN's edge cache (2-second step), for the score loop while games are on
@@ -1408,11 +1411,12 @@ async function tvWatchGame(g) {
 
 async function renderSports(pg) {
   if (acct.playlist) loadLive().catch(() => {});
-  pg.innerHTML = `<div class="sports"><h1>Sports</h1><div class="chips">${[['all', 'All']].concat(LEAGUES.map(l => [l[0], l[1]])).map(([k, l]) => `<button data-k="${k}" class="${k === sportPick ? 'on' : ''}">${l}</button>`).join('')}</div><div id="sg"><div class="spin"></div></div></div>`;
+  pg.innerHTML = `<div class="sports"><h1>Sports</h1><div class="chips">${SPORT_TABS.map(([k, l]) => `<button data-k="${k}" class="${k === sportPick ? 'on' : ''}">${l}</button>`).join('')}</div><div id="sg"><div class="spin"></div></div></div>`;
   pg.querySelectorAll('.chips button').forEach(b => b.onclick = () => { sportPick = b.dataset.k; store.set('sport', sportPick); renderSports(pg); });
-  const ls = sportPick === 'all' ? LEAGUES : LEAGUES.filter(l => l[0] === sportPick);
+  const selectedSport = sportPick;
+  const ls = leaguesForSport(selectedSport);
   const lists = await Promise.all(ls.map(l => scoreboard(l[2]).then(gs => gs.map(g => Object.assign(g, { league: l[1], lk: l[0] })))));
-  if (current !== 'sports' || !$('#sg')) return;
+  if (current !== 'sports' || !$('#sg') || selectedSport !== sportPick) return;
   const seen = new Set(); const all = lists.flat().filter(g => !seen.has(g.id) && seen.add(g.id));
   const mine = all.filter(g => g.state !== 'post' && (followed(teamKey(g, g.home)) || followed(teamKey(g, g.away))));
   const groups = [['Your Teams', mine], ['Live Now', all.filter(g => g.state === 'in' && !mine.includes(g))], ['Coming Up', all.filter(g => g.state === 'pre' && !mine.includes(g)).sort((a, b) => new Date(a.date) - new Date(b.date))], ['Final', all.filter(g => g.state === 'post')]];
