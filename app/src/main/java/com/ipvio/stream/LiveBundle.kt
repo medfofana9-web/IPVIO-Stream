@@ -62,9 +62,10 @@ object LiveBundleLogic {
 
     // Bundling a big list (all channels) takes noticeable time: results of the last lists are kept (same list object = same result)
     private val cache = ArrayList<Pair<List<Item>, Result>>()
+    private var cacheGeneration = 0L
 
     /** Forgets the kept results: they hold old lists alive (a whole playlist each) after a reload or under memory pressure. */
-    fun clear() = synchronized(cache) { cache.clear() }
+    fun clear() = synchronized(cache) { cache.clear(); cacheGeneration++ }
 
     /**
      * The lock guards only the kept results, not the bundling itself: Home bundles all channels in the background shortly
@@ -72,10 +73,17 @@ object LiveBundleLogic {
      * 6 s freeze, 4,692 channels on a Fire TV). Two callers may now bundle the same list at once; both get equal results.
      */
     fun bundle(items: List<Item>): Result {
-        synchronized(cache) { cache.firstOrNull { it.first === items }?.let { return it.second } }
+        val generation = synchronized(cache) {
+            cache.firstOrNull { it.first === items }?.let { return it.second }
+            cacheGeneration
+        }
         val r = bundleNow(items)
         if (items.size > 300) synchronized(cache) {
-            if (cache.none { it.first === items }) { cache.add(0, items to r); while (cache.size > 6) cache.removeAt(cache.size - 1) }
+            // A memory trim or playlist reload may have occurred while this list was being bundled.
+            if (generation == cacheGeneration && cache.none { it.first === items }) {
+                cache.add(0, items to r)
+                while (cache.size > 6) cache.removeAt(cache.size - 1)
+            }
         }
         return r
     }
@@ -92,7 +100,8 @@ object LiveBundleLogic {
         val variants = HashMap<String, List<Item>>()
         for (g in groups.values) {
             if (g.size == 1) { out.add(g[0]); continue }
-            val sorted = g.sortedByDescending { rank(it.title, it.quality) }
+            // Compute regex-based quality ranks once per item, not on every sort comparison.
+            val sorted = g.map { it to rank(it.title, it.quality) }.sortedByDescending { it.second }.map { it.first }
             out.add(sorted[0])
             variants[sorted[0].id] = sorted
         }

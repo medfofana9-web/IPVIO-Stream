@@ -250,7 +250,8 @@ fun HomeScreen(
     }
     // "Because you watched X": similar titles (TMDB) of the last started movie/series, matched against the own playlist
     val becauseSrc = hist.firstOrNull { it.kind != Kind.LIVE }
-    val because by produceState<Pair<Item, List<Item>>?>(null, becauseSrc?.id, byId.size) {
+    val because by produceState<Pair<Item, List<Item>>?>(null, Profiles.active, becauseSrc?.id, byId) {
+        value = null // Never retain another title/profile's recommendations while a new request runs.
         val src = becauseSrc ?: return@produceState
         val m = MetaRepo.extended(ctx, src) ?: return@produceState
         if (m.tmdbId <= 0) return@produceState

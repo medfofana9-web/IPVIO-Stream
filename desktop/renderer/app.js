@@ -117,7 +117,7 @@ function readProfile(files) {
 async function loadWatch(pid) {
   try {
     const rows = await sb('/rest/v1/fof_profile_data?select=data&profile_id=eq.' + pid);
-    readProfile(rows && rows[0] && rows[0].data && rows[0].data.files);
+    if (acct.profile && acct.profile.id === pid) readProfile(rows && rows[0] && rows[0].data && rows[0].data.files);
   } catch (e) { console.warn('profile data', e); }
 }
 async function saveProfile(mutate) {
@@ -129,7 +129,7 @@ async function saveProfile(mutate) {
     mutate(data.files);
     const out = await sb('/rest/v1/fof_profile_data?profile_id=eq.' + pid + '&updated_at=eq.' + encodeURIComponent(rows[0].updated_at),
       { method: 'PATCH', body: { data }, headers: { Prefer: 'return=representation' } });
-    if (out && out.length) { readProfile(data.files); return true; }
+    if (out && out.length) { if (acct.profile && acct.profile.id === pid) readProfile(data.files); return true; }
     await new Promise(r => setTimeout(r, 400 + tries * 300));  // someone saved first: read again
   }
   return false;
@@ -281,8 +281,9 @@ function askPin(p, err, len = 4) {
 
 async function openProfile(p) {
   acct.profile = p; store.set('profile', p.id);
+  readProfile({}); // Clear the previous profile immediately, including during offline startup.
   await loadWatch(p.id);
-  renderShell('home');
+  if (acct.profile && acct.profile.id === p.id) renderShell('home');
 }
 
 // ------------------------------------------------------------------ catalog (Cinemeta, like the TV app without a TMDB key)
@@ -1612,7 +1613,7 @@ async function playVlc(item, startS) {
   const nat = window.Capacitor.Plugins && window.Capacitor.Plugins.FofNative;
   if (!nat || !nat.playVlc) return fail('This source does not play on the iPhone (format). Trying the next one.');
   if (cur && !cur.live) saveResume(true);
-  cur = item; stopEngines(); starting(false); $('#player').classList.add('hidden');
+  cur = item; window.__fofNativePlaying = true; stopEngines(); starting(false); $('#player').classList.add('hidden');
   try {
     const r = await nat.playVlc({ url: item.url, title: item.title || '', sub: item.sub || '', start: startS != null ? startS : (item.start || 0) / 1000 });
     if (r && r.duration > 0) saveResume(true, r.position, r.duration);
@@ -1623,7 +1624,8 @@ async function playVlc(item, startS) {
     }
     if (r && r.failed) { if (item.list && item.idx + 1 < item.list.length) { toast('Source did not start – trying the next one'); return play(Object.assign({}, item, { url: item.list[item.idx + 1].url, idx: item.idx + 1 })); } toast('This one will not start right now. Try Sources on the title page.', 4000); }
   } catch (e) { toast('Could not open the player: ' + String(e.message || e).slice(0, 60)); }
-  cur = null;
+  finally { if (cur === item || !cur) window.__fofNativePlaying = false; }
+  if (cur === item) cur = null;
 }
 
 // ------------------------------------------------------------------ Play on TV
@@ -1786,17 +1788,19 @@ function play(item) {
   if (cur && !cur.live) saveResume(true);
   clearInterval(endOfTitle.t); const pe = $('#pl-end'); if (pe) pe.remove();
   clearTimeout(trailerIn.t); document.querySelectorAll('iframe.trailer').forEach(f => f.remove()); trailerIn.on = false;
-  cur = item; playTok++; stopEngines(); msg(''); frozenFor = 0; reconnects = 0; lastT = -1;
+  cur = item; window.__fofNativePlaying = false; playTok++; stopEngines(); msg(''); frozenFor = 0; reconnects = 0; lastT = -1; vodWait = 0; vodFrozenFor = 0; vodLast = -1; lastSave = 0;
   if (!item.keepStart) starting(false);
   $('#player').classList.remove('mini');
   $('#player').classList.remove('hidden');
   $('#pl-title').textContent = item.title || ''; $('#pl-sub').textContent = item.sub || '';
   $('#pl-src').classList.toggle('hidden', !(item.list && item.list.length > 1) && !item.zap);
   $('#pl-src').textContent = item.zap ? 'Channels' : 'Sources';
+  const tok = playTok;
+  V.onloadedmetadata = () => {
+    if (tok === playTok && item.start > 0 && isFinite(V.duration)) V.currentTime = Math.min(Math.max(0, V.duration - 1), Math.max(0, item.start / 1000 - 5));
+  };
   startEngine(item, item.url, 0);
   startScoreBar();
-  V.onloadedmetadata = () => { if (item.start > 30000 && isFinite(V.duration)) V.currentTime = Math.max(0, item.start / 1000 - 5); };
-  const tok = playTok;
   V.onerror = () => { if (tok === playTok && !hls && !mts) fail('This source does not play on the ' + HERE + ' (format). Trying the next one.'); };
   poke();
 }
@@ -1832,10 +1836,26 @@ function startEngine(item, url, attempt) {
 
 // Movies and episodes: a source that has not started after 20 s goes to the next one; one that played for a minute is
 // remembered for that title (it goes first next time)
-let vodWait = 0;
+let vodWait = 0, vodFrozenFor = 0, vodLast = -1;
+function recoveryPosition(item, video) {
+  const p = Number(video.currentTime);
+  return Number.isFinite(p) && p > 0 ? Math.round(p * 1000) : Math.max(0, Number(item.start) || 0);
+}
 setInterval(() => {
-  if (!cur || cur.live || $('#player').classList.contains('hidden')) { vodWait = 0; return; }
+  if (!cur || cur.live || $('#player').classList.contains('hidden') || document.hidden) { vodWait = 0; vodFrozenFor = 0; vodLast = -1; return; }
   if (cur.list && !cur.remembered && V.currentTime > 60) { cur.remembered = true; rememberSource(cur.req, cur.list[cur.idx]); }
+  if (V.currentTime > 1 && !V.paused && !V.seeking && !V.ended) {
+    vodFrozenFor = Math.abs(V.currentTime - vodLast) < 0.05 && V.readyState < 3 ? vodFrozenFor + 2 : 0;
+    vodLast = V.currentTime;
+    if (vodFrozenFor >= 14) {
+      vodFrozenFor = 0;
+      if (!cur.recoveredOnce) {
+        const it = Object.assign({}, cur, { start: recoveryPosition(cur, V), recoveredOnce: true, remembered: false });
+        toast('Reconnecting from your position…'); return play(it);
+      }
+      return fail('Playback stalled. Try another source.');
+    }
+  } else { vodFrozenFor = 0; vodLast = -1; }
   if (V.currentTime > 1 || V.paused && V.readyState >= 2) { vodWait = 0; return; }
   vodWait += 2;
   if (vodWait >= 14) { vodWait = 0; fail('This source does not start.'); }
@@ -1879,7 +1899,7 @@ function fail(t, kind) {
     return gameFailMsg(cur);
   }
   // Next source automatically, like the TV's failover
-  if (cur && cur.list && cur.idx + 1 < cur.list.length && !cur.noFallback) { const n = cur.idx + 1; const starting_ = !$('#pl-start').classList.contains('hidden'); if (starting_) starting(true, { note: 'Trying another copy' }); else toast('Source did not start – trying the next one'); return play(Object.assign({}, cur, { url: cur.list[n].url, idx: n, keepStart: starting_ })); }
+  if (cur && cur.list && cur.idx + 1 < cur.list.length && !cur.noFallback) { const n = cur.idx + 1; const starting_ = !$('#pl-start').classList.contains('hidden'); if (starting_) starting(true, { note: 'Trying another copy' }); else toast('Source did not start – trying the next one'); return play(Object.assign({}, cur, { url: cur.list[n].url, idx: n, keepStart: starting_, start: recoveryPosition(cur, V), recoveredOnce: false, remembered: false })); }
   if (!$('#pl-start').classList.contains('hidden')) return starting(true, { note: 'This one will not start right now. Try Sources on the title page.', stop: true });
   msg(t);
 }
@@ -2046,6 +2066,7 @@ async function endOfTitle() {
   $('#pl-back').addEventListener('click', clear, { once: true });
   if (req.type === 'series') {
     const m = await metaOf('series', req.id);
+    if (cur !== it || !box.isConnected) return clear();
     const eps = ((m && m.videos) || []).filter(v => v.season > 0).sort((a, b) => a.season - b.season || a.episode - b.episode);
     const i = eps.findIndex(v => v.season === req.season && v.episode === req.episode);
     const nx = i >= 0 ? eps[i + 1] : null;
@@ -2060,6 +2081,7 @@ async function endOfTitle() {
     }
   }
   const m = await metaOf(req.type, req.id);
+  if (cur !== it || !box.isConnected) return clear();
   const g = m && (m.genres || [])[0];
   const l = g ? (await catalog(req.type, 'genre=' + encodeURIComponent(g))).filter(x => x.id !== req.id).slice(0, 6) : [];
   if (!l.length) return clear();
@@ -2071,7 +2093,7 @@ $('#pl-src').onclick = () => {
   if (!cur) return;
   if (cur.game) { const g = cur.game; closePlayer(); return watchGame(g); }
   if (cur.zap) { closePlayer(); return; }
-  const c = cur; closePlayer(); sources(Object.assign({}, c.req, { start: Math.round(V.currentTime * 1000) }));
+  const c = cur, start = recoveryPosition(c, V); closePlayer(); sources(Object.assign({}, c.req, { start }));
 };
 $('#player').addEventListener('mousemove', poke);
 V.addEventListener('click', () => V.paused ? V.play() : V.pause());

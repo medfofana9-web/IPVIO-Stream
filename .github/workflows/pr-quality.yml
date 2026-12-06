@@ -42,3 +42,21 @@ jobs:
             app/build/test-results/
           if-no-files-found: ignore
           retention-days: 14
+
+  desktop-mobile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check shared JavaScript syntax
+        run: |
+          node --check desktop/renderer/app.js
+          node --check desktop/main.js
+          node --check mobile/boot.js
+      - name: Shared player regression tests
+        run: |
+          node desktop/test/sports-feed.test.js
+          node desktop/test/recovery.test.js

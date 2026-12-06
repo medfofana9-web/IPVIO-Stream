@@ -54,7 +54,7 @@
         });
     }).catch(function (e) { console.warn('update check', e); });
   }
-  function idle() { var p = document.getElementById('player'); return !p || p.classList.contains('hidden'); }
+  function idle() { var p = document.getElementById('player'); return !window.__fofNativePlaying && (!p || p.classList.contains('hidden')); }
   setTimeout(check, 5000);
   document.addEventListener('visibilitychange', function () {
     if (document.visibilityState !== 'visible') return;
