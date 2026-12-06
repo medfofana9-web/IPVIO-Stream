@@ -1622,7 +1622,7 @@ async function playVlc(item, startS) {
       const send = () => castTitle(Object.assign({}, item.req, { name: item.req.name || item.title, start: Math.round((r.position || 0) * 1000) }));
       cur = null; if (castTV) send(); else castPick(send); return;
     }
-    if (r && r.failed) { if (item.list && item.idx + 1 < item.list.length) { toast('Source did not start – trying the next one'); return play(Object.assign({}, item, { url: item.list[item.idx + 1].url, idx: item.idx + 1 })); } toast('This one will not start right now. Try Sources on the title page.', 4000); }
+    if (r && r.failed) { if (item.list && item.idx + 1 < item.list.length) { toast('Source did not start – trying the next one'); return play(Object.assign({}, item, { url: item.list[item.idx + 1].url, idx: item.idx + 1, start: r.position > 0 ? Math.round(r.position * 1000) : item.start })); } toast('This one will not start right now. Try Sources on the title page.', 4000); }
   } catch (e) { toast('Could not open the player: ' + String(e.message || e).slice(0, 60)); }
   finally { if (cur === item || !cur) window.__fofNativePlaying = false; }
   if (cur === item) cur = null;
@@ -1780,7 +1780,25 @@ async function castLive(item) {
 
 // ------------------------------------------------------------------ player (hls.js for HLS, mpegts.js for live .ts, native for mp4/webm/mkv)
 const V = $('#video'); let hls = null, mts = null, cur = null, idleT = null, playTok = 0;
-function stopEngines() { if (hls) { hls.destroy(); hls = null; } if (mts) { try { mts.destroy(); } catch (e) {} mts = null; } V.removeAttribute('src'); V.load(); }
+const ccButton = document.createElement('button');
+ccButton.className = 'pl-pill hidden'; ccButton.type = 'button'; ccButton.title = 'English captions'; ccButton.textContent = 'CC';
+$('#pl-src').before(ccButton);
+function updateEmbeddedCaptions() {
+  const tracks = Array.from(V.textTracks || []).filter(t => t.kind === 'subtitles' || t.kind === 'captions');
+  const english = tracks.find(t => /^(en|eng)([-_]|$)/i.test(t.language || '') || /\benglish\b/i.test(t.label || ''));
+  ccButton.classList.toggle('hidden', !english || !cur || !!cur.live);
+  if (!english || !cur || cur.live) return;
+  const enabled = store.get('englishCaptions', true);
+  for (const track of tracks) track.mode = enabled && track === english ? 'showing' : 'disabled';
+  ccButton.setAttribute('aria-pressed', String(enabled)); ccButton.textContent = enabled ? 'CC On' : 'CC Off';
+}
+ccButton.onclick = () => { store.set('englishCaptions', !store.get('englishCaptions', true)); updateEmbeddedCaptions(); };
+if (V.textTracks && V.textTracks.addEventListener) {
+  V.textTracks.addEventListener('addtrack', updateEmbeddedCaptions);
+  V.textTracks.addEventListener('removetrack', updateEmbeddedCaptions);
+}
+V.addEventListener('loadedmetadata', updateEmbeddedCaptions);
+function stopEngines() { clearTimeout(V.wt); clearTimeout(V.sndT); if (hls) { hls.destroy(); hls = null; } if (mts) { try { mts.destroy(); } catch (e) {} mts = null; } V.removeAttribute('src'); V.load(); }
 function msg(t) { const m = $('#pl-msg'); if (!t) return m.classList.add('hidden'); m.textContent = t; m.classList.remove('hidden'); }
 function play(item) {
   if (castTV && item.live && !item.here) return castLive(item);
@@ -1795,6 +1813,7 @@ function play(item) {
   $('#pl-title').textContent = item.title || ''; $('#pl-sub').textContent = item.sub || '';
   $('#pl-src').classList.toggle('hidden', !(item.list && item.list.length > 1) && !item.zap);
   $('#pl-src').textContent = item.zap ? 'Channels' : 'Sources';
+  ccButton.classList.add('hidden');
   const tok = playTok;
   V.onloadedmetadata = () => {
     if (tok === playTok && item.start > 0 && isFinite(V.duration)) V.currentTime = Math.min(Math.max(0, V.duration - 1), Math.max(0, item.start / 1000 - 5));
@@ -1853,6 +1872,7 @@ setInterval(() => {
         const it = Object.assign({}, cur, { start: recoveryPosition(cur, V), recoveredOnce: true, remembered: false });
         toast('Reconnecting from your position…'); return play(it);
       }
+      if (!cur.list || cur.idx + 1 >= cur.list.length || cur.noFallback) V.pause();
       return fail('Playback stalled. Try another source.');
     }
   } else { vodFrozenFor = 0; vodLast = -1; }

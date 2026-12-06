@@ -10,6 +10,10 @@
 const { app, BrowserWindow, Menu, shell, session, dialog, ipcMain, powerSaveBlocker } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const crypto = require('crypto');
+function gitBlobSha(bytes) {
+  return crypto.createHash('sha1').update('blob ' + bytes.length + '\0').update(bytes).digest('hex');
+}
 
 const REPO = 'medfofana9-web/IPVIO-Stream';
 const SHELL = require('./package.json').shell || 1;
@@ -42,6 +46,7 @@ async function updateRenderer() {
   if (!sha) return false;
   const id = sha.slice(0, 12);
   const dir = path.join(CACHE(), id);
+  if (fs.existsSync(path.join(dir, '.bad'))) return false;
   const before = rendererDir();
   if (fs.existsSync(path.join(dir, '.complete'))) {
     fs.writeFileSync(path.join(CACHE(), 'current'), id);
@@ -57,7 +62,9 @@ async function updateRenderer() {
     if (!r.ok) throw new Error('download ' + f.path + ' ' + r.status);
     const out = path.join(dir, rel);
     fs.mkdirSync(path.dirname(out), { recursive: true });
-    fs.writeFileSync(out, Buffer.from(await r.arrayBuffer()));
+    const bytes = Buffer.from(await r.arrayBuffer());
+    if (gitBlobSha(bytes) !== f.sha) throw new Error('Renderer integrity check failed: ' + rel);
+    fs.writeFileSync(out, bytes);
   }
   fs.writeFileSync(path.join(dir, '.complete'), new Date().toISOString());
   fs.writeFileSync(path.join(CACHE(), 'current'), id);
@@ -182,9 +189,18 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file://')) { e.preventDefault(); shell.openExternal(url); } });
   // A downloaded version that fails to load falls back to the one inside the app
-  win.webContents.on('did-fail-load', () => {
-    if (rendererDir() !== BUNDLED) { try { fs.unlinkSync(path.join(CACHE(), 'current')); } catch (e) {} loadScreens(); }
+  function rollbackRenderer() {
+    if (!loadedDir || loadedDir === BUNDLED) return;
+    try {
+      fs.writeFileSync(path.join(loadedDir, '.bad'), new Date().toISOString());
+      fs.unlinkSync(path.join(CACHE(), 'current'));
+    } catch (e) {}
+    loadScreens();
+  }
+  win.webContents.on('did-fail-load', (event, code, description, url, isMainFrame) => {
+    if (isMainFrame && code !== -3) rollbackRenderer();
   });
+  win.webContents.on('render-process-gone', rollbackRenderer);
 }
 
 app.whenReady().then(() => {
