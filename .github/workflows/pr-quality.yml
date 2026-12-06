@@ -62,3 +62,24 @@ jobs:
           node desktop/test/recovery.test.js
           node desktop/test/resume-outbox.test.js
           node desktop/test/subtitles.test.js
+
+  ios-compile:
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Prepare native iPhone shell
+        working-directory: mobile
+        run: |
+          npm ci --no-audit --no-fund
+          node make-www.js
+          npx cap sync ios
+      - name: Compile unsigned iPhone app (no publication)
+        working-directory: mobile/ios/App
+        run: |
+          set -o pipefail
+          pod install --repo-update | tail -10
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Debug -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build | tail -40

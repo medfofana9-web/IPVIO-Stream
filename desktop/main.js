@@ -10,6 +10,8 @@
 const { app, BrowserWindow, Menu, shell, session, dialog, ipcMain, powerSaveBlocker } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { pathToFileURL } = require('url');
+function safeWebUrl(value) { try { const u = new URL(String(value)); return ['http:', 'https:'].includes(u.protocol) ? u.href : null; } catch (e) { return null; } }
 const crypto = require('crypto');
 function gitBlobSha(bytes) {
   return crypto.createHash('sha1').update('blob ' + bytes.length + '\0').update(bytes).digest('hex');
@@ -28,7 +30,7 @@ function rendererDir() {
   try {
     const cur = fs.readFileSync(path.join(CACHE(), 'current'), 'utf8').trim();
     const dir = path.join(CACHE(), cur);
-    if (cur && fs.existsSync(path.join(dir, '.complete')) && fs.existsSync(path.join(dir, 'index.html'))) return dir;
+    if (/^[a-f0-9]{12}$/.test(cur) && !fs.existsSync(path.join(dir,'.bad')) && fs.existsSync(path.join(dir, '.complete')) && fs.existsSync(path.join(dir, 'index.html'))) return dir;
   } catch (e) {}
   return BUNDLED;
 }
@@ -43,7 +45,7 @@ async function getJson(url) {
 async function updateRenderer() {
   const commits = await getJson(`https://api.github.com/repos/${REPO}/commits?path=desktop/renderer&per_page=1`);
   const sha = commits && commits[0] && commits[0].sha;
-  if (!sha) return false;
+  if (!/^[a-f0-9]{40}$/.test(sha || '')) return false;
   const id = sha.slice(0, 12);
   const dir = path.join(CACHE(), id);
   if (fs.existsSync(path.join(dir, '.bad'))) return false;
@@ -186,8 +188,11 @@ function createWindow() {
   loadScreens();
   win.once('ready-to-show', () => win.show());
   // Links to web pages open in the normal browser, never inside the player window
-  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
-  win.webContents.on('will-navigate', (e, url) => { if (!url.startsWith('file://')) { e.preventDefault(); shell.openExternal(url); } });
+  win.webContents.setWindowOpenHandler(({ url }) => { const safe = safeWebUrl(url); if(safe) shell.openExternal(safe); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e, url) => {
+    if (loadedDir && url === pathToFileURL(path.join(loadedDir, 'index.html')).href) return;
+    e.preventDefault(); const safe = safeWebUrl(url); if(safe) shell.openExternal(safe);
+  });
   // A downloaded version that fails to load falls back to the one inside the app
   function rollbackRenderer() {
     if (!loadedDir || loadedDir === BUNDLED) return;
@@ -235,6 +240,9 @@ let downloads = [];
 const pending = [];
 function saveDownloads() { try { fs.writeFileSync(DL_LIST(), JSON.stringify(downloads.map(d => Object.assign({}, d, { item: undefined })))); } catch (e) {} }
 function sendDownloads() { if (win) win.webContents.send('downloads', downloads.map(d => Object.assign({}, d, { item: undefined }))); }
+function trustedIpc(e) {
+  return !!(win && e.sender === win.webContents && e.senderFrame && !e.senderFrame.parent && loadedDir && e.senderFrame.url === pathToFileURL(path.join(loadedDir,'index.html')).href);
+}
 function setupDownloads() {
   try { downloads = JSON.parse(fs.readFileSync(DL_LIST(), 'utf8')).filter(d => d.state === 'done' && fs.existsSync(d.file)); } catch (e) { downloads = []; }
   session.defaultSession.on('will-download', (e, item) => {
@@ -255,34 +263,34 @@ function setupDownloads() {
   // AirPlay button lists the same TVs as the iPhone (Fire TV, Samsung, Apple TV). http(s) links only.
   // Smart TVs on the Wi-Fi (Samsung, LG, Sony…): the TV plays the stream itself (dlna.js)
   const dlna = require('./dlna');
-  ipcMain.handle('tvs', () => dlna.discover().then(l => l.map(d => ({ id: d.id, name: d.name, maker: d.maker, model: d.model }))).catch(() => []));
-  ipcMain.handle('tvplay', (e, a) => dlna.play(String(a.id), String(a.url), String(a.title || ''), +a.start || 0).catch(err => ({ ok: false, err: String(err.message || err) })));
-  ipcMain.handle('tvctl', (e, a) => dlna.control(String(a.id), String(a.c), a.v).then(() => ({ ok: true })).catch(err => ({ ok: false, err: String(err.message || err) })));
-  ipcMain.handle('tvpos', (e, id) => dlna.position(String(id)).catch(() => null));
+  ipcMain.handle('tvs', e => { if (!trustedIpc(e)) return []; return dlna.discover().then(l => l.map(d => ({ id: d.id, name: d.name, maker: d.maker, model: d.model }))).catch(() => []); });
+  ipcMain.handle('tvplay', (e, a) => { if (!trustedIpc(e) || !a || !safeWebUrl(a.url)) return {ok:false,err:'Not allowed'}; return dlna.play(String(a.id), String(a.url), String(a.title || ''), +a.start || 0).catch(err => ({ ok: false, err: String(err.message || err) })); });
+  ipcMain.handle('tvctl', (e, a) => { if(!trustedIpc(e)||!a)return {ok:false}; return dlna.control(String(a.id), String(a.c), a.v).then(() => ({ ok: true })).catch(err => ({ ok: false, err: String(err.message || err) })); });
+  ipcMain.handle('tvpos', (e, id) => trustedIpc(e) ? dlna.position(String(id)).catch(() => null) : null);
   ipcMain.handle('airplay', async (e, url) => {
-    url = String(url || '');
-    if (!/^https?:\/\/[^\s"']+$/.test(url) || process.platform !== 'darwin') return { ok: false, err: 'not supported here' };
+    url = safeWebUrl(url);
+    if (!trustedIpc(e) || !url || process.platform !== 'darwin') return { ok: false, err: 'not supported here' };
     const { execFile } = require('child_process');
     const run = (cmd, args) => new Promise(res => execFile(cmd, args, { timeout: 20000 }, (err, out, se) => res(err ? String(se || err.message).trim() : '')));
     // 1) QuickTime Player (its AirPlay button lists the TVs)
-    const qt = `tell application "QuickTime Player"\nactivate\nset d to open URL "${url}"\ndelay 2\ntry\nplay d\nend try\nend tell`;
-    let err = await run('osascript', ['-e', qt]);
+    const qt = `on run argv\nset targetURL to item 1 of argv\ntell application "QuickTime Player"\nactivate\nset d to open URL targetURL\ndelay 2\ntry\nplay d\nend try\nend tell\nend run`;
+    let err = await run('osascript', ['-e', qt, url]);
     if (!err) return { ok: true, app: 'QuickTime' };
     // 2) Safari plays HLS itself and has AirPlay in its video controls
     const err2 = await run('open', ['-a', 'Safari', url]);
     if (!err2) return { ok: true, app: 'Safari' };
     return { ok: false, err: err.slice(0, 160) };
   });
-  ipcMain.on('download', (e, { url, title, id }) => { pending.push({ title, id }); win.webContents.downloadURL(url); });
-  ipcMain.on('downloads', () => sendDownloads());
-  ipcMain.on('download-cancel', (e, key) => { const d = downloads.find(x => x.key === key); if (d && d.item) d.item.cancel(); });
-  ipcMain.on('download-delete', (e, key) => {
+  ipcMain.on('download', (e, { url, title, id }) => { if(!trustedIpc(e)||!safeWebUrl(url))return; pending.push({ title:String(title||''), id:String(id||'') }); win.webContents.downloadURL(url); });
+  ipcMain.on('downloads', e => {if(trustedIpc(e))sendDownloads();});
+  ipcMain.on('download-cancel', (e, key) => { if(!trustedIpc(e))return; const d = downloads.find(x => x.key === key); if (d && d.item) d.item.cancel(); });
+  ipcMain.on('download-delete', (e, key) => { if(!trustedIpc(e))return;
     const d = downloads.find(x => x.key === key); if (!d) return;
     if (d.item) d.item.cancel();
     try { fs.unlinkSync(d.file); } catch (x) {}
     downloads = downloads.filter(x => x !== d); saveDownloads(); sendDownloads();
   });
-  ipcMain.on('download-show', (e, key) => { const d = downloads.find(x => x.key === key); if (d) shell.showItemInFolder(d.file); });
+  ipcMain.on('download-show', (e, key) => { if(!trustedIpc(e))return; const d = downloads.find(x => x.key === key); if (d) shell.showItemInFolder(d.file); });
 }
 
 app.on('window-all-closed', () => { if (process.platform !== 'darwin' && !relayBusy()) app.quit(); });
