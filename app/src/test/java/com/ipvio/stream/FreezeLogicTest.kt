@@ -82,4 +82,21 @@ class FreezeLogicTest {
         assertTrue(FreezeLogic.hidden(inFront = true, hiddenAt = 600, beatAt = 500))
         assertTrue(!FreezeLogic.hidden(inFront = true, hiddenAt = 100, beatAt = 500))
     }
+
+    @Test fun aMostlyIdleStallOnTheScreensaverIsNotAFreeze() {
+        // #126: 13.6 s on the screensaver, one non-idle read out of about 24
+        assertTrue(FreezeLogic.waiting(idleLooks = 23, looks = 24, ambient = true, hidden = false))
+        // #122: 10 non-idle reads out of 24 with the app already stopped
+        assertTrue(FreezeLogic.waiting(idleLooks = 14, looks = 24, ambient = false, hidden = true))
+    }
+
+    @Test fun aStallWhileSomeoneUsesTheAppOrABusyMainThreadIsStillAFreeze() {
+        // In use (not screensaver, in front): reported even when mostly idle
+        assertEquals(false, FreezeLogic.waiting(idleLooks = 23, looks = 24, ambient = false, hidden = false))
+        // Screensaver, but busy in code (#129-like: 6 of 6 reads in app code)
+        assertEquals(false, FreezeLogic.waiting(idleLooks = 0, looks = 6, ambient = true, hidden = false))
+        // Half idle (freeze ended while sampling): still reported
+        assertEquals(false, FreezeLogic.waiting(idleLooks = 1, looks = 2, ambient = true, hidden = false))
+        assertEquals(false, FreezeLogic.waiting(idleLooks = 0, looks = 0, ambient = true, hidden = true))
+    }
 }

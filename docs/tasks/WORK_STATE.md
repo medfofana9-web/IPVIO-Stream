@@ -1,5 +1,20 @@
 # Work state
 
+## 6 Dec 2026 – daily auto-report run
+- #129 (1.3.320, Fire TV, up 0m, 6/6 samples): `MainActivity.onTrimMemory` → `Mem.trim` → `LiveBundleLogic.clear()` waited
+  on the object lock held by `bundle()` while Home bundled all 4,692 channels on `Dispatchers.Default`. The lock now
+  guards only the result cache (`LiveBundle.kt`). High confidence.
+- #121-#127 (1.3.321, Fire TV, 20:43-21:50 UTC, all on the screensaver after 22-89 min): 6-17 s stalls with 1-2 non-idle
+  reads out of up to 24 (the rest `nativePollOnce`), `HardwareRenderer.setStopped` in #122: the main queue was held up
+  while the TV went dark, not app code. New `FreezeLogic.waiting` (screensaver or not in front, more than half of the
+  reads idle) drops these in `FreezeWatch` and in the "screen stuck 4 s" watcher (`Mem.kt` CrashLog). Medium; issues
+  stay open until reports from the new version.
+- #116: `SLOW_START` incident now carries stream kind, seconds, resume/from start, failovers, steps.
+- Closed without code change: #128 (PenguPlay, addon server, as #100/#112), #118 (Spurs at Mavericks not in playlist).
+- Ran: FreezeLogicTest with kotlinc 2.2.10 / JUnit 4 (11 tests OK); kotlinc parse of the 4 changed files (only
+  unresolved Android/Compose names). Not run: Gradle, emulator, any TV (CI on auto-fix-reports; origin/auto-fix still
+  holds 08d9903, released earlier as 8c6486b).
+
 ## 5 Dec 2026 – playback, buffering and subtitle pass (PR #120, branch codex/premium-playback-reliability)
 - Codex (ChatGPT) commits 5839570..5b827bd: bounded live recovery (`LiveRecoveryBudget`, 3 tries, refilled after 60 s
   of playback, then another feed or a clear message), stalled movies restart at their position, English subtitles by

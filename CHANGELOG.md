@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased – problem reports from 5-6 Dec 2026 (#121-#129, #116)
+
+- TV: a memory trim at start could freeze Home for 6 s while the channel list was being grouped by quality in the
+  background (`LiveBundleLogic`, 4,692 channels on a Fire TV, #129). The trim no longer waits for that work.
+- TV: the screensaver no longer reports "freezes" while the TV goes dark: a stall on the screensaver or in the
+  background in which the main thread was mostly waiting for work is not reported (#121-#127). Stalls while someone
+  uses the app, and stalls busy in the app's code, are still reported.
+- TV: "slow playback start" reports now say the kind of stream, how long it took, whether it was a Resume, and the
+  last steps (#116 had only the label).
+
 ## Unreleased – Android TV playback and subtitles
 
 - Live playback limits automatic reconnects and can move to another feed for the same channel or game. A feed that plays again for 10 s after a reconnect gets its full budget back, so channels whose provider drops the connection regularly keep playing. Movie and episode recovery resumes at the current position.

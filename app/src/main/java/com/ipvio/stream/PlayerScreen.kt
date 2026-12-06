@@ -1256,7 +1256,14 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                     msg = null; retries = 0; boomerFail = false; failed = false; netTries = 0; netWaitStart[0] = 0L
                     if (player.duration > 0 && player.currentPosition < player.duration - 3000) endGuard = ""
                     if (!readyOnce) {
-                        if (System.currentTimeMillis() - feedStartT[0] >= 5_000L) FrameStats.incident(ctx, FrameStats.Incident.SLOW_START)
+                        // With what kind of stream, how long and from where (#116 had only the label, no cause could be told)
+                        val startMs = System.currentTimeMillis() - feedStartT[0]
+                        if (startMs >= 5_000L) runCatching {
+                            FrameStats.incident(ctx, FrameStats.Incident.SLOW_START, listOf(
+                                ReportLogic.sourceKind(cur.url, cur.live), "${(startMs / 100) / 10.0} s",
+                                if (cur.startMs > 0) "resume" else "from start", "failovers " + StartTrace.failoverCount(), ReportCtx.all(ctx)
+                            ).joinToString(" · "))
+                        }.onFailure { FrameStats.incident(ctx, FrameStats.Incident.SLOW_START) }
                         readyOnce = true; DeadLinks.ok(ctx, cur.url); SportSession.started(ctx, cur.itemId); revertTo = null
                         if (cur.live && cur.archive == null) { FeedScore.started(ctx, cur.itemId, System.currentTimeMillis() - feedStartT[0]); FeedScore.height(ctx, cur.itemId, player.videoSize.height) }
                         // Remember the source that played this title/episode (preferred next time)

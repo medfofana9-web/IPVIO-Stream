@@ -64,13 +64,19 @@ object LiveBundleLogic {
     private val cache = ArrayList<Pair<List<Item>, Result>>()
 
     /** Forgets the kept results: they hold old lists alive (a whole playlist each) after a reload or under memory pressure. */
-    @Synchronized fun clear() = cache.clear()
+    fun clear() = synchronized(cache) { cache.clear() }
 
-    @Synchronized
+    /**
+     * The lock guards only the kept results, not the bundling itself: Home bundles all channels in the background shortly
+     * after start, and a memory trim on the main thread ([clear] from `MainActivity.onTrimMemory`) waited for it (#129:
+     * 6 s freeze, 4,692 channels on a Fire TV). Two callers may now bundle the same list at once; both get equal results.
+     */
     fun bundle(items: List<Item>): Result {
-        cache.firstOrNull { it.first === items }?.let { return it.second }
+        synchronized(cache) { cache.firstOrNull { it.first === items }?.let { return it.second } }
         val r = bundleNow(items)
-        if (items.size > 300) { cache.add(0, items to r); while (cache.size > 6) cache.removeAt(cache.size - 1) }
+        if (items.size > 300) synchronized(cache) {
+            if (cache.none { it.first === items }) { cache.add(0, items to r); while (cache.size > 6) cache.removeAt(cache.size - 1) }
+        }
         return r
     }
 

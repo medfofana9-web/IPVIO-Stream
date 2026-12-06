@@ -33,6 +33,9 @@ object FreezeWatch {
         inFront = on
     }
 
+    /** The app was not in front during a stall that started at [since] (uptime), see [FreezeLogic.hidden]. */
+    fun hiddenSince(since: Long): Boolean = FreezeLogic.hidden(inFront, hiddenAt, since)
+
     fun install(c: Context) {
         if (running) return
         running = true
@@ -58,12 +61,15 @@ object FreezeWatch {
                     val screen = if (AppNav.playing) "player" else "tab" + NavState.tab
                     val where = ReportCtx.where()
                     val steps = ReportCtx.steps()
+                    val ambient = Ambient.on
                     // Sample the stuck main thread every 500 ms until it runs again (at most 12 s): one look at 2 s can
                     // catch the end of the freeze instead of its cause
                     val samples = ArrayList<List<StackTraceElement>>()
+                    var looks = 0
                     var paused = false
                     while (true) {
                         val t = runCatching { Looper.getMainLooper().thread.stackTrace.toList() }.getOrDefault(emptyList())
+                        if (t.isNotEmpty()) looks++
                         if (t.isNotEmpty() && !FreezeLogic.idle(t)) samples.add(t)
                         if (lastBeat != beatAt || SystemClock.uptimeMillis() - beatAt > 12_000) break
                         val from = SystemClock.uptimeMillis()
@@ -76,6 +82,9 @@ object FreezeWatch {
                     if (paused) { lastBeat = SystemClock.uptimeMillis(); continue }
                     // Only idle samples: the main thread was already free again (no real freeze, e.g. "ActivityThread.main")
                     if (samples.isEmpty()) continue
+                    // Mostly waiting for work on the screensaver or in the background: the queue was held up while the TV
+                    // went dark, not by the app's code (#121-#127)
+                    if (FreezeLogic.waiting(looks - samples.size, looks, ambient, FreezeLogic.hidden(inFront, hiddenAt, beatAt))) continue
                     // Framework-only work while the app went to the background (standby, another app): not seen by
                     // anyone and not the app's code. The stop may wait for the main thread, so give it a moment first.
                     if (FreezeLogic.noAppFrames(samples)) {
@@ -137,6 +146,16 @@ object FreezeLogic {
 
     /** The app was not in front during the freeze that started at [beatAt]: not in front now, or it left after it began. */
     fun hidden(inFront: Boolean, hiddenAt: Long, beatAt: Long): Boolean = !inFront || hiddenAt >= beatAt
+
+    /**
+     * A stall nobody was using the app through: on the screensaver ([ambient]) or with the app not in front ([hidden]),
+     * and the main thread was waiting for work ([idleLooks] of [looks] stack reads in `nativePollOnce`) more often than
+     * it ran anything. Its queue was held up (a TV going dark stops the screen updates the queue waits for), and the
+     * few non-idle reads catch whatever short task ran in between (#121-#127: 6-17 s on a Fire TV's screensaver with
+     * 1-2 non-idle reads out of up to 24). A stall while someone uses the app, or one that is busy in code, is reported.
+     */
+    fun waiting(idleLooks: Int, looks: Int, ambient: Boolean, hidden: Boolean): Boolean =
+        (ambient || hidden) && looks > 0 && idleLooks * 2 > looks
 
     private const val BEAT = "com.ipvio.stream.FreezeWatch"
 

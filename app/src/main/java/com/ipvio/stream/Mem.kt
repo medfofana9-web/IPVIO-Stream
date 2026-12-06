@@ -194,13 +194,22 @@ object CrashLog {
                 val sent = tick.incrementAndGet()
                 val at = android.os.SystemClock.uptimeMillis()
                 main.post { tick.compareAndSet(sent, -sent) }
+                val ambient = Ambient.on
                 Thread.sleep(2_000)
                 var waited = android.os.SystemClock.uptimeMillis() - at
-                while (tick.get() == sent && waited < 4_000) { Thread.sleep(500); waited = android.os.SystemClock.uptimeMillis() - at }
+                // How often the stuck main thread was only waiting for work (see FreezeLogic.waiting, #121)
+                var looks = 0
+                var idle = 0
+                while (tick.get() == sent && waited < 4_000) {
+                    Thread.sleep(500); waited = android.os.SystemClock.uptimeMillis() - at
+                    if (tick.get() == sent) runCatching { looks++; if (FreezeLogic.idle(android.os.Looper.getMainLooper().thread.stackTrace.toList())) idle++ }
+                }
                 if (tick.get() == sent && seen != sent) {
                     seen = sent
-                    runCatching {
-                        val st = android.os.Looper.getMainLooper().thread.stackTrace
+                    val st = runCatching { android.os.Looper.getMainLooper().thread.stackTrace }.getOrDefault(emptyArray())
+                    if (st.isNotEmpty()) { looks++; if (FreezeLogic.idle(st.toList())) idle++ }
+                    // Screensaver or background with a mostly idle main thread: not a frozen screen, nothing to save
+                    if (!FreezeLogic.waiting(idle, looks, ambient, FreezeWatch.hiddenSince(at))) runCatching {
                         val own = st.filter { it.className.startsWith("com.ipvio") }.take(5).ifEmpty { st.take(4) }
                         val where = own.joinToString(" < ") { (it.fileName ?: it.className.substringAfterLast('.')) + ":" + it.lineNumber }
                         android.util.Log.w("FofFreeze", "main thread stuck: $where")
