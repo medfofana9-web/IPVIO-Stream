@@ -51,4 +51,22 @@ class PlayerBufferTest {
         // Playlist budget on a 2 GB TV: 192 MB × 40 % / 0.65 ≈ 118 MB of list
         assertTrue(LoadLogic.budget(Mem.planHeapFor(512L * mb, 1)) in (110L * mb)..(125L * mb))
     }
+
+    /** A stall makes the player wait longer during this playback, not only the next time it opens. */
+    @Test fun stallBoostGrowsWithinThePlayback() {
+        assertEquals(0, BufferLogic.stallBoostMs(1, live = false, mode = 0))
+        assertEquals(4_000, BufferLogic.stallBoostMs(2, live = false, mode = 0))
+        assertEquals(8_000, BufferLogic.stallBoostMs(3, live = false, mode = 0))
+        assertEquals(8_000, BufferLogic.stallBoostMs(5, live = false, mode = 0))
+        // Live keeps a quick picture; a buffer size chosen by hand is kept
+        assertEquals(0, BufferLogic.stallBoostMs(3, live = true, mode = 0))
+        assertEquals(0, BufferLogic.stallBoostMs(3, live = false, mode = 2))
+    }
+
+    @Test fun extraWaitOnlyWhenRestartingAfterAStall() {
+        assertTrue(BufferLogic.holdLonger(rebuffering = true, extraUs = 4_000_000, liveOffset = false))
+        assertFalse(BufferLogic.holdLonger(rebuffering = false, extraUs = 4_000_000, liveOffset = false))
+        assertFalse(BufferLogic.holdLonger(rebuffering = true, extraUs = 0, liveOffset = false))
+        assertFalse(BufferLogic.holdLonger(rebuffering = true, extraUs = 4_000_000, liveOffset = true))
+    }
 }

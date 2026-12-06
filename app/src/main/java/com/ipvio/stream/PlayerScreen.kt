@@ -133,7 +133,14 @@ private val ASPECTS get() = General.ASPECT_NAMES
 private val STEP_OPTIONS = listOf(5, 10, 15, 30, 60)
 
 private fun applyStyle(v: PlayerView) {
-    val sv = v.subtitleView ?: return
+    v.subtitleView?.let { styleSubs(it) }
+    (v.findViewWithTag<android.view.View>(SUB_LAYER_TAG) as? SubtitleView)?.let { styleSubs(it) }
+}
+
+/** Tag of the app's own subtitle layer inside the player view (online subtitles, see SubOverlayLogic). */
+private const val SUB_LAYER_TAG = "fof_sub_layer"
+
+private fun styleSubs(sv: SubtitleView) {
     sv.setApplyEmbeddedStyles(false)
     sv.setApplyEmbeddedFontSizes(false)
     val fg = SubStyle.COLORS[AppSettings.subColor].second.toInt()
@@ -157,10 +164,14 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
     CatFavs.init(ctx)
     // Own HTTP settings: follows redirects even from http to https (many IPTV servers do that)
     // and gives up after 10 s connect time or 15 s read time instead of waiting forever.
+    // Buffer rules of this player; the wait after a stall can grow while it plays (see AdaptiveLoadControl)
+    val loadCtl = remember { Mem.loadControl(ctx, live = req.live && req.archive == null) }
+    // The player's own subtitle view [0] and the app's subtitle layer [1] (set when the player view is built)
+    val subViews = remember { arrayOfNulls<SubtitleView>(2) }
     val player = remember {
         val http = androidx.media3.datasource.okhttp.OkHttpDataSource.Factory(Net.player)
         ExoPlayer.Builder(ctx, SoftAudio.factory(ctx))
-            .setLoadControl(Mem.loadControl(ctx, live = req.live && req.archive == null))
+            .setLoadControl(loadCtl)
             .setWakeMode(C.WAKE_MODE_NETWORK)
             // "tap://" = live buffer on the device (rewind, recording), everything else as before
             .setMediaSourceFactory(
@@ -299,6 +310,8 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
     // Sources that already failed for this title; rebuffering pauses (stutter); last seek
     val triedUrls = remember { HashSet<String>() }
     var stalls by remember { mutableStateOf(emptyList<Long>()) }
+    // The longer wait after stalls belongs to this title; the next movie, episode or channel starts with the normal one
+    LaunchedEffect(cur.itemId, cur.season, cur.episode, cur.live) { loadCtl.extraRebufferMs = 0 }
     var readyOnce by remember { mutableStateOf(false) }
     var lastSeekT by remember { mutableLongStateOf(0L) }
     // Notice at the top (source switched, device/quality) for a few seconds
@@ -1258,6 +1271,9 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                     val now = System.currentTimeMillis()
                     if (cur.live) FeedScore.stalled(ctx, cur.itemId)
                     stalls = StallLogic.add(stalls, now)
+                    // Wait for more picture before playing on, from this stall on (not only the next time the player opens)
+                    val boost = BufferLogic.stallBoostMs(stalls.size, cur.live && cur.archive == null, AppSettings.bufferMode)
+                    if (boost > loadCtl.extraRebufferMs) { loadCtl.extraRebufferMs = boost; ReportCtx.crumb("rebuffer wait +" + boost + " ms") }
                     if (StallLogic.tooMany(stalls, now)) {
                         val bandwidth = androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.getSingletonInstance(ctx).bitrateEstimate
                         FrameStats.incident(ctx, FrameStats.Incident.REBUFFERING,
@@ -1452,7 +1468,9 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
 
     /**
      * Adds [subs] (one language) to the stream as local files and selects that language; subtitles added before in other
-     * languages stay in the list. The stream reopens at the same spot. Returns how many were added.
+     * languages stay in the list. The stream reopens at the same spot once (the player needs the files in its list, and
+     * the automatic sync listens from exactly that spot); later timing changes never reopen it (subtitle layer).
+     * Returns how many were added.
      */
     suspend fun addOnlineSubs(
         subs: List<OnlineSubsLogic.Sub>, lang: String, forUrl: String, stillWanted: () -> Boolean = { true }
@@ -1470,11 +1488,10 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         val labels = files.indices.map { i -> if (i == 0) (if (exact) "$name · made for this video" else "$name · best match") else "$name · version ${i + 1}" }
         // Not made for this very file: start with the timing that fitted this episode before (same source), if any
         val remembered = if (exact) null else SubSyncMemory.get(ctx, syncKey())
-        val used = if (remembered == null) files else files.map { f -> OnlineSubs.shifted(ctx, f, remembered.first, remembered.second) ?: f }
         if (cur.url != forUrl || player.currentMediaItem !== now || !stillWanted()) return 0
         // Online subtitles of other languages stay; this language's are replaced
         val kept = now.localConfiguration?.subtitleConfigurations.orEmpty().filter { c -> c.uri.scheme != "file" || c.language != lang }
-        val configs = kept + used.mapIndexed { i, f ->
+        val configs = kept + files.mapIndexed { i, f ->
             MediaItem.SubtitleConfiguration.Builder(android.net.Uri.fromFile(f))
                 .setMimeType(androidx.media3.common.MimeTypes.APPLICATION_SUBRIP).setLanguage(lang)
                 .setLabel(labels[i])
@@ -1507,56 +1524,85 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         return files.size
     }
 
-    /** Moves the online subtitles by [ms] (new copies of the files) and reopens the stream at the same spot. */
-    fun applySubDelay(ms: Long, scale: Double = subScale, selectLabel: String? = null) {
-        val now = player.currentMediaItem ?: return
-        val cfgs = now.localConfiguration?.subtitleConfigurations.orEmpty()
-        if (cfgs.none { it.uri.scheme == "file" }) return
-        val sel = player.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_TEXT && it.isSelected }
-            ?.let { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it) } }
-        val want = selectLabel ?: sel?.label
-        val lang = cfgs.firstOrNull { it.label == want }?.language ?: sel?.language
-        val forUrl = cur.url
-        scope.launch {
-            val moved = cfgs.map { c ->
-                val path = c.uri.path
-                if (c.uri.scheme != "file" || path == null) c
-                else OnlineSubs.shifted(ctx, OnlineSubs.originalOf(java.io.File(path)), ms, scale)?.let { f ->
-                    c.buildUpon().setUri(android.net.Uri.fromFile(f))
-                        .setSelectionFlags(if (want != null && c.label == want) C.SELECTION_FLAG_DEFAULT else 0).build()
-                } ?: c
+    /** Selects the subtitle track called [label] (one of the online versions) without touching the video. */
+    fun selectTextLabel(label: String) {
+        for (g in player.currentTracks.groups) {
+            if (g.type != C.TRACK_TYPE_TEXT) continue
+            for (i in 0 until g.length) {
+                if (g.getTrackFormat(i).label != label) continue
+                if (g.isSelected && g.isTrackSelected(i)) return
+                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                    .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
+                    .setOverrideForType(androidx.media3.common.TrackSelectionOverride(g.mediaTrackGroup, i)).build()
+                return
             }
-            // The chosen subtitle first: with the same language, the first default one is selected
-            val ordered = moved.sortedBy { if (it.label == want) 0 else 1 }
-            if (cur.url != forUrl || player.currentMediaItem !== now || ordered == cfgs) return@launch
-            val at = player.currentPosition.coerceAtLeast(0L)
-            val go = player.playWhenReady
-            lastSeekT = System.currentTimeMillis()
-            StreamHeaders.begin(resolvedUrl.ifEmpty { cur.url })
-            if (SpeechTap.listening) { SpeechTap.begin(at); syncStartedAt = System.currentTimeMillis() }
-            player.setMediaItem(now.buildUpon().setSubtitleConfigurations(ordered).build(), at)
-            player.prepare()
-            player.playWhenReady = go
-            lang?.let { l -> player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-                .clearOverridesOfType(C.TRACK_TYPE_TEXT).setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false).setPreferredTextLanguages(l).build() }
-            ReportCtx.crumb("sub timing " + ms + " x" + scale)
         }
     }
-    val subDelayApply = remember { arrayOf<Runnable?>(null) }
+
+    /**
+     * Moves the online subtitles by [ms] (and stretches them by [scale]). The subtitle layer draws them with the new
+     * timing from the next frame on: no new file, no reopening of the stream, no rebuffering.
+     */
+    fun applySubDelay(ms: Long, scale: Double = subScale, selectLabel: String? = null) {
+        subDelayMs = ms; subScale = scale
+        selectLabel?.let { selectTextLabel(it) }
+        ReportCtx.crumb("sub timing " + ms + " x" + scale)
+    }
     fun changeSubDelay(stepMs: Long) {
         subDelayMs = if (stepMs == 0L) 0L else (subDelayMs + stepMs).coerceIn(-60_000L, 60_000L)
         if (stepMs == 0L) subScale = 1.0
         syncInfo = "Timing set by hand"
         SubSyncMemory.put(ctx, syncKey(), subDelayMs, subScale)
-        // Applied when the presses stop (each apply reopens the stream for a moment)
-        subDelayApply[0]?.let { h.removeCallbacks(it) }
-        val target = subDelayMs
-        val media = player.currentMediaItem
-        subDelayApply[0] = Runnable {
-            if (player.currentMediaItem === media) applySubDelay(target)
-        }.also { h.postDelayed(it, 1_200) }
     }
     fun hasOnlineSubs(): Boolean = player.currentMediaItem?.localConfiguration?.subtitleConfigurations.orEmpty().any { it.uri.scheme == "file" }
+
+    /** The downloaded file behind the subtitle track selected now, or null (embedded subtitles, none, or turned off). */
+    fun selectedOnlineFile(): java.io.File? {
+        if (player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT)) return null
+        val cfgs = player.currentMediaItem?.localConfiguration?.subtitleConfigurations.orEmpty().filter { it.uri.scheme == "file" }
+        if (cfgs.isEmpty()) return null
+        val label = player.currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_TEXT && it.isSelected }
+            ?.let { g -> (0 until g.length).firstOrNull { g.isTrackSelected(it) }?.let { g.getTrackFormat(it).label } } ?: return null
+        return cfgs.firstOrNull { it.label == label }?.uri?.path?.let { java.io.File(it) }
+    }
+
+    // Subtitle layer: while an online subtitle is selected, the app draws its lines with the current timing and the
+    // player's own subtitle view is hidden; embedded subtitles are drawn by the player as before.
+    LaunchedEffect(cur.url) {
+        var file: java.io.File? = null
+        var cues: List<SubOverlayLogic.Cue> = emptyList()
+        var shown: List<Int>? = null
+        fun showPlayer() {
+            subViews[1]?.let { if (it.visibility != android.view.View.GONE) { it.setCues(emptyList()); it.visibility = android.view.View.GONE } }
+            subViews[0]?.let { if (it.visibility != android.view.View.VISIBLE) it.visibility = android.view.View.VISIBLE }
+        }
+        try {
+            showPlayer()
+            while (true) {
+                val f = if (hasOnlineSubs()) selectedOnlineFile() else null
+                if (f != file) {
+                    file = f; shown = null
+                    cues = if (f == null) emptyList() else kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                        runCatching { SubOverlayLogic.parse(f.readText()) }.getOrDefault(emptyList())
+                    }
+                }
+                val layer = subViews[1]
+                if (f == null || cues.isEmpty() || layer == null) { showPlayer(); delay(400); continue }
+                subViews[0]?.let { if (it.visibility != android.view.View.INVISIBLE) it.visibility = android.view.View.INVISIBLE }
+                if (layer.visibility != android.view.View.VISIBLE) layer.visibility = android.view.View.VISIBLE
+                val now = SubOverlayLogic.active(cues, player.currentPosition, subDelayMs, subScale)
+                if (now != shown) {
+                    shown = now
+                    layer.setCues(now.map { i ->
+                        androidx.media3.common.text.Cue.Builder()
+                            .setText(android.text.Html.fromHtml(cues[i].text.replace("\n", "<br>"), android.text.Html.FROM_HTML_MODE_LEGACY))
+                            .build()
+                    })
+                }
+                delay(80)
+            }
+        } finally { showPlayer() }
+    }
 
     // Automatic sync: once 150 s of sound were heard, each version of the subtitles is lined up with the voices (move and
     // frame-rate stretch); the clearest match is used and remembered for the show. A seek while listening starts over.
@@ -1631,7 +1677,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         scope.launch {
             val cues = OnlineSubs.cuesOf(java.io.File(path))
             // Next line as the subtitles are timed now, a moment ahead so there is time to read it
-            val from = after ?: (player.currentPosition - subDelayMs + 2_000L)
+            val from = after ?: SubOverlayLogic.fileTime(player.currentPosition + 2_000L, subDelayMs, subScale)
             val line = OnlineSubsLogic.syncLine(cues, from)
             syncLine = line
             syncMsg = if (line == null) "No more lines with words in these subtitles." else null
@@ -1640,8 +1686,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
     fun confirmSync() {
         val line = syncLine ?: return
         // About 0.4 s for the press after hearing the line
-        val d = (player.currentPosition - line.first - 400L).coerceIn(-600_000L, 600_000L)
-        subDelayApply[0]?.let { h.removeCallbacks(it) }
+        val d = (player.currentPosition - Math.round(line.first * subScale) - 400L).coerceIn(-600_000L, 600_000L)
         subDelayMs = d
         SpeechTap.stop(); syncFiles = emptyList()
         syncInfo = "Synced to a line"
@@ -2238,6 +2283,10 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                     setShowBuffering(PlayerView.SHOW_BUFFERING_NEVER)
                     setKeepContentOnPlayerReset(true)
                     this.player = player
+                    // The app's own subtitle layer (online subtitles with their timing), same place and style as the player's
+                    val layer = SubtitleView(c).apply { tag = SUB_LAYER_TAG; visibility = android.view.View.GONE }
+                    addView(layer, android.widget.FrameLayout.LayoutParams(android.widget.FrameLayout.LayoutParams.MATCH_PARENT, android.widget.FrameLayout.LayoutParams.MATCH_PARENT))
+                    subViews[0] = subtitleView; subViews[1] = layer
                 }
             },
             update = { v ->
@@ -2254,7 +2303,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                 }
                 val lift = if (controls && !cur.live && panel == Panel.NONE && !showGuide) subLift.coerceIn(0.08f, 0.6f)
                     else SubtitleView.DEFAULT_BOTTOM_PADDING_FRACTION
-                if (subPad[0] != lift) { subPad[0] = lift; v.subtitleView?.setBottomPaddingFraction(lift) }
+                if (subPad[0] != lift) { subPad[0] = lift; v.subtitleView?.setBottomPaddingFraction(lift); subViews[1]?.setBottomPaddingFraction(lift) }
             },
             modifier = if (dualSplit) Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(0.5f) else videoMod
         )
@@ -2823,7 +2872,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                         if (line != null) Text("\u201C" + line.second.take(140) + "\u201D", color = Color.White, fontSize = 24.sp,
                             fontWeight = FontWeight.SemiBold, lineHeight = 30.sp, raw = true, modifier = Modifier.padding(vertical = 8.dp))
                         PPanelRow("I hear it now", false, Modifier.focusRequester(panelFocus)) { confirmSync() }
-                        PPanelRow("Another line", false) { startSyncLine(after = (line?.first ?: (player.currentPosition - subDelayMs)) + 1L) }
+                        PPanelRow("Another line", false) { startSyncLine(after = (line?.first ?: SubOverlayLogic.fileTime(player.currentPosition, subDelayMs, subScale)) + 1L) }
                         PPanelRow("Now: " + timingText(subDelayMs), false, trailing = "Reset") { changeSubDelay(0) }
                         Text("Keep watching; the line usually comes within a few seconds. Subtitles that drift further off over time were made for another video; try \"version 2\".",
                             color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))

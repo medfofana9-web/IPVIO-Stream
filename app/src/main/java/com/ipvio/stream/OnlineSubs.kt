@@ -27,16 +27,7 @@ object OnlineSubs {
                      hash: OnlineSubsLogic.VideoHash? = null): List<OnlineSubsLogic.Sub> =
         OnlineSubsLogic.pick(all(imdb, series, season, ep, hash), lang, max, hint)
 
-    /** A copy of a downloaded subtitle moved by [ms] (see [OnlineSubsLogic.shiftSrt]); the original when [ms] is 0. */
-    suspend fun shifted(c: Context, original: File, ms: Long, scale: Double = 1.0): File? = withContext(Dispatchers.IO) {
-        if (ms == 0L && scale == 1.0) return@withContext original
-        runCatching {
-            val k = if (scale == 1.0) "" else "_k" + Math.round(scale * 100000)
-            val f = File(original.parentFile, original.nameWithoutExtension + "_d" + ms + k + ".srt")
-            if (!f.isFile) f.writeText(OnlineSubsLogic.retime(original.readText(), ms, scale))
-            f
-        }.getOrNull()
-    }
+    // Timing is applied when lines are shown (SubOverlayLogic); moved copies of the files are no longer written
 
     /**
      * OpenSubtitles' fingerprint of a video file (size plus the sums of its first and last 64 KB): subtitles uploaded for

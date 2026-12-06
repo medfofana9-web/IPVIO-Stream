@@ -7,6 +7,8 @@
 - Concurrent requests for the same addon lookup share the in-progress work. Addon stream requests have a deadline and are canceled when their owning lookup closes.
 - Playback reports include first-frame timing and more context for repeated buffering. Playback test logs omit stream addresses.
 - Automatic playlist refresh waits for playback to finish. Startup and recurring activity tasks are canceled when the activity closes.
+- Online subtitles are drawn by the app with their timing applied on screen. Timing changes, "Sync to a line" and the automatic voice sync no longer reopen the video, so the mid-movie rebuffer when the auto-sync finished is gone. Remembered timings still apply.
+- After a second stall in a movie or episode, the player waits for more picture before playing on (4 s, then 8 s) during that same playback instead of only from the next one. The memory cap per device is unchanged; live channels are unaffected.
 
 ## Unreleased – DragonStreams is the main source for every movie and show (5 Dec 2026)
 
