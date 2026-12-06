@@ -961,7 +961,7 @@ private fun CatalogRow(spec: Catalog.Spec, cardW: Int, onOpen: (Item) -> Unit, o
     // null = still loading (the row keeps its place); empty after loading (no network) = the row is left out
     val got by produceState(Catalog.cached(spec).ifEmpty { null }, spec) { value = Catalog.items(spec) }
     // Titles already in Top 10 right above are not repeated
-    val list = remember(got, exclude) { got?.let { l -> if (exclude.isEmpty()) l else l.filter { it.id !in exclude } } }
+    val list = remember(got, exclude) { got?.distinctBy { it.id }?.filter { it.id !in exclude } }
     if (list == null) { Spacer(Modifier.fillMaxWidth().height(dpx(300))); return }
     if (list.isEmpty()) return
     ItemsRow(spec.title, list, cardW, onOpen) { scope.launch { onBrowse(BrowseReq(spec.title, Catalog.items(spec, 4), SORT_PLAYLIST)) } }

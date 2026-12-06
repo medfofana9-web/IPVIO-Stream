@@ -23,3 +23,12 @@ Priority hardware: onn 4K Android TV; also Fire TV, Mac, and iPhone. Preserve th
 | Diagnostics | Local redacted playback and device metrics; measured benchmarks and cross-platform integration tests. |
 
 Proposed controlled-fixture goals: cached startup <2s, live first frame 1–2s, VOD startup <5s where provider permits, 60 fps navigation on capable hardware, cached search <300ms. Report measured p50/p95 and failures instead of promising these targets. Do not publish before CI and relevant hardware smoke tests.
+
+## Follow-up changes committed to the same branch
+- Offline resume queue, metadata-based next season transitions, single-flight refresh and TV compare-and-set sync.
+- Online English caption fallback and manual timing for the shared player; native VLC caption bridge (new IPA).
+- Six-digit local phone pairing, safer multiview tile capacity and audio, cached card gradients and local performance display.
+- Git blob integrity checks for both Mac and iPhone, restricted desktop IPC/navigation, fail-closed provider HTTPS, native iPhone compile check and main-only release publishing.
+- Shared profile-specific discovery, duplicate filtering, device management, local playback health, and safer stale page results.
+
+Outstanding: hardware benchmarks, accurate subtitle fingerprint and voice alignment parity on native paths, signed manifests with owner-managed signing keys, fully sandboxed Electron network bridge, secure credential migration, real backend authorization test, and native packaging and runtime validation. These are not marked completed. Existing TV buffering caps remain unchanged pending hardware evidence.

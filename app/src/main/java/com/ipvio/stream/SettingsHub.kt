@@ -960,6 +960,9 @@ private fun DiagPage(ctx: Context, reload: () -> Unit) {
             },
         "Weiterschauen" to (ResumeLog.also { it.init(ctx) }.lines.take(12).joinToString("\n").ifBlank { "noch nichts gemerkt" }),
         "Speed" to (MainSampler.timings.joinToString("\n").ifBlank { "–" }),
+        "Frame performance" to FrameStats.snapshot().joinToString("\n").ifBlank { "Not enough samples yet" },
+        "App heap" to "${(Runtime.getRuntime().totalMemory() - Runtime.getRuntime().freeMemory()) / (1024 * 1024)} MB used",
+        "Profile sync" to CloudSync.status,
         "Letzter Absturz" to (CrashLog.last(ctx)?.let { it.first + "  (" + DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(it.second)) + ")" } ?: "keiner")
     )
     lines.forEach { (k, v) ->
