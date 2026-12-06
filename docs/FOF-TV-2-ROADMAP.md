@@ -32,3 +32,9 @@ Proposed controlled-fixture goals: cached startup <2s, live first frame 1–2s, 
 - Shared profile-specific discovery, duplicate filtering, device management, local playback health, and safer stale page results.
 
 Outstanding: hardware benchmarks, accurate subtitle fingerprint and voice alignment parity on native paths, signed manifests with owner-managed signing keys, fully sandboxed Electron network bridge, secure credential migration, real backend authorization test, and native packaging and runtime validation. These are not marked completed. Existing TV buffering caps remain unchanged pending hardware evidence.
+
+## Further implementation
+- Fixed the CocoaPods Debug configuration and improved native build error visibility.
+- OS-backed session migration via macOS safeStorage and iOS Keychain; desktop renderer process sandbox enabled with a tighter content-security policy. Cross-origin provider access remains a compatibility dependency; a restricted networking bridge is still needed before enabling full web security.
+- Added bounded exact-file subtitle fingerprint lookup, native manual subtitle timing and persisted caption choices, and native stall recovery. Voice-based automatic alignment is still specific to Android; the new hash/offset paths do not guarantee dialogue alignment for unmatched releases.
+- Verify SHA-256 for downloaded Mac shell assets. Independent signed manifests require deployment signing configuration and client trust-root provisioning.

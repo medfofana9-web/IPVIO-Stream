@@ -104,8 +104,11 @@ async function downloadShell(version) {
   fs.mkdirSync(dir, { recursive: true });
   const r = await fetch(asset.browser_download_url);
   if (!r.ok) throw new Error('download ' + r.status);
+  const bytes=Buffer.from(await r.arrayBuffer());
+  const digest=String(asset.digest||'');
+  if(!/^sha256:[a-f0-9]{64}$/i.test(digest)||'sha256:'+crypto.createHash('sha256').update(bytes).digest('hex')!==digest.toLowerCase())throw Error('Shell update checksum mismatch');
   const zip = path.join(dir, 'app.zip');
-  fs.writeFileSync(zip, Buffer.from(await r.arrayBuffer()));
+  fs.writeFileSync(zip, bytes);
   execFileSync('/usr/bin/ditto', ['-x', '-k', zip, dir]);
   fs.unlinkSync(zip);
   const a = unpacked(); if (!a) throw new Error('no app in the download');

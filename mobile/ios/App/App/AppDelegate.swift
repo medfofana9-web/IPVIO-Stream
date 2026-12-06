@@ -146,13 +146,14 @@ public class FofNativePlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             var vcRef: VlcPlayerViewController?
             let vc = VlcPlayerViewController(url: url, title: call.getString("title") ?? "", start: call.getDouble("start") ?? 0) { pos, dur, ended, failed in
-                call.resolve(["position": pos, "duration": dur, "ended": ended, "failed": failed, "tv": vcRef?.toTv ?? false])
+                call.resolve(["position": pos, "duration": dur, "ended": ended, "failed": failed, "tv": vcRef?.toTv ?? false, "captions": vcRef?.captionsEnabled ?? true, "captionOffset": vcRef?.captionOffset ?? 0])
                 vcRef = nil
             }
             vcRef = vc
             self.activeVlc = vc
             self.activeCaptionId = call.getString("captionId") ?? ""
             vc.captionsEnabled = call.getBool("captions") ?? true
+            vc.captionOffset = min(60000, max(-60000, call.getDouble("captionOffset") ?? 0))
             vc.modalPresentationStyle = .fullScreen
             self.bridge?.viewController?.present(vc, animated: true)
         }
@@ -181,7 +182,7 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
     private let captionLabel = UILabel()
     private var embeddedEnglish: Int32?
     private var captionButton: UIButton?
-    private var captionOffset: Double = 0
+    var captionOffset: Double = 0
     func setCaptions(_ cues: [VlcCaption]) {
         captions = cues.filter { $0.start.isFinite && $0.end.isFinite && $0.end > $0.start }.sorted { $0.start < $1.start }
         refreshCaptions()
@@ -204,6 +205,16 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
         captionButton?.tintColor = captionsEnabled ? .white : .gray
     }
     @objc private func toggleCaptions() { captionsEnabled.toggle(); refreshCaptions(); scheduleHide() }
+    @objc private func captionTiming(_ gesture: UILongPressGestureRecognizer) {
+        guard gesture.state == .began, embeddedEnglish == nil, !captions.isEmpty else { return }
+        let alert = UIAlertController(title: "Subtitle timing", message: String(format: "%+.1f seconds", captionOffset / 1000), preferredStyle: .alert)
+        for (title,delta) in [("Earlier 0.5 s", -500.0), ("Later 0.5 s", 500.0), ("Reset", 0.0)] {
+            alert.addAction(UIAlertAction(title: title, style: .default) { [weak self] _ in
+                guard let self = self else { return }; self.captionOffset = delta == 0 ? 0 : min(60000, max(-60000, self.captionOffset + delta)); self.refreshCaptions()
+            })
+        }
+        alert.addAction(UIAlertAction(title: "Done", style: .cancel)); present(alert, animated: true)
+    }
     private let url: URL, titleText: String, start: Double
     private let done: (Double, Double, Bool, Bool) -> Void
     var toTv = false
@@ -212,6 +223,9 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
     private let spinner = UIActivityIndicatorView(style: .large)
     private var finished = false, started = false, sliding = false, ended = false
     private var hideTimer: Timer?, tick: Timer?, startWatch: Timer?
+    private var lastPosition: Int32 = -1
+    private var lastAdvance = ProcessInfo.processInfo.systemUptime
+    private var userPaused = false
 
     init(url: URL, title: String, start: Double, done: @escaping (Double, Double, Bool, Bool) -> Void) {
         self.url = url; self.titleText = title; self.start = start; self.done = done
@@ -276,6 +290,8 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
         let back = makeButton("gobackward.10", 30, #selector(back10)), fwd = makeButton("goforward.10", 30, #selector(fwd10))
         let tv = makeButton("tv", 22, #selector(tvTapped))
         let cc = makeButton("captions.bubble", 22, #selector(toggleCaptions)); captionButton = cc
+        cc.accessibilityLabel = "English captions"; cc.accessibilityHint = "Hold to adjust timing"
+        cc.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(captionTiming(_:))))
         playButton.setImage(UIImage(systemName: "pause.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 40, weight: .bold)), for: .normal)
         playButton.tintColor = .white; playButton.addTarget(self, action: #selector(playPause), for: .touchUpInside); playButton.translatesAutoresizingMaskIntoConstraints = false
         slider.minimumTrackTintColor = UIColor(red: 0.9, green: 0.04, blue: 0.08, alpha: 1); slider.maximumTrackTintColor = UIColor(white: 1, alpha: 0.3)
@@ -309,6 +325,9 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
     private func refresh() {
         let t = player.time.intValue, len = player.media?.length.intValue ?? 0
         if t > 0 && !started { started = true; spinner.stopAnimating() }
+        let now = ProcessInfo.processInfo.systemUptime
+        if abs(Double(t) - Double(lastPosition)) > 100 || userPaused || sliding || UIApplication.shared.applicationState != .active { lastAdvance = now; lastPosition = t }
+        else if started && !finished && now - lastAdvance > 18 && (player.isPlaying || player.state == .buffering) { close(failed: true); return }
         if !sliding && len > 0 { slider.value = Float(t) / Float(len) }
         timeLabel.text = fmt(t) + " / " + fmt(len)
         refreshCaptions()
@@ -323,7 +342,7 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
         }
     }
     @objc private func playPause() {
-        if player.isPlaying { player.pause() } else { player.play() }
+        if player.isPlaying { userPaused = true; player.pause() } else { userPaused = false; lastAdvance = ProcessInfo.processInfo.systemUptime; player.play() }
         let name = player.isPlaying ? "play.fill" : "pause.fill"
         playButton.setImage(UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: 40, weight: .bold)), for: .normal)
         scheduleHide()
@@ -332,7 +351,7 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
     @objc private func fwd10() { player.jumpForward(10); scheduleHide() }
     @objc private func slideStart() { sliding = true; hideTimer?.invalidate() }
     @objc private func slideEnd() {
-        sliding = false
+        sliding = false; lastAdvance = ProcessInfo.processInfo.systemUptime
         let len = player.media?.length.intValue ?? 0
         if len > 0 { player.time = VLCTime(int: Int32(Float(len) * slider.value)) }
         scheduleHide()

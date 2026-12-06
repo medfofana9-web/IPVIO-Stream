@@ -1752,18 +1752,22 @@ async function playVlc(item, startS) {
   try {
     const captionId = String(Date.now()) + ':' + Math.random();
     const ctl = new AbortController(), timer = setTimeout(()=>ctl.abort(),15000);
-    const playing = nat.playVlc({ url: item.url, title: item.title || '', sub: item.sub || '', start: startS != null ? startS : (item.start || 0) / 1000, captionId, captions: captionsOn() });
+    const offset=Number(store.get(captionOffsetKey(item),0))||0;
+    const playing = nat.playVlc({ url: item.url, title: item.title || '', sub: item.sub || '', start: startS != null ? startS : (item.start || 0) / 1000, captionId, captions: captionsOn(), captionOffset: offset });
     if (captionsOn() && typeof nat.setVlcCaptions === 'function') lookupEnglish(item,ctl.signal).then(cues=>{
       if(cur===item && cues.length) return nat.setVlcCaptions({captionId,cuesJson:JSON.stringify(cues)});
     }).catch(()=>{});
     let r; try { r = await playing; } finally { ctl.abort();clearTimeout(timer); }
+    if (cur!==item) return;
+    if (r && typeof r.captions==='boolean') store.set(captionKey(),r.captions);
+    if (r && Number.isFinite(r.captionOffset)) store.set(captionOffsetKey(item),r.captionOffset);
     if (r && r.duration > 0) saveResume(true, r.position, r.duration);
     // TV button in the VLC player: continue this on the TV from the same spot
     if (r && r.tv && item.req) {
       const send = () => castTitle(Object.assign({}, item.req, { name: item.req.name || item.title, start: Math.round((r.position || 0) * 1000) }));
       cur = null; if (castTV) send(); else castPick(send); return;
     }
-    if (r && r.failed) { if (item.list && item.idx + 1 < item.list.length) { toast('Source did not start – trying the next one'); return play(Object.assign({}, item, { url: item.list[item.idx + 1].url, idx: item.idx + 1, start: r.position > 0 ? Math.round(r.position * 1000) : item.start })); } toast('This one will not start right now. Try Sources on the title page.', 4000); }
+    if (r && r.failed) { if (!item.recoveredOnce && r.position>0) {toast('Reconnecting from your position…');return play(Object.assign({},item,{start:Math.round(r.position*1000),recoveredOnce:true}));} if (item.list && item.idx + 1 < item.list.length) { toast('Source did not start – trying the next one'); return play(Object.assign({}, item, { url: item.list[item.idx + 1].url, idx: item.idx + 1, recoveredOnce:false, start: r.position > 0 ? Math.round(r.position * 1000) : item.start })); } toast('This one will not start right now. Try Sources on the title page.', 4000); }
   } catch (e) { toast('Could not open the player: ' + String(e.message || e).slice(0, 60)); }
   finally { if (cur === item || !cur) window.__fofNativePlaying = false; }
   if (cur === item) cur = null;
@@ -1964,23 +1968,62 @@ function parseSubtitleCues(text) {
 function subtitleRank(s, hint) {
   const release = [s.subtitleFileName,s.movieReleaseName,s.releaseGroup,s.releaseFormat].join(' ').toLowerCase();
   const words = new Set(String(hint || '').toLowerCase().match(/[a-z0-9]{3,}/g) || []);
-  return [...new Set(release.match(/[a-z0-9]{3,}/g) || [])].filter(w=>words.has(w)).length;
+  return (s.m==='h'?1000:0)+[...new Set(release.match(/[a-z0-9]{3,}/g) || [])].filter(w=>words.has(w)).length;
+}
+function openSubtitleHash(size, head, tail) {
+  if (!Number.isSafeInteger(size)||size<131072||head.byteLength!==65536||tail.byteLength!==65536)return null;
+  let h=BigInt(size);
+  for(const bytes of [head,tail]){
+    const v=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+    for(let i=0;i<bytes.byteLength;i+=8)h=BigInt.asUintN(64,h+v.getBigUint64(i,true));
+  }
+  return h.toString(16).padStart(16,'0');
+}
+async function fingerprintSubtitleFile(url, signal) {
+  // No extra requests for HLS, live channels, unknown media, or local files. Require exact 206 range responses.
+  if(!/^https?:\/\//i.test(url||'')||!/\.(mp4|mkv|avi|webm|m4v)(?:[?#]|$)/i.test(url))return null;
+  async function range(start,end,expectedSize){
+    const r=await fetch(url,{headers:{Range:'bytes='+start+'-'+end},signal,credentials:'omit',referrerPolicy:'no-referrer'});
+    const m=(r.headers.get('content-range')||'').match(/^bytes (\d+)-(\d+)\/(\d+)$/);
+    if(r.status!==206||!m||+m[1]!==start||+m[2]!==end||(expectedSize&&+m[3]!==expectedSize)||+r.headers.get('content-length')>65536){
+      if(r.body)await r.body.cancel().catch(()=>{});return null;
+    }
+    if(!r.body||!r.body.getReader)return null;
+    const rd=r.body.getReader(),bytes=new Uint8Array(65536);let pos=0;
+    try{for(;;){const x=await rd.read();if(x.done)break;if(pos+x.value.length>65536)return null;bytes.set(x.value,pos);pos+=x.value.length;}}
+    finally{await rd.cancel().catch(()=>{});rd.releaseLock();}
+    return pos===65536?{bytes,size:+m[3]}:null;
+  }
+  const head=await range(0,65535);if(!head||!Number.isSafeInteger(head.size)||head.size<131072)return null;
+  const tail=await range(head.size-65536,head.size-1,head.size);if(!tail)return null;
+  const hash=openSubtitleHash(head.size,head.bytes,tail.bytes);
+  return hash?{hash,size:head.size}:null;
 }
 async function lookupEnglish(item, signal) {
   const key = subtitleIdentity(item.req); if (!key) return [];
   const hint = item.list && item.list[item.idx] && item.list[item.idx].file;
-  const r = await fetch('https://opensubtitles-v3.strem.io/subtitles/' + key + '.json', { signal, credentials:'omit',referrerPolicy:'no-referrer' });
-  if (!r.ok) return [];
-  const j = await r.json();
-  const list = (j.subtitles || []).filter(s => /^(en|eng)([-_]|$)/i.test(s.lang || '') && /^https:\/\//i.test(s.url || ''))
+  const base='https://opensubtitles-v3.strem.io/subtitles/'+key;
+  const request=async(extra='')=>{
+    const r=await fetch(base+extra+'.json',{signal,credentials:'omit',referrerPolicy:'no-referrer'});
+    if(!r.ok)return [];
+    const j=await r.json();return Array.isArray(j.subtitles)?j.subtitles:[];
+  };
+  // Metadata lookup starts immediately; fingerprint lookup has its own short budget and never blocks the video.
+  const fpCtl=new AbortController(),abort=()=>fpCtl.abort();signal.addEventListener('abort',abort,{once:true});
+  const timer=setTimeout(abort,3500);
+  const fp=fingerprintSubtitleFile(item.url,fpCtl.signal).catch(()=>null).finally(()=>{clearTimeout(timer);signal.removeEventListener('abort',abort);});
+  const general=request().catch(()=>[]);
+  const hash=await fp;
+  const exact=hash?await request('/videoHash='+hash.hash+'&videoSize='+hash.size).catch(()=>[]):[];
+  const seen=new Set(),list=[...exact,...await general].filter(s=>/^(en|eng)([-_]|$)/i.test(s.lang||'')&&/^https:\/\//i.test(s.url||'')&&!seen.has(s.url)&&seen.add(s.url))
     .sort((a,b)=>subtitleRank(b,hint)-subtitleRank(a,hint)).slice(0,3);
-  for (const s of list) {
-    try {
-      const f = await fetch(s.url,{signal,credentials:'omit',referrerPolicy:'no-referrer'});
-      if (!f.ok || +f.headers.get('content-length') > 2000000) continue;
-      const body = await f.text(); if (body.length > 2000000) continue;
-      const cues = parseSubtitleCues(body); if (cues.length) return cues;
-    } catch(e) { if (signal.aborted) throw e; }
+  for(const s of list){
+    try{
+      const f=await fetch(s.url,{signal,credentials:'omit',referrerPolicy:'no-referrer'});
+      if(!f.ok||+f.headers.get('content-length')>2000000){if(f.body)await f.body.cancel().catch(()=>{});continue;}
+      const body=await f.text();if(body.length>2000000)continue;
+      const cues=parseSubtitleCues(body);if(cues.length)return cues;
+    }catch(e){if(signal.aborted)throw e;}
   }
   return [];
 }
