@@ -1803,15 +1803,20 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                 val format = track.first.getTrackFormat(track.second)
                 return TrackLogic.guess(format.language, format.label)
             }
-            val matching = embedded.filter { language(it) == want }
-            if (enabled && matching.isNotEmpty() && matching.none { (group, index) -> group.isTrackSelected(index) }) {
+            val fullTracks = embedded.filterNot { (group, index) ->
+                val format = group.getTrackFormat(index)
+                (format.selectionFlags and C.SELECTION_FLAG_FORCED) != 0 || OnlineSubsLogic.isForced(format.label)
+            }
+            val matching = fullTracks.filter { language(it) == want }
+            val explicitTextChoice = player.trackSelectionParameters.overrides.keys.any { it.type == C.TRACK_TYPE_TEXT }
+            if (enabled && !explicitTextChoice && matching.isNotEmpty() && matching.none { (group, index) -> group.isTrackSelected(index) }) {
                 val (group, index) = matching.first()
                 player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
                     .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, false)
                     .setOverrideForType(androidx.media3.common.TrackSelectionOverride(group.mediaTrackGroup, index)).build()
             }
-            val attach = enabled && want != null && matching.isEmpty()
-            val offerEnglish = embedded.none { language(it) == "en" } && (!attach || want != "en")
+            val attach = enabled && !explicitTextChoice && want != null && matching.isEmpty()
+            val offerEnglish = fullTracks.none { language(it) == "en" } && (!attach || want != "en")
             val lookForTranslation = enabled && want == "en"
             if (!attach && !offerEnglish && !lookForTranslation) return@runCatching
             val imdb = imdbOfCur() ?: return@runCatching
@@ -1830,8 +1835,10 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                     if (cur.url == forUrl) foreignEnglish = extra
                 }
             }
-            if (attach) {
-                val n = addOnlineSubs(OnlineSubsLogic.pick(all, want, 3, hint), want, forUrl) {
+            if (attach && want != null) {
+                val full = OnlineSubsLogic.pick(all.filterNot { it.forced }, want, 3, hint)
+                val n = addOnlineSubs(full, want, forUrl) {
+                    player.trackSelectionParameters.overrides.keys.none { it.type == C.TRACK_TYPE_TEXT } &&
                     TrackMemory.get(ctx, cur.itemId) == mem &&
                         (mem != null || (TrackLogic.norm(AppSettings.subLangEffective()) == want &&
                             TrackLogic.subsWanted(AppSettings.subMode, audio, want, AppSettings.audioLang)))
@@ -1839,7 +1846,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                 if (n > 0) notice = "Subtitles added from OpenSubtitles"
             }
             if (offerEnglish) {
-                onlineEn = OnlineSubsLogic.pick(all, "en", 3, hint).filter { OnlineSubs.file(ctx, it) != null }
+                onlineEn = OnlineSubsLogic.pick(all.filterNot { it.forced }, "en", 3, hint).filter { OnlineSubs.file(ctx, it) != null }
             }
 
         }
