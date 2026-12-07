@@ -1,5 +1,19 @@
 # Work state
 
+## 7 Dec 2026 (evening) – website plays through the Mac (branch claude/web-relay)
+- Med asked to make FOF TV work online like trybox.app; picked option A (relay on his Mac + free Cloudflare tunnel).
+- New `desktop/relay.js` (routes /ping, /s pass-through + HLS rewrite, /probe, /mkv remux), started in `main.js`
+  (`setupWebRelay`, IPC `relay-info`, preload `fof.relay`). Shell 13 / 0.7.0 so Macs self-replace once.
+  `desktop.yml` bundles ffmpeg (eugeneware/ffmpeg-static b6.0) and cloudflared (latest) per arch into Resources/bin.
+- `app.js`: `relay` state, fetch wrapper for http: URLs on the website, `findRelay` / `publishRelay`
+  (`settings.web_relay`), `iptvHere()` gates, `startRemux` + `pT`/`pD`/`seekTo` real timeline for remuxed files.
+- Ran: node --check of all changed JS; desktop tests (5 existing + new relay.test.js) pass; local relay against a test
+  media server (key check, 403 for 127.0.0.1/192.168/localhost/::1/file:, HLS rewrite, probe, remux from 20 s gives
+  H.264 + AAC); Chromium with the real app.js in web mode: remuxed .mkv resumes at start-5 s and plays, seek to 45 s
+  plays on with the timeline 0:45 / 1:00, live HLS through the relay plays.
+  Not run: macOS build (CI), cloudflared quick tunnel, Safari, a real provider or DragonStreams file.
+- Next: Med updates the Mac app, opens the website on another network, tries a live channel and a DragonStreams movie.
+
 ## 7 Dec 2026 – daily auto-report run
 - #148/#147 (1.3.325, Fire TV, up 0 min): 5.7 s freeze opening a live channel; one sample inflates Media3's
   `exo_buffering` ProgressBar (AnimatedVectorDrawable) from `fof_player_content.xml`, never shown

@@ -10,6 +10,18 @@ const CM = 'https://v3-cinemeta.strem.io';
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 if (NATIVE) { window.Hls = undefined; window.mpegts = undefined; }   // their segment loaders would bypass the native fetch
 const VERSION = (window.fof && window.fof.version) || window.FOF_IOS_VERSION || '0.1';
+// Web relay: on the website, plain-http IPTV, CORS-less streams and .mkv files go through the household's Mac app
+// (desktop/relay.js). The Mac saves its address and key in the account settings (web_relay); the website finds it there.
+const relay = { on: false, url: '', key: '', ffmpeg: false, checked: 0 };
+const relayLink = (route, u, extra) => relay.url + '/' + route + '?k=' + encodeURIComponent(relay.key) + '&u=' + encodeURIComponent(u) + (extra || '');
+if (!window.fof && !NATIVE) {
+  const fetch0 = window.fetch.bind(window);
+  window.fetch = (input, init) => {
+    const u = typeof input === 'string' ? input : input && input.url;
+    if (relay.on && /^http:\/\//i.test(u || '')) return fetch0(relayLink('s', u), Object.assign({}, init, { credentials: 'omit', referrerPolicy: 'no-referrer' }));
+    return fetch0(input, init);
+  };
+}
 
 const $ = (s, el = document) => el.querySelector(s);
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -104,9 +116,41 @@ async function loadAccount() {
   // Addon names come from their manifests: an addon's link need not contain its name (DragonStreams now lives on
   // strem01.nimrod.to, so "dragon" in the link no longer finds it). Remembered names are used at once, then refreshed.
   addonNames().catch(() => {});
+  await findRelay();
+  publishRelay().catch(() => {});
   // Your IPTV's movie and series list is loaded in the background, so the first Play does not wait for it
   setTimeout(() => providerIndex().catch(() => {}), 4000);
 }
+
+// Website: read the Mac's relay from the account and check that it answers (4 s at most)
+async function findRelay() {
+  if (window.fof || NATIVE) return;
+  relay.checked = Date.now();
+  try {
+    const rows = await sb('/rest/v1/fof_account_config?select=settings');
+    const r = rows && rows[0] && rows[0].settings && rows[0].settings.web_relay;
+    if (!r || !/^https:\/\/[a-z0-9-]+\.trycloudflare\.com$/.test(r.url || '') || !/^[a-f0-9]{48}$/.test(r.key || '')) { relay.on = false; return; }
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 4000);
+    const p = await fetch(r.url + '/ping?k=' + r.key, { signal: ctl.signal, credentials: 'omit', referrerPolicy: 'no-referrer' }).then(x => x.json()).finally(() => clearTimeout(t));
+    Object.assign(relay, { on: !!(p && p.ok), url: r.url, key: r.key, ffmpeg: !!(p && p.ffmpeg) });
+  } catch (e) { relay.on = false; }
+}
+// Mac app: save the relay's current address and key in the account (when it changes, else every 30 minutes)
+async function publishRelay() {
+  if (!window.fof || !window.fof.relay || !session) return;
+  const r = await window.fof.relay(); if (!r || !r.url || !r.key) return;
+  const last = store.get('relayPub', null);
+  if (last && last.url === r.url && last.key === r.key && Date.now() - last.at < 30 * 60000) return;
+  const rows = await sb('/rest/v1/fof_account_config?select=settings');
+  const web_relay = { url: r.url, key: r.key, at: Date.now() };
+  const settings = Object.assign({}, (rows && rows[0] && rows[0].settings) || {}, { web_relay });
+  await sb('/rest/v1/fof_account_config?on_conflict=account_id', { method: 'POST', body: { settings }, headers: { Prefer: 'resolution=merge-duplicates,return=minimal' } });
+  store.set('relayPub', web_relay);
+}
+if (window.fof && window.fof.relay) setInterval(() => publishRelay().catch(() => {}), 60000);
+// Website: a Mac that was off may be on now
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !relay.on && session && Date.now() - relay.checked > 60000) findRelay(); });
+const iptvHere = () => !WEB || relay.on;
 
 const addonBase = a => a.replace(/\/manifest\.json$/, '').replace(/\/$/, '');
 async function addonNames() {
@@ -244,7 +288,7 @@ window.addEventListener('online', flushResume);
 document.addEventListener('visibilitychange', () => { if (!document.hidden) flushResume(); });
 setInterval(flushResume, 20000);
 function saveResume(force, posS, durS) {
-  const it = cur, D = durS != null ? durS : V.duration, P = posS != null ? posS : V.currentTime;
+  const it = cur, D = durS != null ? durS : pD(), P = posS != null ? posS : pT();
   const pid = acct.profile && acct.profile.id;
   if (!pid || !it || it.live || !it.req || !Number.isFinite(D) || !Number.isFinite(P) || D < 60) return;
   presenceBeat(it, P, D);
@@ -870,7 +914,7 @@ const pvKey = n => foldName(String(n || '').replace(PV_LANG, '').replace(/[(\[]\
   .replace(/\b(4k|uhd|fhd|hd|sd|hevc|h\.?265|x265|multi|vostfr|dual|1080p|720p|2160p)\b/gi, ' ').replace(/&/g, ' and '));
 const pvYear = (name, f) => +((String(name).match(/[(\[]\s*((?:19|20)\d{2})\s*[)\]]/) || [])[1] || (String(f || '').match(/\b(?:19|20)\d{2}\b/) || [])[0] || 0) || null;
 function providerIndex() {
-  const xt = !WEB && xtreamOf(acct.playlist); if (!xt) return Promise.resolve(null);
+  const xt = iptvHere() && xtreamOf(acct.playlist); if (!xt) return Promise.resolve(null);
   const who = xt.base + '|' + xt.user;
   if (pv.idx && pv.who === who && Date.now() - pv.t < 24 * 3600 * 1000) return Promise.resolve(pv.idx);
   if (pv.p && pv.who === who) return pv.p;
@@ -892,7 +936,7 @@ function pvPick(c, year) {
   return ok.sort((a, b) => en(a) - en(b) || (a.year === year ? 0 : 1) - (b.year === year ? 0 : 1))[0] || null;
 }
 async function providerSource(req) {
-  const xt = !WEB && xtreamOf(acct.playlist); const tt = ttOf(req.id); if (!xt || !tt) return null;
+  const xt = iptvHere() && xtreamOf(acct.playlist); const tt = ttOf(req.id); if (!xt || !tt) return null;
   const series = req.type === 'series';
   const [idx, m] = await Promise.all([providerIndex(), metaOf(series ? 'series' : 'movie', tt)]);
   if (!idx || !m || !m.name) return null;
@@ -954,7 +998,7 @@ function streamsNow(req) {
   // Start order: DragonStreams the moment it answers; when it has nothing, Your IPTV; only then other addons.
   // Every addon is asked at the same time, so nothing waits on a slower one in turn.
   const dragonBases = acct.addons.filter(isDragonAddon);
-  let dragonLeft = dragonBases.length, iptvDone = !xtreamOf(acct.playlist) || WEB;
+  let dragonLeft = dragonBases.length, iptvDone = !xtreamOf(acct.playlist) || !iptvHere();
   const hasDragon = () => all.some(isDragon), hasIptv = () => all.some(s => s.addon === PV_ADDON);
   const check = () => {
     if (done) return;
@@ -1175,7 +1219,7 @@ async function renderLive(pg) {
   pg.innerHTML = '<div class="spin"></div>';
   try { await loadLive(); } catch (e) {
     // Phone web app: most IPTV providers only answer plain http and do not allow web pages to read them
-    const why = WEB && /^http:/.test(acct.playlist) ? 'Your IPTV provider only works over plain http, which phone browsers do not allow in a web app. Live TV works on the TV and the Mac; movies, shows and sports scores work here.' : `Your playlist could not be loaded (${esc(e.message)}).`;
+    const why = WEB && !relay.on && /^http:/.test(acct.playlist) ? 'Live TV plays here while Fof TV is open on your Mac. Open it there, then reload this page.' : `Your playlist could not be loaded (${esc(e.message)}).`;
     pg.innerHTML = `<div class="empty">${why}</div>`; return;
   }
   if (current !== 'live') return;
@@ -2156,7 +2200,7 @@ function subtitleTextAt(cues, ms) {
 }
 setInterval(()=>{
   if(!cur||cur.live||!subtitleCues.length||!captionsOn()||embeddedEnglish()||$('#player').classList.contains('hidden')) return;
-  const text=subtitleTextAt(subtitleCues,V.currentTime*1000-subtitleOffset);
+  const text=subtitleTextAt(subtitleCues,pT()*1000-subtitleOffset);
   if(ccLayer.textContent!==text)ccLayer.textContent=text;
 },100);
 ccButton.onclick = () => {
@@ -2204,7 +2248,7 @@ function resetIntro() {
   introPill.classList.add('hidden');
 }
 function updateIntro() {
-  if(!cur||cur.live||!episodeSkipIdentity(cur.req)||$('#player').classList.contains('hidden')||$('#player').classList.contains('mini')||!Number.isFinite(V.duration)||V.seeking){introPill.classList.add('hidden');return;}
+  if(!cur||cur.live||cur.remux||!episodeSkipIdentity(cur.req)||$('#player').classList.contains('hidden')||$('#player').classList.contains('mini')||!Number.isFinite(V.duration)||V.seeking){introPill.classList.add('hidden');return;}
   const w=activeSkipWindow(introWindows,V.currentTime*1000);
   const undo=introUndo&&Date.now()<introUndo.until;
   const fallback=!introWindows.length&&!$('#player').classList.contains('idle')&&V.currentTime<Math.min(720,V.duration/2);
@@ -2237,8 +2281,8 @@ introPill.onclick=()=>{
   else if(introUndo&&Date.now()<introUndo.until){const at=introUndo.pos;introUndo=null;V.currentTime=at;updateIntro();}
   else if(!introWindows.length&&V.currentTime<Math.min(720,V.duration/2)){introUndo={pos:V.currentTime,until:Date.now()+12000};V.currentTime=Math.min(V.currentTime+30,V.duration-1);updateIntro();setTimeout(updateIntro,12000);}
 };
-V.addEventListener('loadedmetadata',()=>{if(cur)fetchIntroWindows(cur);});
-V.addEventListener('durationchange',()=>{if(cur)fetchIntroWindows(cur);});
+V.addEventListener('loadedmetadata',()=>{if(cur&&!cur.remux)fetchIntroWindows(cur);});
+V.addEventListener('durationchange',()=>{if(cur&&!cur.remux)fetchIntroWindows(cur);});
 V.addEventListener('timeupdate',updateIntro);
 V.addEventListener('seeked',updateIntro);
 function stopEngines() { resetIntro(); clearSubtitles(); clearTimeout(V.wt); clearTimeout(V.sndT); if (hls) { hls.destroy(); hls = null; } if (mts) { try { mts.destroy(); } catch (e) {} mts = null; } V.removeAttribute('src'); V.load(); }
@@ -2261,7 +2305,7 @@ function play(item) {
   ccButton.classList.add('hidden');
   const tok = playTok;
   V.onloadedmetadata = () => {
-    if (tok === playTok && item.start > 0 && isFinite(V.duration)) V.currentTime = Math.min(Math.max(0, V.duration - 1), Math.max(0, item.start / 1000 - 5));
+    if (tok === playTok && !item.remux && item.start > 0 && isFinite(V.duration)) V.currentTime = Math.min(Math.max(0, V.duration - 1), Math.max(0, item.start / 1000 - 5));
   };
   startEngine(item, item.url, 0);
   startSubtitles(item);
@@ -2277,11 +2321,14 @@ function startEngine(item, url, attempt) {
   const hlsUrl = xtLive && attempt === 0 ? url.replace(/\.ts(\?|$)/, '.m3u8$1') : url;
   const isTs = /\.ts(\?|$)/i.test(url) || (item.live && !isHls);
   const tok = playTok;
+  if (WEB && relay.on && !item.live && relay.ffmpeg && needsRemux(url)) return startRemux(item, url);
+  delete item.remux;
+  const R = u => WEB && relay.on && (/^http:/i.test(u) || isHls || isTs) ? relayLink('s', u) : u;
   if (isHls && window.Hls && Hls.isSupported()) {
     const h = hls = new Hls({ enableWorker: true, lowLatencyMode: false, liveSyncDurationCount: 4, maxBufferLength: 40, maxMaxBufferLength: 90, backBufferLength: 30,
       manifestLoadingMaxRetry: 4, levelLoadingMaxRetry: 6, fragLoadingMaxRetry: 8, fragLoadingRetryDelay: 600 });
     let netRetries = 0;
-    h.loadSource(hlsUrl); h.attachMedia(V);
+    h.loadSource(R(hlsUrl)); h.attachMedia(V);
     h.on(Hls.Events.ERROR, (e, d) => {
       if (!d.fatal || tok !== playTok || h !== hls) return;   // an engine from an older start: ignore it
       if (d.type === Hls.ErrorTypes.NETWORK_ERROR && netRetries++ < 2) return h.startLoad();
@@ -2290,20 +2337,49 @@ function startEngine(item, url, attempt) {
       fail('This stream does not start.', 'stream');
     });
   } else if (isTs && window.mpegts && mpegts.isSupported()) {
-    mts = mpegts.createPlayer({ type: 'mpegts', isLive: !!item.live, url }, {
+    mts = mpegts.createPlayer({ type: 'mpegts', isLive: !!item.live, url: R(url) }, {
       enableWorker: true, enableStashBuffer: true, stashInitialSize: 1024 * 1024, liveBufferLatencyChasing: false,
       autoCleanupSourceBuffer: true, autoCleanupMaxBackwardDuration: 60, autoCleanupMinBackwardDuration: 30, lazyLoad: false });
     const m = mts; m.attachMediaElement(V); m.load();
     m.on(mpegts.Events.ERROR, () => { if (tok === playTok && m === mts) fail('This channel does not start right now.', 'stream'); });
-  } else V.src = NATIVE ? hlsUrl : url;
+  } else V.src = NATIVE ? hlsUrl : R(url);
   V.play().catch(() => {});
+}
+// Website + Mac relay: files a browser cannot play (.mkv, .avi, addon links without an .mp4/.m3u8 name) are remuxed by
+// the Mac from a start second. The page keeps the real timeline: position = remux.base + video time, length from /probe;
+// a seek starts the remux again at the new second.
+const needsRemux = u => !/\.(mp4|m4v|mov|webm|m3u8)(\?|$)/i.test(u) && !/m3u8/i.test(u);
+async function startRemux(item, url) {
+  const tok = playTok;
+  const base = Math.max(0, Math.round((item.start || 0) / 1000) - (item.seekExact ? 0 : 5));
+  const known = item.remux && item.remux.src === url ? item.remux.dur : 0;
+  item.remux = { src: url, base, dur: known };
+  if (!known) {
+    const p = await fetch(relayLink('probe', url), { credentials: 'omit', referrerPolicy: 'no-referrer' }).then(r => r.json()).catch(() => null);
+    if (tok !== playTok) return;
+    item.remux.dur = p && p.dur > 0 ? p.dur : 0;
+  }
+  V.src = relayLink('mkv', url, '&t=' + base);
+  V.play().catch(() => {});
+}
+const rx = () => cur && cur.remux;
+const pT = () => V.currentTime + (rx() ? rx().base : 0);
+const pD = () => rx() && rx().dur ? rx().dur : V.duration;
+let seekWant = null, seekT = 0;
+function seekTo(sec) {
+  if (!rx()) { V.currentTime = Math.max(0, sec); return; }
+  seekWant = Math.max(0, Math.min(sec, pD() - 2));
+  $('#pl-time').innerHTML = fmt(seekWant) + ' <span class=tsep>/</span> ' + fmt(pD());
+  clearTimeout(seekT);
+  seekT = setTimeout(() => { const c = cur; if (!c || !c.remux || seekWant == null) return; const at = seekWant; seekWant = null;
+    play(Object.assign({}, c, { start: Math.round(at * 1000), seekExact: true, keepStart: true, remembered: c.remembered })); }, 450);
 }
 
 // Movies and episodes: a source that has not started after 20 s goes to the next one; one that played for a minute is
 // remembered for that title (it goes first next time)
 let vodWait = 0, vodFrozenFor = 0, vodLast = -1;
 function recoveryPosition(item, video) {
-  const p = Number(video.currentTime);
+  const p = Number(video.currentTime) + (item.remux ? item.remux.base : 0);
   return Number.isFinite(p) && p > 0 ? Math.round(p * 1000) : Math.max(0, Number(item.start) || 0);
 }
 setInterval(() => {
@@ -2375,13 +2451,13 @@ function fmt(s) { if (!isFinite(s)) return 'LIVE'; s = Math.floor(s); const h = 
 function poke() { $('#player').classList.remove('idle'); updateIntro(); clearTimeout(idleT); idleT = setTimeout(() => { if (!V.paused) $('#player').classList.add('idle'); updateIntro(); }, 3000); }
 V.ontimeupdate = () => {
   saveResume(false);
-  const d = V.duration, p = V.currentTime;
+  const d = pD(), p = seekWant != null ? seekWant : pT();
   const live = !isFinite(d) || (cur && cur.live);
   $('#pl-seek').style.visibility = live ? 'hidden' : 'visible';
   $('#pl-time').innerHTML = live ? '<span class=livedot></span>Live' : fmt(p) + ' <span class=tsep>/</span> ' + fmt(d);
   if (!live && d > 0) {
     $('#pl-pos').style.width = (p / d * 100) + '%'; $('#pl-knob').style.left = (p / d * 100) + '%';
-    if (V.buffered.length) $('#pl-buf').style.width = (V.buffered.end(V.buffered.length - 1) / d * 100) + '%';
+    if (V.buffered.length) $('#pl-buf').style.width = Math.min(100, (V.buffered.end(V.buffered.length - 1) + (rx() ? rx().base : 0)) / d * 100) + '%';
   }
 };
 V.onplay = () => { $('#pl-play').innerHTML = '<i class=ic-pause></i>'; msg(''); };
@@ -2397,13 +2473,13 @@ V.addEventListener('playing', () => {
     if (cur !== it || V.paused || V.muted || V.currentTime < 3 || V.webkitAudioDecodedByteCount > 0) return;
     if (it.list && it.idx + 1 < it.list.length && !it.noFallback) {
       toast('No sound on this source – switching to the next one', 3500);
-      const n = it.idx + 1; play(Object.assign({}, it, { url: it.list[n].url, idx: n, start: Math.round(V.currentTime * 1000) }));
+      const n = it.idx + 1; play(Object.assign({}, it, { url: it.list[n].url, idx: n, start: Math.round(pT() * 1000) }));
     } else toast('This source has no sound here. Try another one in Sources.', 4500);
   }, 5000);
 });
 $('#pl-play').onclick = () => V.paused ? V.play() : V.pause();
-$('#pl-rw').onclick = () => { V.currentTime = Math.max(0, V.currentTime - 10); };
-$('#pl-ff').onclick = () => { V.currentTime = V.currentTime + 10; };
+$('#pl-rw').onclick = () => seekTo((seekWant != null ? seekWant : pT()) - 10);
+$('#pl-ff').onclick = () => seekTo((seekWant != null ? seekWant : pT()) + 10);
 $('#pl-vol').oninput = e => { V.volume = +e.target.value; };
 // Mac: AirPlay through Apple's QuickTime Player (the Mac shell opens the stream there; its AirPlay button lists the TVs)
 (function macAirPlay() {
@@ -2482,7 +2558,7 @@ function multiDraw() {
   const b = document.createElement('button'); b.id = 'pl-tv'; b.className = 'pl-icon'; b.title = 'Play on TV'; b.innerHTML = TV_ICON;
   const send = async () => {
     if (!cur) return;
-    const it = cur, at = isFinite(V.duration) && !it.live ? V.currentTime : 0;
+    const it = cur, at = isFinite(pD()) && !it.live ? pT() : 0;
     const ok = it.live ? await castLive(it) : (it.req ? await castTitle(Object.assign({}, it.req, { name: it.req.name || it.title, start: Math.round(at * 1000) })) : (toast('This one can only play here.'), false));
     if (ok) closePlayer();
   };
@@ -2555,7 +2631,7 @@ async function endOfTitle() {
   box.innerHTML = `<div class="morelike"><small>${esc(req.name)}</small><h2>More Like This</h2><div class="mlrow">${l.map(x => cardHtml(x, req.type, { poster: true })).join('')}</div></div>`;
   box.querySelectorAll('[data-id]').forEach(c => c.onclick = () => { clear(); closePlayer(); openTitle(c.dataset.type, c.dataset.id); });
 }
-$('#pl-seek').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); if (isFinite(V.duration)) V.currentTime = (e.clientX - r.left) / r.width * V.duration; };
+$('#pl-seek').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); const d = pD(); if (isFinite(d)) seekTo((e.clientX - r.left) / r.width * d); };
 $('#pl-src').onclick = () => {
   if (!cur) return;
   if (cur.game) { const g = cur.game; closePlayer(); return watchGame(g); }
@@ -2569,8 +2645,8 @@ document.addEventListener('keydown', e => {
   if ($('#player').classList.contains('hidden') || $('#player').classList.contains('mini') || e.target.tagName === 'INPUT') return;
   poke();
   if (e.key === ' ') { e.preventDefault(); V.paused ? V.play() : V.pause(); }
-  else if (e.key === 'ArrowRight' && cur && !cur.zap) V.currentTime += 10;
-  else if (e.key === 'ArrowLeft' && cur && !cur.zap) V.currentTime = Math.max(0, V.currentTime - 10);
+  else if (e.key === 'ArrowRight' && cur && !cur.zap) seekTo((seekWant != null ? seekWant : pT()) + 10);
+  else if (e.key === 'ArrowLeft' && cur && !cur.zap) seekTo((seekWant != null ? seekWant : pT()) - 10);
   else if ((e.key === 'ArrowUp' || e.key === 'ArrowDown') && cur && cur.zap) {
     const n = (cur.zi + (e.key === 'ArrowUp' ? -1 : 1) + cur.zap.length) % cur.zap.length; const c = cur.zap[n];
     play({ url: c.url, title: c.name, sub: 'Live TV', live: true, zap: cur.zap, zi: n }); e.preventDefault();

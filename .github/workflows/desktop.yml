@@ -22,6 +22,23 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
+      # The web relay (desktop/relay.js) needs ffmpeg (turns .mkv into something browsers play) and cloudflared (gives
+      # the relay a public https address). One copy per architecture goes into the app's Resources/bin.
+      - name: Fetch ffmpeg and cloudflared (web relay)
+        working-directory: desktop
+        run: |
+          set -e
+          FF=https://github.com/eugeneware/ffmpeg-static/releases/download/b6.0
+          CF=https://github.com/cloudflare/cloudflared/releases/latest/download
+          for pair in "x64:x64:amd64" "arm64:arm64:arm64"; do
+            a=${pair%%:*}; rest=${pair#*:}; f=${rest%%:*}; c=${rest#*:}
+            mkdir -p bin/$a
+            curl -fsSL "$FF/ffmpeg-darwin-$f.gz" | gunzip > bin/$a/ffmpeg
+            curl -fsSL "$CF/cloudflared-darwin-$c.tgz" | tar -xz -C bin/$a cloudflared
+            chmod 755 bin/$a/ffmpeg bin/$a/cloudflared
+            codesign --force --sign - bin/$a/ffmpeg bin/$a/cloudflared
+            file bin/$a/ffmpeg bin/$a/cloudflared
+          done
       - name: Build Mac app (Intel and Apple silicon)
         working-directory: desktop
         env:
@@ -37,6 +54,8 @@ jobs:
           for pair in "mac:x64" "mac-arm64:arm64"; do
             d=${pair%%:*}; a=${pair##*:}
             APP="$d/Fof TV.app"
+            test -x "$APP/Contents/Resources/bin/ffmpeg"
+            test -x "$APP/Contents/Resources/bin/cloudflared"
             xattr -cr "$APP"
             codesign --force --deep --sign - "$APP"
             codesign --verify --deep --strict "$APP" && echo "signed $a"
