@@ -70,7 +70,18 @@ object Stremio {
                 Addon(b, n, cats, o.optBoolean("streams", true), o.optBoolean("subtitles"))
             } }.filter { it.base.isNotBlank() }
         }.getOrDefault(emptyList())
+        // Retired addons (HdHub, Pengu): removed like the Remove button does, so the account list loses them too
+        val gone = addons.filter { StremioLogic.retired(it.base) || StremioLogic.retired(it.name) }
+        if (gone.isNotEmpty()) {
+            val keep = (prefs(c).getStringSet("retired", emptySet()) ?: emptySet()) + gone.map { it.base.lowercase() }
+            prefs(c).edit().putStringSet("retired", keep).apply()
+            store(c, addons - gone.toSet())
+        }
     }
+
+    /** True for an addon link that is retired (by its link, or one this TV removed by its name). */
+    fun isRetired(c: Context, base: String): Boolean =
+        StremioLogic.retired(base) || (prefs(c).getStringSet("retired", emptySet()) ?: emptySet()).contains((StremioLogic.base(base) ?: base).lowercase())
 
     private fun store(c: Context, list: List<Addon>) {
         // Addons belong to the account: every TV signed in to it gets the change
@@ -126,6 +137,7 @@ object Stremio {
             return@withContext "Could not open the addon (${it.message ?: "no answer"})."
         }
         val name = m.optString("name").ifBlank { base.substringAfter("://").substringBefore('/') }
+        if (StremioLogic.retired(name)) return@withContext "This addon is no longer used in Fof TV."
         val streams = hasResource(m, "stream")
         val subtitles = hasResource(m, "subtitles")
         val cats = catalogs(base, name, m)
@@ -470,6 +482,7 @@ object Stremio {
             }
             val title = s.optString("title").ifBlank { s.optString("description") }
             val name = s.optString("name").ifBlank { addon }
+            if (StremioLogic.retired(addon) || StremioLogic.retired(name)) continue
             val fname = s.optJSONObject("behaviorHints")?.optString("filename")?.takeIf { it.isNotBlank() }
             val info = listOf(name, s.optString("title"), s.optString("description"), fname.orEmpty()).filter { it.isNotBlank() }.joinToString("\n")
             if (url.startsWith("http")) out.add(Source(addon, StremioLogic.label(name, title), url, StremioLogic.quality("$name $title"), info = info))

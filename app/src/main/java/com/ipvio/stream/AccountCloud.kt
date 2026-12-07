@@ -376,7 +376,7 @@ object AccountCloud {
         for (i in 0 until a.length()) a.optJSONObject(i)?.let { cloud[it.optString("name")] = it.optString("value") to it.optString("updated_at") }
         Stremio.ensure(c)
         syncSecret(c, "addons", cloud["addons"], { AccountCloudLogic.addonsJson(Stremio.addons.map { it.base }) }) { cloudVal, first ->
-            val want = AccountCloudLogic.parseAddons(cloudVal)
+            val want = AccountCloudLogic.parseAddons(cloudVal).filterNot { Stremio.isRetired(c, it) }
             applyAddons(c, want, removeOthers = !first)
         }
         // TMDB/OMDb keys typed on one TV reach every TV of the account (stored encrypted, like debrid)
@@ -453,7 +453,7 @@ object AccountCloud {
             SyncLogic.Step.MERGE -> {
                 val cv = cloud!!.first
                 if (name == "addons") {
-                    val joined = AccountCloudLogic.mergeAddons(AccountCloudLogic.parseAddons(local), AccountCloudLogic.parseAddons(cv))
+                    val joined = AccountCloudLogic.mergeAddons(AccountCloudLogic.parseAddons(local), AccountCloudLogic.parseAddons(cv)).filterNot { Stremio.isRetired(c, it) }
                     applyAddons(c, joined, removeOthers = false)
                     val now = read()
                     // Not every account addon could be added (manifest unreachable): neither upload the shorter list

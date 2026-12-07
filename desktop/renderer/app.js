@@ -110,7 +110,7 @@ async function loadAccount() {
   acct.pins = {}; (ps || []).forEach(p => acct.pins[p.profile_id] = p);
   const sec = await rpc('fof_secrets_get').catch(() => []);
   (sec || []).forEach(s => {
-    if (s.name === 'addons') { try { acct.addons = JSON.parse(s.value || '[]').filter(a => /^https?:/.test(a)); } catch (e) {} }
+    if (s.name === 'addons') { try { acct.addons = JSON.parse(s.value || '[]').filter(a => /^https?:/.test(a) && !retiredAddon(a)); } catch (e) {} }
     if (s.name === 'playlist') acct.playlist = s.value || '';
   });
   // Addon names come from their manifests: an addon's link need not contain its name (DragonStreams now lives on
@@ -164,7 +164,11 @@ async function addonNames() {
     } catch (e) {}
   }));
   store.set('addonNames', names);
+  acct.addons = acct.addons.filter(a => !retiredAddon(a));
 }
+// HdHub and Pengu kept failing and are gone for good (7 Dec 2026): by link, by manifest name, and by stream name
+const RETIRED = /hd ?hub|pengu/i;
+const retiredAddon = a => RETIRED.test(a) || RETIRED.test(store.get('addonNames', {})[addonHost(a)] || '');
 // DragonStreams, found by its link or by the name in its manifest
 const addonHost = a => a.replace(/^https?:\/\//, '').split('/')[0].toLowerCase();
 const isDragonAddon = a => /dragon/i.test(a) || /dragon/i.test(store.get('addonNames', {})[addonHost(a)] || '');
@@ -1018,7 +1022,7 @@ function streamsNow(req) {
       clearTimeout(t);
       const j = await r.json();
       const addon = base.replace(/^https?:\/\//, '').split('/')[0];
-      (j.streams || []).forEach(s => { if (s.url && /^https?:/.test(s.url)) all.push(tidy({ url: s.url, name: (s.name || addon).replace(/\n/g, ' '), title: s.title || s.description || '', addon, headers: s.behaviorHints && s.behaviorHints.proxyHeaders && s.behaviorHints.proxyHeaders.request })); });
+      (j.streams || []).forEach(s => { if (s.url && /^https?:/.test(s.url) && !RETIRED.test(s.name || '')) all.push(tidy({ url: s.url, name: (s.name || addon).replace(/\n/g, ' '), title: s.title || s.description || '', addon, headers: s.behaviorHints && s.behaviorHints.proxyHeaders && s.behaviorHints.proxyHeaders.request })); });
     } catch (e) {}
     if (dragonBases.includes(base)) { dragonLeft--; check(); }
   }).concat([new Promise(r => { const w = setInterval(() => { if (iptvDone) { clearInterval(w); r(); } }, 150); })])).then(() => { clearInterval(tick); finish(); return sorted(); });

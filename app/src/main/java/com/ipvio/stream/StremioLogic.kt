@@ -6,6 +6,11 @@ package com.ipvio.stream
  * base/stream/{type}/{id}.json, where id is an IMDb id ("tt0111161") or, for an episode, "tt0903747:1:3".
  */
 object StremioLogic {
+    /** Addons Med removed for good (7 Dec 2026: HdHub and Pengu kept failing). Matched on an addon's link or name and
+     *  on a stream's name, so they stay out even when another TV or the account still lists them. */
+    private val RETIRED = Regex("hd ?hub|pengu", RegexOption.IGNORE_CASE)
+    fun retired(text: String?): Boolean = !text.isNullOrBlank() && RETIRED.containsMatchIn(text)
+
     /** Movies and shows: DragonStreams first, then the viewer's IPTV ("Your IPTV"), then every other addon. */
     fun sourcePriority(addon: String): Int = when {
         addon.contains("dragon", ignoreCase = true) -> 0
