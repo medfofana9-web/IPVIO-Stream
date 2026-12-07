@@ -1776,12 +1776,13 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
             val quick = if (full == null && !triedQuick && hintMs != null) SpeechTap.snapshot(QUICK_SYNC_SECONDS) else null
             if (quick != null) {
                 triedQuick = true
+                val hint: Long = hintMs ?: 0L
                 val q = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
                     val speech = SubSyncLogic.speech(quick.second)
                     files.mapNotNull { (label, f) ->
                         val spans = runCatching { OnlineSubsLogic.spans(f.readText()) }.getOrDefault(emptyList())
                         SubSyncLogic.align(spans, speech, quick.first, SpeechTap.WIN_MS)?.let { label to it }
-                    }.filter { SubSyncLogic.clear(it.second) && kotlin.math.abs(it.second.offsetMs - hintMs) <= 500L }
+                    }.filter { SubSyncLogic.clear(it.second) && kotlin.math.abs(it.second.offsetMs - hint) <= 500L }
                         .maxByOrNull { it.second.clarity }
                 }
                 if (cur.url != forUrl) return@LaunchedEffect
