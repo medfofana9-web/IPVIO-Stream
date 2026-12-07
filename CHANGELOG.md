@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased – daily auto-report fixes (7 Dec 2026)
+
+- TV: the player no longer builds Media3's loading spinner, which it never shows; loading it froze the screen for
+  part of a 5.7 s stall when a Fire TV opened a channel right after start (#148, #147). No visible change.
+- TV: start reports now note when the "All streams are in use" message was open, so a slow start caused by the
+  family stream limit can be told apart (#142).
+
 ## Unreleased – Sports and Settings polish, performance (6 Dec 2026)
 
 - TV: Movies / TV Shows genre buttons in the clean look (the default) are now the red-underline text tabs; the earlier

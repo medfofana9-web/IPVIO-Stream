@@ -1,5 +1,19 @@
 # Work state
 
+## 7 Dec 2026 – daily auto-report run
+- #148/#147 (1.3.325, Fire TV, up 0 min): 5.7 s freeze opening a live channel; one sample inflates Media3's
+  `exo_buffering` ProgressBar (AnimatedVectorDrawable) from `fof_player_content.xml`, never shown
+  (`show_buffering=never`). Removed; `PlayerLayoutTest` guards the layout. Medium; issues stay open.
+- #142: "guard 18 s" cannot be the provider check (capped 1.5 s), so most likely the stream-limit dialog. New crumb
+  "stream limit a/m" in `MainActivity.start`. #140/#142 "pick" 10-12 s on cold start: `SportWatch.startupChannels`
+  (index build + guide lookups), low-medium, waiting for 1.3.344+ hot samples.
+- Closed without code change: provider feeds (#143-#145), addon servers (#150 HdHub, #151 PenguPlay), background
+  memory close (#146), old screensaver freezes fixed in 1.3.323 (#121-#127, #149, #103, #96), #116 (superseded by
+  `start:` reports). Player idle-draw reports merged into #152 (#80, #89, #109, #115, #117).
+- Left open with cause comments: #49, #50, #56, #91, #95, #110, #139, #140, #141, #142, #147, #148, #152, #119.
+- Ran: PlayerLayoutTest with kotlinc 2.2.10 / JUnit 4 (3 tests OK after the fix, 1 failure before it). Not run:
+  Gradle, emulator, any TV (CI on auto-fix-reports; origin/auto-fix still holds 08d9903, released earlier).
+
 ## 6 Dec 2026 (evening) – Sports A, Settings A, performance first steps (branch claude/sports-settings-perf)
 - Found: TVs run the clean look (default on), so Home already shows the full-screen billboard (`BillboardLayer`), Movies
   used `PillButton` genres (now `CategoryTab` → shared `UnderlineTab` in Tabs.kt), and Settings is `SettingsTwoPane`.
