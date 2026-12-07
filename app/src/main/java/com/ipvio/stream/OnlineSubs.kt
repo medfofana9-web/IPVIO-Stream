@@ -96,7 +96,7 @@ object OnlineSubs {
         val builtIn = async {
             val matched = hash?.let { OnlineSubsLogic.url(imdb, series, season, ep, it) }
                 ?.let { lookup(it) }.orEmpty()
-            if (matched.any { it.exact && !it.forced && it.lang == "en" }) matched
+            if (matched.any { it.exact && !it.forced && it.lang == "en" } && matched.any { it.exact && it.forced && it.lang == "en" }) matched
             else matched + lookup(generic)
         }
         val suffix = generic.removePrefix(OnlineSubsLogic.BASE)
@@ -327,6 +327,18 @@ object OnlineSubsLogic {
     private fun source(w: Set<String>) = SOURCES.firstOrNull { (_, keys) -> keys.any { it in w } }?.first
     /** Last word after "-" in a scene name ("Inside.Man.2006.720p.HDDVD.x264-SEPTiC" -> "septic"). */
     private fun group(s: String) = Regex("-([A-Za-z0-9]{2,})(?:\\.[a-z0-9]{2,4})?(?:\\s|$)").findAll(s).lastOrNull()?.groupValues?.get(1)?.lowercase()
+
+    /** Accept a translation from the same release group and source when a video hash match is unavailable. */
+    internal fun translationCandidates(all: List<Sub>, hint: Hint): List<Sub> {
+        val releaseGroup = group(hint.name)
+        val releaseSource = source(words(hint.name))
+        return all.filter { sub ->
+            sub.forced && sub.lang == "en" && (sub.exact ||
+                (releaseGroup != null && releaseSource != null && group(sub.release) == releaseGroup &&
+                    source(words(sub.release)) == releaseSource && sub.fps > 0f && hint.fps > 0f &&
+                    kotlin.math.abs(sub.fps - hint.fps) < 0.1f))
+        }.sortedByDescending { it.exact }.distinctBy { it.url }.take(3)
+    }
 
     /** How well a subtitle fits what plays (higher = better); 0 when nothing is known. */
     fun score(sub: Sub, hint: Hint): Int {
