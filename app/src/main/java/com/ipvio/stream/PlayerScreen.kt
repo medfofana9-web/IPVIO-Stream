@@ -901,6 +901,13 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
 
     fun playEpisode(ep: Episode) {
         val si = seriesItem ?: return
+        fun resetEpisodeSubtitles() {
+            readyOnce = false
+            SpeechTap.stop()
+            SyncAudio.wanted = false
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .clearOverridesOfType(C.TRACK_TYPE_TEXT).build()
+        }
         if (addonSeries) {
             saveProgress()
             scope.launch {
@@ -915,6 +922,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                 History.add(ctx, si.id)
                 scrubTarget = -1L
                 prepared = null
+                resetEpisodeSubtitles()
                 cur = PlayReq(si.title + " S" + ep.season + "E" + ep.num, url, si.id, false, 0L, cur.tmdbId, ep.season, ep.num)
                 if (!openStream(player, url, 0L)) { msg = PlayerLogic.MSG_FORMAT; buffering = false; return@launch }
                 ping()
@@ -926,6 +934,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         val v = pickVariant(ep, saved.first, saved.second, saved.third, PlaybackPrefs.cap(ctx))
         History.add(ctx, si.id)
         scrubTarget = -1L
+        resetEpisodeSubtitles()
         cur = PlayReq(si.title + " S" + ep.season + "E" + ep.num, v.url, si.id, false, 0L, cur.tmdbId, ep.season, ep.num)
         if (!openStream(player, v.url, 0L)) { msg = PlayerLogic.MSG_FORMAT; buffering = false; return }
         ping()
@@ -1461,7 +1470,8 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
     // Online subtitles: once per stream, shortly after it plays, when subtitles are wanted and the stream has none in
     // the wanted language. Found by IMDb id on OpenSubtitles (OnlineSubs); added as up to 3 local files, listed in
     // Audio & Subtitles as "Online 1–3". The stream is opened again at the same spot (a moment of buffering).
-    var onlineSubsFor by remember { mutableStateOf("") }
+    val subtitleRequest = cur
+    var onlineSubsFor by remember { mutableStateOf<PlayReq?>(null) }
 
     /** IMDb id of what plays (addon title, catalog id, or found by name), or null. */
     suspend fun imdbOfCur(): String? {
@@ -1487,7 +1497,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
     // Automatic sync: the subtitle files to check (one per version) and when listening started
     var syncFiles by remember { mutableStateOf<List<Pair<String, java.io.File>>>(emptyList()) }
     var syncStartedAt by remember { mutableLongStateOf(0L) }
-    var curHash by remember(cur.url) { mutableStateOf<OnlineSubsLogic.VideoHash?>(null) }
+    var curHash by remember(subtitleRequest) { mutableStateOf<OnlineSubsLogic.VideoHash?>(null) }
 
     fun syncKey(lang: String): String {
         val cut = curHash?.let { "${it.hash}:${it.size}" }
@@ -1527,9 +1537,14 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         // Made for another frame rate: stretched to this video's, or the voices fall further behind every minute
         val vfps = player.videoFormat?.frameRate?.takeIf { it > 0f } ?: 0f
         val remembered = SubSyncMemory.get(ctx, syncKey(lang))
-        val downloaded = subs.mapNotNull { sub ->
-            OnlineSubs.file(ctx, sub)?.let { sub to OnlineSubs.fpsFixed(it, if (sub.exact) 1.0 else OnlineSubsLogic.fpsScale(sub.fps, vfps)) }
-        }.sortedBy { (sub, file) ->
+        val available = mutableListOf<Pair<OnlineSubsLogic.Sub, java.io.File>>()
+        for (sub in subs) {
+            if (cur.url != forUrl || !stillWanted()) return 0
+            val file = OnlineSubs.file(ctx, sub) ?: continue
+            available.add(sub to OnlineSubs.fpsFixed(file, if (sub.exact) 1.0 else OnlineSubsLogic.fpsScale(sub.fps, vfps)))
+            if (available.size == 3) break
+        }
+        val downloaded = available.sortedBy { (sub, file) ->
             when {
                 file.name == remembered?.file -> 0
                 sub.exact -> 1
@@ -1624,7 +1639,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
     }
     fun hasOnlineSubs(): Boolean = player.currentMediaItem?.localConfiguration?.subtitleConfigurations.orEmpty().any { it.uri.scheme == "file" }
 
-    var foreignEnglish by remember(cur.url) { mutableStateOf<List<SubOverlayLogic.Cue>>(emptyList()) }
+    var foreignEnglish by remember(subtitleRequest) { mutableStateOf<List<SubOverlayLogic.Cue>>(emptyList()) }
     // Subtitle layer: while an online subtitle is selected, the app draws its lines with the current timing and the
     // player's own subtitle view is hidden; embedded subtitles are drawn by the player as before.
     LaunchedEffect(cur.url) {
@@ -1810,11 +1825,11 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
             }
         }
     }
-    LaunchedEffect(cur.url, readyOnce) {
+    LaunchedEffect(subtitleRequest, readyOnce) {
         // Dolby goes straight to the TV again for the next video unless its online subtitles need syncing
-        if (onlineSubsFor != cur.url) SyncAudio.wanted = false
-        if (!readyOnce || cur.live || cur.archive != null || onlineSubsFor == cur.url) return@LaunchedEffect
-        onlineSubsFor = cur.url
+        if (onlineSubsFor != subtitleRequest) SyncAudio.wanted = false
+        if (!readyOnce || cur.live || cur.archive != null || onlineSubsFor == subtitleRequest) return@LaunchedEffect
+        onlineSubsFor = subtitleRequest
         onlineEn = emptyList()
         val forUrl = cur.url
         // Long enough for the stream's own subtitle tracks to be listed
@@ -1856,17 +1871,21 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
             val imdb = imdbOfCur() ?: return@runCatching
             val series = cur.season > 0 || cur.episode > 0
             val hash = OnlineSubs.videoHash(resolvedUrl.ifEmpty { cur.url })
-            if (cur.url != forUrl) return@runCatching
+            if (cur != subtitleRequest) return@runCatching
             curHash = hash
             val all = OnlineSubs.all(ctx, imdb, series, cur.season, cur.episode, hash)
-            if (cur.url != forUrl) return@runCatching
+            if (cur != subtitleRequest) return@runCatching
             val hint = subHint()
             if (lookForTranslation) {
-                val forced = all.filter { it.lang == "en" && it.exact && it.forced }
-                val file = forced.firstNotNullOfOrNull { OnlineSubs.file(ctx, it) }
-                if (file != null && cur.url == forUrl) {
+                val forced = OnlineSubsLogic.translationCandidates(all, hint)
+                val file = forced.firstNotNullOfOrNull { sub ->
+                    OnlineSubs.file(ctx, sub)?.let {
+                        OnlineSubs.fpsFixed(it, if (sub.exact) 1.0 else OnlineSubsLogic.fpsScale(sub.fps, hint.fps))
+                    }
+                }
+                if (file != null && cur == subtitleRequest) {
                     val extra = withContext(Dispatchers.IO) { runCatching { SubOverlayLogic.parse(file.readText()) }.getOrDefault(emptyList()) }
-                    if (cur.url == forUrl) foreignEnglish = extra
+                    if (cur == subtitleRequest) foreignEnglish = extra
                 }
             }
             if (attach && want != null) {
@@ -1876,8 +1895,8 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                     val base = OnlineSubs.fileName(sub).removeSuffix(".srt")
                     if (remembered?.file?.removeSuffix(".srt")?.substringBefore("_f") == base) 0 else 1
                 }
-                val n = addOnlineSubs(candidates.take(3), want, forUrl) {
-                    !hasActiveTextOverride() &&
+                val n = addOnlineSubs(candidates.take(6), want, forUrl) {
+                    cur == subtitleRequest && !hasActiveTextOverride() &&
                     TrackMemory.get(ctx, cur.itemId) == mem &&
                         (mem != null || (TrackLogic.norm(AppSettings.subLangEffective()) == want &&
                             TrackLogic.subsWanted(AppSettings.subMode, audio, want, AppSettings.audioLang)))
