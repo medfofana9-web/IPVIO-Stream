@@ -113,6 +113,32 @@ object OnlineSubs {
         c.applicationContext.getSharedPreferences("fof_subdl", Context.MODE_PRIVATE).edit().putString("api_key", key.trim()).apply()
     }
 
+    enum class SubDlConnection { Connected, Rejected, RateLimited, Unavailable }
+
+    /** Verify a key before replacing the working device setting. Never display the request URL. */
+    suspend fun checkSubDlKey(key: String): SubDlConnection = withContext(Dispatchers.IO) {
+        val url = "https://api.subdl.com/api/v1/me".toHttpUrl().newBuilder()
+            .addQueryParameter("api_key", key.trim()).build()
+        try {
+            subtitleClient.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                when (response.code) {
+                    401, 403 -> SubDlConnection.Rejected
+                    429 -> SubDlConnection.RateLimited
+                    in 200..299 -> {
+                        val body = response.body?.boundedBytes() ?: return@use SubDlConnection.Unavailable
+                        val json = org.json.JSONObject(body.toString(Charsets.UTF_8))
+                        if (json.optBoolean("status", true)) SubDlConnection.Connected else SubDlConnection.Rejected
+                    }
+                    else -> SubDlConnection.Unavailable
+                }
+            }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            SubDlConnection.Unavailable
+        }
+    }
+
     private suspend fun subDl(c: Context, imdb: String, series: Boolean, season: Int, ep: Int): List<OnlineSubsLogic.Sub> =
         withContext(Dispatchers.IO) {
             val key = subDlKey(c)
@@ -233,6 +259,13 @@ object OnlineSubsLogic {
 
     private val forcedLabel = Regex("""(?i)(?:^|[^a-z])(?:forced|foreign[ ._-]+(?:parts?|dialogue)[ ._-]+only|non[ ._-]+english[ ._-]+only)(?:$|[^a-z])""")
     fun isForced(label: String?): Boolean = label != null && forcedLabel.containsMatchIn(label)
+
+    private val languageMarker = Regex(
+        """(?i)^\s*[\[(]\s*(?:(?:speaking|speaks|talking|talks)\s+(?:in\s+)?[a-z][a-z -]*|in\s+[a-z][a-z -]*|spanish|español)\s*[\])]\s*[.:]?\s*$"""
+    )
+
+    /** Caption indicating the language without transcribing what was said. */
+    internal fun isLanguageMarker(text: CharSequence): Boolean = languageMarker.matches(text)
 
     fun parse(json: String, trustExact: Boolean = true): List<Sub> = runCatching {
         val a = org.json.JSONObject(json).optJSONArray("subtitles") ?: return emptyList()
