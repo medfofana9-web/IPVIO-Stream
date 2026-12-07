@@ -1808,7 +1808,11 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                 (format.selectionFlags and C.SELECTION_FLAG_FORCED) != 0 || OnlineSubsLogic.isForced(format.label)
             }
             val matching = fullTracks.filter { language(it) == want }
-            val explicitTextChoice = player.trackSelectionParameters.overrides.keys.any { it.type == C.TRACK_TYPE_TEXT }
+            fun hasActiveTextOverride(): Boolean {
+                val overrides = player.trackSelectionParameters.overrides
+                return player.currentTracks.groups.any { it.type == C.TRACK_TYPE_TEXT && it.mediaTrackGroup in overrides }
+            }
+            val explicitTextChoice = hasActiveTextOverride()
             if (enabled && !explicitTextChoice && matching.isNotEmpty() && matching.none { (group, index) -> group.isTrackSelected(index) }) {
                 val (group, index) = matching.first()
                 player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
@@ -1838,7 +1842,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
             if (attach && want != null) {
                 val full = OnlineSubsLogic.pick(all.filterNot { it.forced }, want, 3, hint)
                 val n = addOnlineSubs(full, want, forUrl) {
-                    player.trackSelectionParameters.overrides.keys.none { it.type == C.TRACK_TYPE_TEXT } &&
+                    !hasActiveTextOverride() &&
                     TrackMemory.get(ctx, cur.itemId) == mem &&
                         (mem != null || (TrackLogic.norm(AppSettings.subLangEffective()) == want &&
                             TrackLogic.subsWanted(AppSettings.subMode, audio, want, AppSettings.audioLang)))
