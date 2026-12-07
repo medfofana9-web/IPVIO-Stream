@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('fof', {
   platform: process.platform,
   vault: (op,value) => ipcRenderer.invoke('session-vault',String(op),typeof value==='string'?value:undefined),
   airplay: url => ipcRenderer.invoke('airplay', String(url)),
+  relay: () => ipcRenderer.invoke('relay-info'),
   smartTv: {
     find: () => ipcRenderer.invoke('tvs'),
     play: (id, url, title, start) => ipcRenderer.invoke('tvplay', { id: String(id), url: String(url), title: String(title || ''), start: +start || 0 }),

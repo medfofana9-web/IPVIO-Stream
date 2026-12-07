@@ -55,6 +55,7 @@ jobs:
         run: |
           node --check desktop/renderer/app.js
           node --check desktop/main.js
+          node --check desktop/relay.js
           node --check mobile/boot.js
       - name: Shared player regression tests
         run: |
@@ -63,6 +64,7 @@ jobs:
           node desktop/test/resume-outbox.test.js
           node desktop/test/subtitles.test.js
           node desktop/test/intro.test.js
+          node --test desktop/test/relay.test.js
 
   ios-compile:
     runs-on: macos-15

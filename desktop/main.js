@@ -230,12 +230,23 @@ app.whenReady().then(() => {
   });
   setupDownloads();
   setupSessionVault();
+  setupWebRelay();
   createWindow();
   // Check at start and every 2 hours while the app is open
   setTimeout(() => checkUpdates(false), 4000);
   setInterval(() => checkUpdates(false), 2 * 60 * 60 * 1000);
   app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
 });
+
+// ------------------------------------------------------------------ web relay (the Fof TV website plays through this Mac)
+// relay.js: a key-protected local server plus a Cloudflare quick tunnel. The screens read its address and key and save
+// them in the household's account settings, so the website can find it.
+const webRelay = require('./relay');
+function setupWebRelay() {
+  webRelay.start({ dataDir: app.getPath('userData'), binDir: app.isPackaged ? path.join(process.resourcesPath, 'bin') : '' }).catch(() => {});
+  ipcMain.handle('relay-info', e => trustedIpc(e) ? webRelay.info() : null);
+  app.on('will-quit', () => webRelay.stop());
+}
 
 // ------------------------------------------------------------------ downloads (watch offline)
 // Saved to ~/Movies/Fof TV; the list (title, file, size, progress) lives in the app's folder and is shown on the
@@ -314,7 +325,7 @@ app.on('window-all-closed', () => { if (process.platform !== 'darwin' && !relayB
 
 // A smart TV pulling a stream through this Mac: keep the app from being napped or the Mac idle-sleeping, and don't
 // let Cmd+Q cut the TV off by accident.
-const relayBusy = () => { try { return require('./dlna').busy(); } catch (e) { return false; } };
+const relayBusy = () => { try { return require('./dlna').busy() || webRelay.busy(); } catch (e) { return false; } };
 let awake = null;
 setInterval(() => {
   const b = relayBusy();
@@ -326,7 +337,7 @@ app.on('before-quit', e => {
   if (quitOk || !relayBusy()) return;
   e.preventDefault();
   const r = dialog.showMessageBoxSync({ type: 'question', buttons: ['Keep playing', 'Quit'], defaultId: 0, cancelId: 0,
-    message: 'Your TV is playing through this Mac', detail: 'Quitting stops it on the TV. Keep playing closes the window and keeps it going.' });
+    message: 'Something is playing through this Mac', detail: 'A TV or the Fof TV website is playing through this Mac. Quitting stops it. Keep playing closes the window and keeps it going.' });
   if (r === 1) { quitOk = true; app.quit(); }
   else BrowserWindow.getAllWindows().forEach(w => w.close());
 });

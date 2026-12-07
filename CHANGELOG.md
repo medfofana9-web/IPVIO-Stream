@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased – Fof TV website plays through the Mac (7 Dec 2026)
+
+- Mac app (shell 13, 0.7.0): a web relay (`desktop/relay.js`) runs while the app is open. It passes IPTV and addon
+  streams through with CORS, rewrites HLS playlists so every segment follows, and remuxes .mkv/.avi with ffmpeg (video
+  copied, Dolby/DTS sound to AAC) from any start second. A Cloudflare quick tunnel (no account) gives it a public https
+  address; the address and a random key are saved in the account settings (`fof_account_config.settings.web_relay`)
+  and refreshed when they change. Requests need the key; home-network and loopback addresses are refused. The Mac
+  stays awake while the website is playing through it. ffmpeg and cloudflared are bundled per architecture
+  (`desktop.yml`).
+- Website (the web app): finds the Mac's relay at sign-in and when the tab comes back. With it, Live TV, Sports
+  channels and your IPTV's movies and shows work, and addon files the browser cannot play are remuxed by the Mac. The
+  player keeps the real timeline for remuxed files (length from the Mac, a seek restarts from that second); resume,
+  subtitles and source failover use the real position. Without the Mac, the website works as before and Live TV says
+  to open Fof TV on the Mac.
+- Mac app, iPhone and TV: no change in how they play.
+
 ## Unreleased – daily auto-report fixes (7 Dec 2026)
 
 - TV: the player no longer builds Media3's loading spinner, which it never shows; loading it froze the screen for
