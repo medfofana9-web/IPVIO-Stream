@@ -7,6 +7,15 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OnlineSubsLogicTest {
+    @Test fun detectsLanguageMarkersWithoutReplacingActualDialogue() {
+        for (line in listOf("[speaking Spanish]", "(in Spanish)", "[SPANISH]", "[speaks in Spanish]")) {
+            assertTrue(line, OnlineSubsLogic.isLanguageMarker(line))
+        }
+        for (line in listOf("[door opening]", "[in Spanish] We need to leave.", "I know what he said.")) {
+            assertFalse(line, OnlineSubsLogic.isLanguageMarker(line))
+        }
+    }
+
     @Test fun subDlUsesOnlyEnglishSrtFilesForTheExactEpisode() {
         val response = """{"status":true,"subtitles":[{"release_name":"Power WEB-DL","fps":"23.976","unpack_files":[
             {"url":"/subtitle/pack/en1","season":1,"episode":1,"language":"EN","format":"srt","name":"Power.forced.srt"},

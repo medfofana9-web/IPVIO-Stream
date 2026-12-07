@@ -1625,10 +1625,6 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
     fun hasOnlineSubs(): Boolean = player.currentMediaItem?.localConfiguration?.subtitleConfigurations.orEmpty().any { it.uri.scheme == "file" }
 
     var foreignEnglish by remember(cur.url) { mutableStateOf<List<SubOverlayLogic.Cue>>(emptyList()) }
-    val untranslated = remember {
-        Regex("""(?i)^\s*[\[(](?:speaking|speaks|talking|talks|speaking in)\s+[a-z -]+[\])]\s*$""")
-    }
-
     // Subtitle layer: while an online subtitle is selected, the app draws its lines with the current timing and the
     // player's own subtitle view is hidden; embedded subtitles are drawn by the player as before.
     LaunchedEffect(cur.url) {
@@ -1670,8 +1666,8 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                 }
                 val supplement = foreignEnglish.takeIf {
                     enSelected && !player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT) &&
-                        regular.all { untranslated.matches(it) } &&
-                        embedded.all { cue -> cue.text?.let { untranslated.matches(it) } == true }
+                        regular.all { OnlineSubsLogic.isLanguageMarker(it) } &&
+                        embedded.all { cue -> cue.text?.let { OnlineSubsLogic.isLanguageMarker(it) } == true }
                 }.orEmpty()
                 val extra = SubOverlayLogic.active(supplement, at, 0L, 1.0).map { supplement[it].text }
                 if (f == null && extra.isEmpty()) {

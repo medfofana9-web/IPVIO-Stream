@@ -1377,7 +1377,8 @@ private fun ApiKeysPage(ctx: Context) {
     var tmdb by remember { mutableStateOf(Config.ownTmdb(ctx)) }
     var omdb by remember { mutableStateOf(Config.ownOmdb(ctx)) }
     var subdl by remember { mutableStateOf(OnlineSubs.subDlKey(ctx)) }
-    var subdlSaved by remember { mutableStateOf(false) }
+    var subDlStatus by remember { mutableStateOf("") }
+    var checkingSubDl by remember { mutableStateOf(false) }
     var tmdbStatus by remember { mutableStateOf("") }
     var omdbStatus by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -1394,13 +1395,41 @@ private fun ApiKeysPage(ctx: Context) {
     if (omdbStatus.isNotBlank()) Text(omdbStatus, color = if (omdbStatus == "Schlüssel gültig") Accent2 else Muted, fontSize = 16.sp)
 
     SectionTitle("SubDL")
-    Field(subdl, { subdl = it; subdlSaved = false }, "SubDL API key", password = true)
+    Field(subdl, { subdl = it; subDlStatus = "" }, "SubDL API key", password = true)
     Hint("Adds a second source for English subtitles. Get your API key from your SubDL account and enter it here.")
-    PillButton(if (subdlSaved) "SubDL settings saved" else "Save SubDL key") {
-        OnlineSubs.setSubDlKey(ctx, subdl)
-        subdlSaved = true
+    if (subDlStatus.isNotBlank()) Text(subDlStatus, color = Muted, fontSize = 16.sp, raw = true)
+    PillButton(if (checkingSubDl) "Checking SubDL…" else "Connect SubDL") {
+        if (checkingSubDl) return@PillButton
+        val key = subdl.trim()
+        if (key.isEmpty()) {
+            subDlStatus = "Enter a SubDL API key"
+            return@PillButton
+        }
+        checkingSubDl = true
+        scope.launch {
+            try {
+                val result = OnlineSubs.checkSubDlKey(key)
+                if (subdl.trim() != key) return@launch
+                subDlStatus = when (result) {
+                    OnlineSubs.SubDlConnection.Connected -> {
+                        OnlineSubs.setSubDlKey(ctx, key)
+                        "SubDL connected"
+                    }
+                    OnlineSubs.SubDlConnection.Rejected -> "SubDL rejected this key"
+                    OnlineSubs.SubDlConnection.RateLimited -> "SubDL limit reached. Try again later."
+                    OnlineSubs.SubDlConnection.Unavailable -> "Could not reach SubDL. Try again."
+                }
+            } finally {
+                checkingSubDl = false
+            }
+        }
     }
 
+    if (OnlineSubs.subDlKey(ctx).isNotBlank() || subDlStatus == "SubDL connected") ConfirmPill("Disconnect SubDL") {
+        OnlineSubs.setSubDlKey(ctx, "")
+        subdl = ""
+        subDlStatus = "SubDL disconnected"
+    }
     Hint("Die Schlüssel bleiben nur auf diesem Gerät. Nach dem Eintragen die App einmal neu starten, damit alle Bereiche die Infos laden. Intro- und Abspann-Zeiten kommen von TheIntroDB und brauchen keinen Schlüssel.")
     // Buttons last: text below the last focusable element was cut off at the bottom of the page
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
