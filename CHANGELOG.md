@@ -11,6 +11,8 @@
 - TV, Mac and iPhone: episode cards have rounder corners, lift smoothly on focus, shimmer while episode info or the still
   loads instead of showing a grey box, and stills fade in. Progress bars use the same red as the season underline.
 - TV: "You Might Also Like" posters no longer carry a SERIES/MOVIE tag.
+- TV, Mac and iPhone: shows with more than 12 seasons get an "All N seasons" button that opens a grid of every season
+  (episode count, watched share, red line on the season shown), so any season is two clicks away.
 
 ## Unreleased – problem reports from 5-6 Dec 2026 (#121-#129, #116)
 

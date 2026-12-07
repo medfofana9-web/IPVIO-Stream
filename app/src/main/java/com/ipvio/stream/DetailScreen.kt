@@ -760,6 +760,7 @@ private fun DetailScreenFull(
                 val cardW = dpx(360)
                 val cardH = dpx(202)
                 var seasonDwell by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+                var seasonGrid by remember(item.id) { mutableStateOf(false) }
                 var synopsisOf by remember(item.id) { mutableStateOf<Episode?>(null) }
                 var panelCut by remember(item.id) { mutableStateOf(false) }
                 fun selectSeason(sn: Int) {
@@ -792,6 +793,8 @@ private fun DetailScreenFull(
                         val cnt = eps.size
                         Text(if (cnt == 1) "1 episode" else "$cnt episodes", raw = true, color = Color(0xFF9A9A9A), fontSize = spx(17))
                         if (epLoading) Text("Updating episode info", color = Muted, fontSize = spx(13))
+                        // Long-running shows: every season one click away in a grid instead of many presses Right
+                        if (seasons.size > SEASON_GRID_MIN) DetailPill("All ${seasons.size} seasons") { seasonGrid = true }
                         if (item.episodes.size > EpisodeLogic.LONG) DetailPill("Find episode", icon = AIcon.Down) { jumpOpen = !jumpOpen }
                     }
                     // Seasons: the shown season stays filled, the remote focus is a white ring – always tell apart
@@ -896,6 +899,17 @@ private fun DetailScreenFull(
                     ) { synopsisOf = pEp }
                 }
                 synopsisOf?.let { e -> SynopsisDialog(item.title, e, metaOf(e)) { synopsisOf = null } }
+                if (seasonGrid) SeasonGrid(
+                    item.title, seasons, season,
+                    count = { sn -> item.episodes.count { it.season == sn } },
+                    watched = { sn -> item.episodes.count { it.season == sn && progress[ResumeLogic.key(sn, it.num)]?.done == true } },
+                    onClose = { seasonGrid = false }
+                ) { sn ->
+                    seasonGrid = false
+                    selectSeason(sn)
+                    scope.launch { seasonRowState.scrollToItem((seasons.indexOf(sn) - 2).coerceAtLeast(0)) }
+                    enterEpisodes()
+                }
             }
             credits?.let { c ->
                 if (c.cast.isNotEmpty()) item(key = "cast") { CastRow(c.cast, castState, if (memKey?.startsWith("c:") == true) memKey.drop(2).toIntOrNull() else null, restoreReq) { p -> DetailFocus.last[item.id] = "c:" + p.id; onPerson(PersonRef(p.id, p.name, p.photo, item.id)) } }
@@ -942,6 +956,76 @@ private fun SeasonPill(season: Int, selected: Boolean, modifier: Modifier, onFoc
             fontSize = spx(19), fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, letterSpacing = 0.2.sp, maxLines = 1)
         Box(Modifier.padding(top = dpx(5)).height(dpx(3)).fillMaxWidth(0.72f)
             .graphicsLayer { scaleX = bar; alpha = bar }.clip(shape).background(Color(0xFFE50914)))
+    }
+}
+
+/** More seasons than this: the "All N seasons" grid is offered above the season tabs. */
+private const val SEASON_GRID_MIN = 12
+
+/**
+ * Season grid (6 Dec 2026): every season of a long-running show on one calm screen, six across. Each tile shows the
+ * season, its episode count and how much of it is watched; the season on screen has the red underline. OK opens it.
+ */
+@Composable
+private fun SeasonGrid(show: String, seasons: List<Int>, current: Int, count: (Int) -> Int, watched: (Int) -> Int,
+                       onClose: () -> Unit, onPick: (Int) -> Unit) {
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose,
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false)) {
+        val first = remember { FocusRequester() }
+        val gridState = androidx.compose.foundation.lazy.grid.rememberLazyGridState((seasons.indexOf(current) - 6).coerceAtLeast(0))
+        LaunchedEffect(Unit) { delay(60); runCatching { first.requestFocus() } }
+        Box(Modifier.fillMaxSize().background(Color(0xF00B0B0D))) {
+            Column(Modifier.fillMaxSize().padding(start = dpx(80), end = dpx(80), top = dpx(56))) {
+                Text(raw = true, text = show, color = Color(0x99FFFFFF), fontSize = spx(16), letterSpacing = 0.3.sp)
+                Text(raw = true, text = "${seasons.size} seasons", color = Color.White, fontSize = spx(34),
+                    fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp, modifier = Modifier.padding(top = dpx(4), bottom = dpx(26)))
+                androidx.compose.foundation.lazy.grid.LazyVerticalGrid(
+                    columns = androidx.compose.foundation.lazy.grid.GridCells.Fixed(6),
+                    state = gridState,
+                    horizontalArrangement = Arrangement.spacedBy(dpx(16)),
+                    verticalArrangement = Arrangement.spacedBy(dpx(16)),
+                    contentPadding = PaddingValues(top = dpx(8), bottom = dpx(48), start = 6.dp, end = 6.dp)
+                ) {
+                    items(seasons.size, key = { seasons[it] }) { i ->
+                        val sn = seasons[i]
+                        SeasonTile(sn, count(sn), watched(sn), sn == current,
+                            if (sn == current) Modifier.focusRequester(first) else Modifier) { onPick(sn) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SeasonTile(season: Int, episodes: Int, seen: Int, current: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(dpx(12))
+    val lift by androidx.compose.animation.core.animateFloatAsState(if (f) focusScale(1.06f) else 1f, FocusMotion, label = "seasontile")
+    val bg by androidx.compose.animation.animateColorAsState(if (f) Color.White else Color(0x14FFFFFF), tween(160), label = "tilebg")
+    val ink = if (f) Color(0xFF0B0B0D) else Color.White
+    val sub = if (f) Color(0xFF55555C) else Color(0xFF8E8E95)
+    Column(
+        modifier.graphicsLayer { scaleX = lift; scaleY = lift }.fillMaxWidth().height(dpx(118)).clip(shape).background(bg)
+            .border(1.dp, if (f) Color.White else Color(0x1AFFFFFF), shape)
+            .onFocusChanged { f = it.isFocused }
+            .clickable(onClick = onClick)
+            .padding(horizontal = dpx(18), vertical = dpx(16)),
+        verticalArrangement = Arrangement.SpaceBetween
+    ) {
+        Column {
+            Text(raw = true, text = "Season", color = sub, fontSize = spx(14), letterSpacing = 0.3.sp)
+            Text(raw = true, text = season.toString(), color = ink, fontSize = spx(30), fontWeight = FontWeight.SemiBold, lineHeight = spx(34))
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(dpx(6))) {
+            Text(raw = true, text = if (episodes == 1) "1 episode" else "$episodes episodes", color = sub, fontSize = spx(13), maxLines = 1)
+            // Watched share of the season; the season on screen is marked with the same red underline as the tabs
+            Box(Modifier.fillMaxWidth().height(dpx(3)).clip(RoundedCornerShape(50))
+                .background(if (current) Color(0xFFE50914) else if (f) Color(0x22000000) else Color(0x26FFFFFF))) {
+                if (!current && episodes > 0 && seen > 0) Box(Modifier.fillMaxWidth(seen.toFloat() / episodes).fillMaxHeight()
+                    .background(if (f) Color(0xFF0B0B0D) else Color.White))
+            }
+        }
     }
 }
 
