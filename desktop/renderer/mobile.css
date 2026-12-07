@@ -179,3 +179,15 @@
  .nextcard{flex-wrap:wrap;gap:10px;max-width:calc(100vw - 28px)}
  .nextcard img{width:106px;height:60px}
 }
+
+/* Match the quiet desktop surfaces without disturbing safe-area or tab-bar geometry. */
+@media (max-width:820px),(hover:none) and (pointer:coarse){
+ .row{margin-top:26px}
+ .track{gap:10px}
+ .rail a.on{background:transparent;box-shadow:inset 0 2px var(--red)}
+ .hero{box-shadow:none}
+ .hero .desc{-webkit-line-clamp:2}
+ .game,.ep,.search .q{border-radius:10px}
+ .games{gap:12px}
+ .sheet{background:#121214}
+}

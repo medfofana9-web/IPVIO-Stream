@@ -1,6 +1,5 @@
 package com.ipvio.stream
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -142,9 +141,8 @@ fun PosterCard(
     val st = rememberMetaState(item)
     val m = st.meta
     var f by remember { mutableStateOf(false) }
-    val s by animateFloatAsState(if (f) focusScale(1.08f) else 1f, FocusMotion, label = "poster")
-    val border by animateColorAsState(if (f) Accent2 else Color.Transparent, label = "pborder")
-    val shape = RoundedCornerShape(DS.RadiusM)
+    val s by animateFloatAsState(if (f) focusScale(1.035f) else 1f, FocusMotion, label = "poster")
+    val shape = RoundedCornerShape(DS.RadiusS)
     val live = item.kind == Kind.LIVE
     val img: String? = when {
         live -> item.logo
@@ -161,7 +159,7 @@ fun PosterCard(
             .clickable(onClick = onClick)
             // The space below the subtitle belongs to the card: when scrolling to the focused card, the
             // enlarged card (focus) also stays fully in view instead of being cut off at the bottom
-            .padding(bottom = 14.dp)
+            .padding(bottom = 10.dp)
     ) {
         Box(
             posterMod.focusGlow(f, shape).clip(shape)
@@ -178,18 +176,18 @@ fun PosterCard(
             )
             Box(Modifier.align(Alignment.TopStart).padding(8.dp)) {
                 // Broken (on playback "no longer available" or failed several times): warning icon instead of artwork
-                if (item.kind != Kind.SERIES && DeadLinks.isDead(item.url)) Badge("Gestört", DS.Scrim, DS.Gold, AIcon.Warning) else if (kindTag) Badge(kindLabel(item.kind), DS.Scrim)
+                if (item.kind != Kind.SERIES && DeadLinks.isDead(item.url)) Badge("Gestört", DS.Scrim, DS.Gold, AIcon.Warning) else if (f && kindTag) Badge(kindLabel(item.kind), DS.Scrim)
             }
-            qualityOf(item)?.let { Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) { QualityBadge(it) } }
-            m?.rating?.let {
+            if (f) qualityOf(item)?.let { Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) { QualityBadge(it) } }
+            if (f && progress == null) m?.rating?.let {
                 Box(Modifier.align(Alignment.BottomEnd).padding(8.dp)) {
                     RatingBadge(it)
                 }
             }
-            if (Library.isWatch(item.id)) Box(Modifier.align(Alignment.BottomStart).padding(8.dp)) { Badge("Liste", DS.Scrim, Accent2, AIcon.Check) }
+            if (f && progress == null && Library.isWatch(item.id)) Box(Modifier.align(Alignment.BottomStart).padding(8.dp)) { Badge("Liste", DS.Scrim, Accent2, AIcon.Check) }
             if (progress != null) {
-                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(5.dp).background(Color(0x66FFFFFF))) {
-                    Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(Accent2))
+                Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x66FFFFFF))) {
+                    Box(Modifier.fillMaxWidth(progress.coerceIn(0f, 1f)).fillMaxHeight().background(Accent2))
                 }
             }
         }
@@ -208,7 +206,7 @@ fun PosterCard(
 fun LiveCard(item: Item, onClick: () -> Unit, modifier: Modifier = Modifier) {
     val ctx = LocalContext.current
     var f by remember { mutableStateOf(false) }
-    val s by animateFloatAsState(if (f) focusScale(1.08f) else 1f, FocusMotion, label = "live")
+    val s by animateFloatAsState(if (f) focusScale(1.035f) else 1f, FocusMotion, label = "live")
     val shape = RoundedCornerShape(6.dp)
     // Netflix Live card: flat dark tile, red LIVE tag, white frame on focus (no glow)
     Column(
@@ -228,7 +226,7 @@ fun LiveCard(item: Item, onClick: () -> Unit, modifier: Modifier = Modifier) {
             else Text(raw = true, text = item.title.take(2).uppercase(), color = Color.White, fontSize = 32.sp, fontWeight = FontWeight.ExtraBold)
             LiveTag(Modifier.align(Alignment.TopStart).padding(10.dp))
             if (Library.isFav(item.id)) AppIcon(AIcon.Star, DS.Gold, Modifier.align(Alignment.TopEnd).padding(10.dp), 20.dp)
-            else qualityOf(item)?.let { Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) { QualityBadge(it) } }
+            else if (f) qualityOf(item)?.let { Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) { QualityBadge(it) } }
             if (DeadLinks.isDead(item.url)) AppIcon(AIcon.Warning, DS.Gold, Modifier.align(Alignment.BottomEnd).padding(8.dp), 20.dp)
         }
         Column(Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {

@@ -20,7 +20,7 @@ import androidx.compose.ui.unit.dp
  */
 object FofGlass {
     private val bodyAlpha = floatArrayOf(0.76f, 0.82f, 0.92f)
-    private val sheenTop = floatArrayOf(0.065f, 0.045f, 0.035f)
+    private val sheenTop = floatArrayOf(0.025f, 0.018f, 0.012f)
     private var cacheBg: Color? = null
     private val cache = HashMap<Int, Brush>()
 
@@ -45,7 +45,7 @@ object FofGlass {
 
     /** Edge: bright along the top, fading down the sides. */
     fun edge(focused: Boolean): Brush = cached(200 + (if (focused) 1 else 0)) {
-        Brush.verticalGradient(listOf(Color.White.copy(alpha = if (focused) 0.75f else 0.22f), Color.White.copy(alpha = if (focused) 0.28f else 0.05f)))
+        Brush.verticalGradient(listOf(Color.White.copy(alpha = if (focused) 0.85f else 0.10f), Color.White.copy(alpha = if (focused) 0.65f else 0.04f)))
     }
 
     /** Edge drawn on focused artwork (posters, game cards): the picture stays untouched, only its rim catches light. */

@@ -46,17 +46,12 @@ internal fun FofEyebrow(section: String, modifier: Modifier = Modifier, compact:
     }
     val shape = RoundedCornerShape(50)
     Row(
-        modifier.background(FofVisual.GlassDark, shape)
-            .border(1.dp, FofVisual.GlassBorder, shape)
-            .padding(horizontal = if (compact) 10.dp else 14.dp, vertical = if (compact) 6.dp else 9.dp),
+        modifier.padding(vertical = if (compact) 4.dp else 6.dp),
         horizontalArrangement = Arrangement.spacedBy(if (compact) 8.dp else 11.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         Box(Modifier.size(7.dp).background(FofVisual.Violet, CircleShape))
-        Text("FOF TV", raw = true, color = Color.White, fontSize = if (compact) 11.sp else 13.sp,
-            fontWeight = FontWeight.ExtraBold, letterSpacing = 1.4.sp)
-        Box(Modifier.width(1.dp).height(13.dp).background(FofVisual.GlassBorder))
-        Text(section.uppercase(), raw = true, color = FofVisual.Violet, fontSize = if (compact) 11.sp else 12.sp,
+        Text(section.uppercase(), raw = true, color = Color.White, fontSize = if (compact) 11.sp else 12.sp,
             fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
     }
 }

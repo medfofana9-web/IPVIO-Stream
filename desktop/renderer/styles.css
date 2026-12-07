@@ -450,3 +450,23 @@ input { font: inherit; }
  .spin::after,.ps-line i,.sheet .skel{animation:none!important}
  .spin::after,.ps-line i{left:32%}
 }
+
+/* FOF quiet visual system: artwork first; shared surfaces, aligned headings, stable focus. */
+:root{--fof-edge:#ffffff0d;--fof-edge-strong:#ffffff26;--fof-muted:#b1b1b7;--fof-radius:10px}
+.rail a.on{background:#ffffff0c;box-shadow:inset 2px 0 var(--red)}
+.hero{box-shadow:none}
+.row h2,.section h3,.sports h2{font-weight:650;letter-spacing:-.02em}
+.card,.ch{box-shadow:none;border-radius:8px}
+.card:hover,.game:hover,.ch:hover{transform:none;outline-width:2px}
+.game{background:#151517;border-color:var(--fof-edge);border-radius:10px}
+.sheet{background:#121214;box-shadow:none}
+.signin{background:#151517;box-shadow:none}
+.search .q{border-radius:10px}
+.ep{border-radius:8px}
+.chips button{border-color:transparent}
+@media (min-width:821px) and (hover:hover) and (pointer:fine){
+ .row{margin-top:28px}
+ .track{gap:12px}
+ .hero .desc{max-width:540px;-webkit-line-clamp:3}
+ .games{gap:16px}
+}
