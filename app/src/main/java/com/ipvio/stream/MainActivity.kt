@@ -513,7 +513,11 @@ private fun AppContent() {
             val replacing = playing != null
             val full = ConnGuard.blockedBy(url, replacing = replacing)
             if (full == null) { ConnGuard.changed(replacing); if (item.kind == Kind.LIVE) StartTrace.allowed(); startChecked(item, title, url, startMs) }
-            else limitHit = full to { ConnGuard.invalidate(); start(item, title, url, startMs) }
+            else {
+                // In the report's steps: a slow "guard" step is then the time the stream-limit message was open (#142)
+                ReportCtx.crumb("stream limit " + full.active + "/" + full.max)
+                limitHit = full to { ConnGuard.invalidate(); start(item, title, url, startMs) }
+            }
         }
     }
     limitHit?.let { (s, retry) ->

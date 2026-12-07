@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Copy of Media3 1.11.1 exo_player_view.xml (Apache-2.0) without exo_controller_placeholder (see fof_player_view.xml) and
-     without exo_error_message (never shown: the app sets no error message provider; the player draws its own messages).
+     without exo_error_message (never shown: the app sets no error message provider; the player draws its own messages)
+     and without exo_buffering (never shown: show_buffering="never"; its indeterminate spinner inflated an
+     AnimatedVectorDrawable on the main thread when the player opened, part of a 5.7 s freeze on Fire TV, #148).
      PlayerView finds every view by id and treats a missing one as "not used". -->
 <merge xmlns:android="http://schemas.android.com/apk/res/android">
 
@@ -31,13 +33,6 @@
         <androidx.media3.ui.SubtitleView android:id="@id/exo_subtitles"
             android:layout_width="match_parent"
             android:layout_height="match_parent" />
-
-        <ProgressBar android:id="@id/exo_buffering"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:indeterminate="true"
-            android:layout_gravity="center" />
-
 
     </androidx.media3.ui.AspectRatioFrameLayout>
 
