@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased – HdHub and Pengu removed (7 Dec 2026)
+
+- TV, Mac, iPhone and website: the HdHub and Pengu addons are removed for good. Each TV drops them from its addon list
+  on start and the account's list follows; a list from another TV or the account cannot add them back, and their
+  streams (also when another addon passes them on under those names) are never offered. Movies and shows now come only
+  from DragonStreams, then your IPTV.
+
 ## Unreleased – Fof TV website plays through the Mac (7 Dec 2026)
 
 - Mac app (shell 13, 0.7.0): a web relay (`desktop/relay.js`) runs while the app is open. It passes IPTV and addon
