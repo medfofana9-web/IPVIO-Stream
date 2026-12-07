@@ -293,6 +293,10 @@ function showWho() {
     <button class="wso" id="so">Sign out</button></div>`;
   document.querySelectorAll('.tile').forEach(b => b.onclick = () => pickProfile(acct.profiles[+b.dataset.i]));
   $('#so').onclick = signOut;
+  // Apple TV look (6 Dec 2026): a soft wash of the focused profile's color glides behind the circles
+  const AVC = typeof AV_COLORS !== 'undefined' ? AV_COLORS : ['#7f77dd'];
+  const washOf = i => { const p = acct.profiles[i] || {}; return AVC[(p.slot != null ? p.slot : i) % AVC.length]; };
+  document.querySelectorAll('.tile').forEach(b => { b.onfocus = b.onmouseenter = () => { const w = $('.who'); if (w) w.style.setProperty('--wash', washOf(+b.dataset.i)); }; });
   const f = $('.tile'); if (f) f.focus();
   catalog('movie').then(l => {
     const w = $('#wwall'); if (!w) return;
@@ -749,17 +753,22 @@ async function renderCategory(pg, type) {
   const m = top.find(x => x.id && x.id.startsWith('tt')) || top[0];
   const genres = type === 'movie' ? ['Action', 'Comedy', 'Drama', 'Thriller', 'Horror', 'Sci-Fi', 'Romance', 'Animation', 'Documentary', 'Family', 'Crime', 'Adventure']
     : ['Drama', 'Comedy', 'Crime', 'Action', 'Sci-Fi', 'Reality-TV', 'Animation', 'Documentary', 'Mystery', 'Fantasy'];
-  pg.innerHTML = `${bbHtml()}<div class="nvgen"><span class="nvname">${name}</span>${genres.map(g => `<button data-g="${g}">${g}</button>`).join('')}</div>
+  pg.innerHTML = `${bbHtml()}<div class="nvgen"><span class="nvname">${name}</span><button class="on" data-all="1">All</button>${genres.map(g => `<button data-g="${g}">${g}</button>`).join('')}</div>
     ${rowHtml(`Top ${name} Today`, top.slice(0, 10).map(x => cardHtml(x, type)).join(''))}
     ${rowHtml('Popular ' + name, top.slice(10, 40).map(x => cardHtml(x, type)).join(''))}<div id="genres"></div><div style="height:60px"></div>`;
   bbWire(pg, m);
   wireRows(pg);
   pg.querySelectorAll('.nvgen [data-g]').forEach(b => b.onclick = async () => {
-    const g = b.dataset.g; pg.querySelectorAll('.nvgen [data-g]').forEach(x => x.classList.toggle('on', x === b));
+    const g = b.dataset.g; pg.querySelectorAll('.nvgen button').forEach(x => x.classList.toggle('on', x === b));
     const l = await catalog(type, 'genre=' + encodeURIComponent(g));
     $('#genres').innerHTML = `<section class="search" style="padding-top:20px"><div class="grid"><h4>${esc(name)} · ${esc(g)}</h4>${l.map(x => cardHtml(x, type, { poster: true })).join('')}</div></section>`;
     wireRows($('#genres')); $('#genres').scrollIntoView({ behavior: 'smooth' });
   });
+  const allTab = $('.nvgen [data-all]', pg);
+  if (allTab) allTab.onclick = () => {
+    pg.querySelectorAll('.nvgen button').forEach(x => x.classList.toggle('on', x === allTab));
+    pg.scrollTo ? pg.scrollTo({ top: 0, behavior: 'smooth' }) : window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   for (const g of genres.slice(0, 8)) {
     const l = await catalog(type, 'genre=' + encodeURIComponent(g));
     if (!$('#genres') || current !== (type === 'movie' ? 'movies' : 'shows')) return;
@@ -3068,6 +3077,27 @@ h1,h2,h3,.htitle,.bbt,.who h1{letter-spacing:-.022em!important}
 .detail .section{margin-left:64px!important;margin-right:64px!important}.detail .section h3{margin-left:0!important}
 #pl-seek[style*="hidden"]{display:none!important}
 .htitle{font-weight:700!important;font-size:56px!important;line-height:1!important}
+/* 6 Dec 2026 – Movies and TV Shows: genres as text tabs with the red underline (same as the season tabs) */
+.nvgen{gap:2px!important;flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none;padding-top:96px!important}.nvgen::-webkit-scrollbar{display:none}
+.nvgen .nvname{display:none}
+.nvgen button{position:relative;flex:none;background:transparent!important;border:0!important;border-radius:999px!important;padding:9px 16px 12px!important;color:#b4b4ba!important;font-size:17px;font-weight:500!important;transition:color .18s var(--fof-ease),background-color .18s var(--fof-ease)}
+.nvgen button:after{content:"";position:absolute;left:24%;right:24%;bottom:3px;height:3px;border-radius:3px;background:#E50914;transform:scaleX(0);opacity:0;transition:transform .22s var(--fof-ease),opacity .22s var(--fof-ease)}
+.nvgen button.on{color:#fff!important;font-weight:600!important;background:transparent!important}.nvgen button.on:after{transform:none;opacity:1}
+.nvgen button:hover,.nvgen button:focus-visible{background:rgba(255,255,255,.12)!important;color:#fff!important}
+/* 6 Dec 2026 – Who's watching: soft color wash of the focused profile, FOF TV kicker over the title, ring with a gap */
+@property --wash{syntax:"<color>";inherits:true;initial-value:#2a2040}
+.who.wv{--wash:#2a2040;transition:--wash .6s var(--fof-ease);background:#0b0b0d!important}
+.wv .wwall{display:none!important}
+.wv .wshade{background:radial-gradient(ellipse 70% 60% at 50% 45%,color-mix(in srgb,var(--wash) 55%,transparent),color-mix(in srgb,var(--wash) 14%,transparent) 55%,transparent 80%)!important}
+.wv .wordmark{position:relative!important;top:auto!important;left:auto!important;color:rgba(255,255,255,.7)!important;font-size:15px!important;font-weight:600!important;letter-spacing:.2em!important;margin:0 0 8px}
+.wv h1{font-weight:600!important;font-size:46px!important;letter-spacing:-.02em!important}
+.wv .tile .av{transition:transform .32s var(--fof-ease),outline-color .18s;outline:4px solid transparent;outline-offset:7px}
+.wv .tile:hover .av,.wv .tile:focus .av,.wv .tile:focus-visible .av{outline-color:#fff;transform:scale(1.08);box-shadow:none!important}
+.wv .tile .av{margin-bottom:22px}
+.wv .tile .wn{color:#9a9aa0;transition:color .18s}.wv .tile:hover .wn,.wv .tile:focus .wn{color:#fff;font-weight:600}
+.wv .tile:focus{outline:none}
+.wv .wso{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:10px 24px;color:#c9c9cf;letter-spacing:0;text-transform:none}
+@media (max-width: 820px){.nvgen{padding-top:56px!important}.nvgen button{font-size:15px}.wv h1{font-size:30px!important}}
 .meta{color:rgba(255,255,255,.66)!important;font-size:15px!important;font-weight:500;gap:0!important}
 .meta span+span:before{content:'·';margin:0 7px;color:rgba(255,255,255,.4)}
 .desc{color:rgba(255,255,255,.82)!important;font-size:16px!important}

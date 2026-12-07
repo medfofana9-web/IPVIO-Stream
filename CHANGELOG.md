@@ -11,6 +11,12 @@
 - TV, Mac and iPhone: episode cards have rounder corners, lift smoothly on focus, shimmer while episode info or the still
   loads instead of showing a grey box, and stills fade in. Progress bars use the same red as the season underline.
 - TV: "You Might Also Like" posters no longer carry a SERIES/MOVIE tag.
+- TV: Home's big picture runs edge to edge and melts into the page instead of sitting in an inset card; the slide
+  indicator is a row of thin white lines.
+- TV, Mac and iPhone: Movies and TV Shows show genres as text tabs with the red underline ("All" first; on the TV the
+  area's lists follow after a thin rule), replacing the "Genres" menu and the outlined buttons.
+- TV, Mac and iPhone: "Who's watching?" has a soft wash of the focused profile's color instead of the poster wall,
+  a small FOF TV kicker over the title, and a white ring with a gap around the focused circle.
 - TV, Mac and iPhone: shows with more than 12 seasons get an "All N seasons" button that opens a grid of every season
   (episode count, watched share, red line on the season shown), so any season is two clicks away.
 

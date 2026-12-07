@@ -7,7 +7,10 @@
   than 12 seasons (`SeasonGrid`, TV; `#sgrid`, Mac/iPhone).
 - Ran: kotlinc parse of changed files (no syntax errors), node syntax check of app.js, Chromium render of the Mac tabs.
   CI on 6ec89be: android, ios-compile, desktop-mobile all green. Not run: device.
-- Next: Home, Movies and profile screen redesign; previews shown, waiting for Med's picks.
+- Med picked Home A (full-bleed billboard, `Hero`), Movies A (genre text tabs, `CategoryTab`; `HeroLink` removed) and
+  Profile A (color wash, `FofWelcome`/`ProfileTile`; poster-wall fetch removed there). Mac/iPhone: `.nvgen` tabs with
+  "All", `.wv` wash via `@property --wash`.
+- Next: Med tests on the TV; publish when he is happy.
 
 ## 6 Dec 2026 – daily auto-report run
 - #129 (1.3.320, Fire TV, up 0m, 6/6 samples): `MainActivity.onTrimMemory` → `Mem.trim` → `LiveBundleLogic.clear()` waited
