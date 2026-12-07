@@ -97,7 +97,7 @@ object Tok {
  */
 object DS {
     /** Section titles above rows on every screen (Home, Sports, Search), scaled with spx(). */
-    const val SectionTitleSp = 24
+    const val SectionTitleSp = 22
     // Spacing (dp)
     val SpaceXs = 4.dp
     /** Side margin of the content (TV-safe area). */
@@ -164,13 +164,12 @@ fun buttonColors(focused: Boolean, primary: Boolean): ButtonColors = when {
 fun Modifier.focusGlow(focused: Boolean, shape: androidx.compose.ui.graphics.Shape): Modifier =
     // Round 14 (user's wish): no colored glow around selected fields any more, only a subtle dark shadow
     // FOF Glass: a soft shadow lifts the card, its rim catches light (no colored frame, no glow)
-    if (!focused) this else this.shadow(12.dp, shape, clip = false, ambientColor = Tok.Lift, spotColor = Tok.Lift)
-        .border(1.5.dp, FofGlass.rim(), shape)
+    if (!focused) this else this.border(2.dp, Color.White, shape)
 
 @Composable
 fun FocusButton(text: String, modifier: Modifier = Modifier, primary: Boolean = false, compact: Boolean = false, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val s by animateFloatAsState(if (f) focusScale(1.07f) else 1f, FocusMotion, label = "btn")
+    val s by animateFloatAsState(if (f) focusScale(1.035f) else 1f, FocusMotion, label = "btn")
     val shape = RoundedCornerShape(50)
     Box(
         modifier
