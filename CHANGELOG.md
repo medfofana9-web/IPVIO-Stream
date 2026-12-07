@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased – subtitles that fix themselves (6 Dec 2026)
+
+- Subtitle timing is remembered per show: once an episode's timing is set (automatic sync or "Sync to a line"), the
+  next episode from the same stream host with subtitles of the same release starts with that timing. The automatic
+  sync still checks it, and a quick check after 40 s confirms it when the voices agree (within 0.5 s).
+- Foreign-language lines (Spanish, Italian … in an English show) are lined up with the full subtitles in use and get
+  the same timing correction; before, they were drawn untimed and came early by the whole correction.
+- More "foreign dialogue only" files are accepted: besides exact and same-release files, the best other English ones
+  are tried and used only when at least four lines (and 80 %) line up with the full subtitles at one clear shift.
 ## Unreleased – Watch Together stays connected (7 Dec 2026)
 
 - TV: a guest's TV no longer stops following the host partway through a movie. The party's live connection used the

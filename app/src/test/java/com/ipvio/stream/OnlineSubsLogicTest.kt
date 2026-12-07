@@ -95,4 +95,12 @@ class OnlineSubsLogicTest {
         assertNull(OnlineSubsLogic.syncLine(cues, 13_000L))
         assertTrue(OnlineSubsLogic.retime(srt, 0L, 2.0).contains("00:00:20,000 --> 00:00:22,000"))
     }
+
+    @Test fun releaseKeyIsGroupAndSource() {
+        val a = OnlineSubsLogic.releaseKey("Power.S04E02.1080p.WEB-DL.x264-NTb")
+        val b = OnlineSubsLogic.releaseKey("Power.S04E03.1080p.WEB-DL.x264-NTb")
+        assertEquals(a, b)
+        assertTrue(a.startsWith("ntb"))
+        assertFalse(a == OnlineSubsLogic.releaseKey("Power.S04E03.720p.HDTV.x264-KILLERS"))
+    }
 }
