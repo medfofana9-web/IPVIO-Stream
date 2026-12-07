@@ -33,7 +33,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.LayoutCoordinates
-import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.sp
@@ -66,7 +66,9 @@ object Billboard {
 /** Like onFocusChanged for title cards: reports the focus, marks the title for the background and remembers the card's position. */
 fun Modifier.billboardFocus(item: Item, onFocus: (Boolean) -> Unit): Modifier = composed {
     val holder = remember { arrayOfNulls<LayoutCoordinates>(1) }
-    this.onGloballyPositioned { holder[0] = it }.onFocusChanged { s ->
+    // onPlaced, not onGloballyPositioned (6 Dec 2026): the latter ran for every visible card on every frame while Home
+    // scrolled up or down. The coordinates object stays the same, and its position is read live when needed.
+    this.onPlaced { holder[0] = it }.onFocusChanged { s ->
         onFocus(s.isFocused)
         if (s.isFocused) { Billboard.mark(item); Billboard.focusCo = holder[0] }
     }

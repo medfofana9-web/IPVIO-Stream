@@ -38,6 +38,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -154,10 +155,10 @@ internal fun SportSplit(games0: List<SportData.Game>, hub: HubCtx) {
                 if (l.isEmpty()) return
                 item(key = "h_$key") {
                     Row(Modifier.padding(top = dpx(8), bottom = dpx(2)), verticalAlignment = Alignment.CenterVertically) {
-                        if (dot) { Box(Modifier.size(dpx(10)).clip(RoundedCornerShape(50)).background(Color(0xFFE50914))); Spacer(Modifier.width(dpx(8))) }
-                        Text(raw = true, text = title, color = Color.White, fontSize = spx(18), fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp)
+                        if (dot) { Box(Modifier.size(dpx(8)).clip(RoundedCornerShape(50)).background(TabRed)); Spacer(Modifier.width(dpx(8))) }
+                        Text(raw = true, text = title, color = Color(0xFFE5E5EA), fontSize = spx(17), fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.weight(1f))
-                        Text(raw = true, text = "${l.size} " + if (l.size == 1) "game" else "games", color = Color(0xFF9A9A9A), fontSize = spx(14))
+                        Text(raw = true, text = "${l.size} " + if (l.size == 1) "game" else "games", color = Color(0xFF8E8E95), fontSize = spx(14))
                     }
                 }
                 items(l, key = { key + "|" + it.key }) { g ->
@@ -165,9 +166,9 @@ internal fun SportSplit(games0: List<SportData.Game>, hub: HubCtx) {
                         onFocus = { sel = g; selCh = null }, onLong = { open(g, chooseSource = true) }) { open(g) }
                 }
             }
-            section("live", "LIVE NOW", liveG, true)
+            section("live", "Live now", liveG, true)
             item(key = "pins_h") {
-                Text(raw = true, text = "YOUR CHANNELS", color = Color.White, fontSize = spx(18), fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp,
+                Text(raw = true, text = "Your channels", color = Color(0xFFE5E5EA), fontSize = spx(17), fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(top = dpx(8), bottom = dpx(2)))
             }
             items(pins, key = { "pin|" + it.first }) { (pin, ch) ->
@@ -178,8 +179,8 @@ internal fun SportSplit(games0: List<SportData.Game>, hub: HubCtx) {
                 }
             }
             item(key = "pins_add") { PinAdd { picking = true } }
-            section("soon", "COMING UP", soon, false)
-            section("final", "FINAL", finals, false)
+            section("soon", "Coming up", soon, false)
+            section("final", "Final", finals, false)
         }
         Column(Modifier.weight(1f).fillMaxHeight(), verticalArrangement = Arrangement.spacedBy(dpx(14))) {
             val g = shown
@@ -188,7 +189,8 @@ internal fun SportSplit(games0: List<SportData.Game>, hub: HubCtx) {
                 PinPanel(pc, onNow[pc.id], preview) { preview = null }
                 return@Column
             }
-            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(dpx(16))).background(Color(0xFF0C1018))) {
+            Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f).clip(RoundedCornerShape(dpx(14))).background(Color(0xFF0C1018))
+                .border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(dpx(14)))) {
                 if (g != null) {
                     // Behind the video (and instead of it when nothing plays): the two team colors with their logos
                     Row(Modifier.fillMaxSize()) {
@@ -209,19 +211,24 @@ internal fun SportSplit(games0: List<SportData.Game>, hub: HubCtx) {
                     ) {
                         Column(Modifier.weight(1f)) {
                             for (t in listOf(g.away, g.home)) Row(verticalAlignment = Alignment.CenterVertically) {
-                                Text(raw = true, text = t.short.ifBlank { t.name }, color = Color.White, fontSize = spx(32), fontWeight = FontWeight.ExtraBold, maxLines = 1)
+                                Text(raw = true, text = t.short.ifBlank { t.name }, color = Color.White, fontSize = spx(30), fontWeight = FontWeight.SemiBold, maxLines = 1)
+                                if (g.state != 0) Text(raw = true, text = t.score ?: "0", color = Color.White, fontSize = spx(30), fontWeight = FontWeight.SemiBold,
+                                    modifier = Modifier.padding(start = dpx(16)))
                             }
                         }
                         Column(horizontalAlignment = Alignment.End) {
-                            Text(raw = true, text = whenText(g), color = Color.White, fontSize = spx(24), fontWeight = FontWeight.Bold)
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                if (g.state == 1) { Box(Modifier.size(dpx(9)).clip(RoundedCornerShape(50)).background(TabRed)); Spacer(Modifier.width(dpx(8))) }
+                                Text(raw = true, text = whenText(g), color = Color.White, fontSize = spx(22), fontWeight = FontWeight.SemiBold)
+                            }
                             if (g.note.isNotBlank()) Text(raw = true, text = g.note, color = Color(0xFFCCCCCC), fontSize = spx(16), maxLines = 1)
                         }
                     }
                 }
             }
             if (g != null) Row(horizontalArrangement = Arrangement.spacedBy(dpx(14))) {
-                InfoPanel("GAME", listOf(g.league, g.venue, g.away.name + " at " + g.home.name).filter { it.isNotBlank() }.joinToString(" · "), Modifier.weight(1f))
-                InfoPanel("WATCHING ON", (preview?.title ?: g.tv.ifBlank { g.nets.joinToString(" · ") }).ifBlank { "Finding a channel…" } +
+                InfoPanel("Game", listOf(g.league, g.venue, g.away.name + " at " + g.home.name).filter { it.isNotBlank() }.joinToString(" · "), Modifier.weight(1f))
+                InfoPanel("Watching on", (preview?.title ?: g.tv.ifBlank { g.nets.joinToString(" · ") }).ifBlank { "Finding a channel…" } +
                     if (g.state == 1) "\nOK: watch live · hold OK: choose a channel" else "\nOK: game page", Modifier.width(dpx(300)))
             }
         }
@@ -229,57 +236,65 @@ internal fun SportSplit(games0: List<SportData.Game>, hub: HubCtx) {
     if (picking) PinPicker(hub.live, { picking = false }) { SportPins.add(ctx, it); picking = false }
 }
 
+/**
+ * Game row of the split view (refined 6 Dec 2026): calm dark row, team logos and names with the score right-aligned,
+ * a quiet red dot for live games. The focused row turns white with dark text and lifts a little (same as every card).
+ */
 @Composable
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun SplitGameCard(g: SportData.Game, modifier: Modifier, playing: Boolean, onFocus: () -> Unit, onLong: () -> Unit, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(dpx(14))
+    val shape = RoundedCornerShape(dpx(12))
+    val lift by androidx.compose.animation.core.animateFloatAsState(if (f) focusScale(1.03f) else 1f, FocusMotion, label = "game")
+    val bg by androidx.compose.animation.animateColorAsState(if (f) Color.White else Color(0xFF16161A), androidx.compose.animation.core.tween(140), label = "gamebg")
+    val ink = if (f) Color(0xFF0B0B0D) else Color.White
+    val sub = if (f) Color(0xFF55555C) else Color(0xFF8E8E95)
+    val scores = g.state != 0
     Row(
-        modifier.fillMaxWidth().height(dpx(96)).clip(shape).background(Color(0xFF141A26))
-            .border(3.dp, if (f) Color(0xFF5AA0FF) else Color.Transparent, shape)
+        modifier.fillMaxWidth().height(dpx(92)).graphicsLayer { scaleX = lift; scaleY = lift }.clip(shape).background(bg)
+            .border(1.dp, if (f) Color.White else Color(0x14FFFFFF), shape)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocus() }
             .trackFocus()
             .combinedClickable(onClick = onClick, onLongClick = onLong)
+            .padding(start = dpx(16), end = dpx(16)),
+        verticalAlignment = Alignment.CenterVertically
     ) {
-        Box(Modifier.width(dpx(52)).fillMaxHeight().background(Color(0xFF0D1119)), contentAlignment = Alignment.Center) {
-            TeamLogo(SportData.leagueOf(g)?.let { SportData.leagueLogos[it.path] }, g.league, dpx(30))
-        }
-        Column(Modifier.weight(1f).fillMaxHeight()) {
-            for (t in listOf(g.away, g.home)) Row(
-                Modifier.weight(1f).fillMaxWidth().background(splitColor(t).copy(alpha = 0.15f)).padding(horizontal = dpx(12)),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                TeamLogo(t.logo, t.abbr, dpx(28))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dpx(6))) {
+            for (t in listOf(g.away, g.home)) Row(verticalAlignment = Alignment.CenterVertically) {
+                TeamLogo(t.logo, t.abbr, dpx(26))
                 Spacer(Modifier.width(dpx(10)))
-                Column(Modifier.weight(1f)) {
-                    Text(raw = true, text = t.short.ifBlank { t.name }, color = Color.White, fontSize = spx(22), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
+                Text(raw = true, text = t.short.ifBlank { t.name }, color = ink, fontSize = spx(20),
+                    fontWeight = if (g.state == 2 && t.winner) FontWeight.Bold else FontWeight.Medium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (scores) Text(raw = true, text = t.score ?: "0", color = if (g.state == 2 && !t.winner) sub else ink, fontSize = spx(20),
+                    fontWeight = FontWeight.SemiBold, modifier = Modifier.padding(start = dpx(8)))
             }
         }
-        Column(Modifier.width(dpx(140)).fillMaxHeight().background(Color(0xFF10151F)).padding(horizontal = dpx(12)), verticalArrangement = Arrangement.Center) {
-            when {
-                playing -> Text(raw = true, text = "▶ PLAYING", color = Color(0xFF8FBAFF), fontSize = spx(11), fontWeight = FontWeight.ExtraBold,
-                    modifier = Modifier.border(1.5.dp, Color(0xFF5AA0FF), RoundedCornerShape(dpx(4))).padding(horizontal = dpx(5), vertical = dpx(1)))
-                g.state == 1 -> LiveChip()
+        Column(Modifier.padding(start = dpx(16)).width(dpx(118)), horizontalAlignment = Alignment.End, verticalArrangement = Arrangement.spacedBy(dpx(4))) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (g.state == 1 || playing) { Box(Modifier.size(dpx(7)).clip(RoundedCornerShape(50)).background(TabRed)); Spacer(Modifier.width(dpx(6))) }
+                Text(raw = true, text = if (playing) "Playing" else whenText(g), color = ink, fontSize = spx(15), fontWeight = FontWeight.Medium,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
-            if (g.state != 1) Text(raw = true, text = whenText(g), color = Color.White, fontSize = spx(17), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(top = dpx(4)))
             val net = g.tv.ifBlank { g.nets.joinToString(" · ") }
-            if (net.isNotBlank()) Text(raw = true, text = net, color = Color(0xFF9A9A9A), fontSize = spx(12), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (net.isNotBlank()) Text(raw = true, text = net, color = sub, fontSize = spx(13), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
     }
 }
 
 @Composable
 private fun LiveChip() {
-    Text(raw = true, text = "● LIVE", color = Color.White, fontSize = spx(11), fontWeight = FontWeight.ExtraBold,
-        modifier = Modifier.clip(RoundedCornerShape(dpx(4))).background(Color(0xFFE50914)).padding(horizontal = dpx(6), vertical = dpx(1)))
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Box(Modifier.size(dpx(7)).clip(RoundedCornerShape(50)).background(TabRed)); Spacer(Modifier.width(dpx(6)))
+        Text(raw = true, text = "Live", color = Color.White, fontSize = spx(13), fontWeight = FontWeight.SemiBold)
+    }
 }
 
 @Composable
 private fun InfoPanel(title: String, body: String, modifier: Modifier) {
-    Column(modifier.clip(RoundedCornerShape(dpx(14))).background(Color(0xFF141A26)).padding(horizontal = dpx(18), vertical = dpx(14))) {
-        Text(raw = true, text = title, color = Color(0xFF9A9A9A), fontSize = spx(13), fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+    Column(modifier.clip(RoundedCornerShape(dpx(12))).background(Color(0xFF16161A)).border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(dpx(12)))
+        .padding(horizontal = dpx(18), vertical = dpx(14))) {
+        Text(raw = true, text = title, color = Color(0xFF8E8E95), fontSize = spx(14), fontWeight = FontWeight.Medium)
         Spacer(Modifier.height(dpx(6)))
         Text(raw = true, text = body, color = Color.White, fontSize = spx(16), maxLines = 3, overflow = TextOverflow.Ellipsis)
     }
@@ -303,10 +318,11 @@ private fun splitColor(t: SportData.Team): Color = runCatching {
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private fun PinTile(name: String, ch: Item?, now: String?, playing: Boolean, onFocus: () -> Unit, onLong: () -> Unit, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(dpx(14))
+    val shape = RoundedCornerShape(dpx(12))
+    val lift by androidx.compose.animation.core.animateFloatAsState(if (f) focusScale(1.03f) else 1f, FocusMotion, label = "pin")
     Row(
-        Modifier.fillMaxWidth().height(dpx(82)).clip(shape).background(Color(0xFF141A26))
-            .border(3.dp, if (f) Color.White else Color.Transparent, shape)
+        Modifier.fillMaxWidth().height(dpx(82)).graphicsLayer { scaleX = lift; scaleY = lift }.clip(shape).background(Color(0xFF16161A))
+            .border(if (f) 3.dp else 1.dp, if (f) Color.White else Color(0x14FFFFFF), shape)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocus() }
             .trackFocus()
             .combinedClickable(onClick = onClick, onLongClick = onLong)
@@ -318,12 +334,14 @@ private fun PinTile(name: String, ch: Item?, now: String?, playing: Boolean, onF
             else TeamLogo(ch?.logo, name.take(4), dpx(48))
         }
         Column(Modifier.weight(1f)) {
-            Text(raw = true, text = name, color = Color.White, fontSize = spx(20), fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val sub = when { ch == null -> "Not in your playlist · hold OK to unpin"; now != null -> "● $now"; else -> ch.title }
+            Text(raw = true, text = name, color = Color.White, fontSize = spx(20), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val sub = when { ch == null -> "Not in your playlist · hold OK to unpin"; now != null -> "Now: $now"; else -> ch.title }
             Text(raw = true, text = sub, color = if (now != null && ch != null) Color(0xFFCCCCCC) else Color(0xFF9A9A9A), fontSize = spx(14), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
-        if (playing) Text(raw = true, text = "▶ PLAYING", color = Color(0xFF8FBAFF), fontSize = spx(11), fontWeight = FontWeight.ExtraBold,
-            modifier = Modifier.border(1.5.dp, Color(0xFF5AA0FF), RoundedCornerShape(dpx(4))).padding(horizontal = dpx(5), vertical = dpx(1)))
+        if (playing) Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(dpx(7)).clip(RoundedCornerShape(50)).background(TabRed)); Spacer(Modifier.width(dpx(6)))
+            Text(raw = true, text = "Playing", color = Color.White, fontSize = spx(13), fontWeight = FontWeight.Medium)
+        }
     }
 }
 

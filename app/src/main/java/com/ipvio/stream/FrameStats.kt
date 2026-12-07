@@ -94,8 +94,26 @@ object FrameStats {
             .filter { it.isNotBlank() }.joinToString(" · ")
     }
 
+    private val sampledAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
+
     /** Sends the summary (when there is enough to judge) and starts a new measurement. */
     fun flush(c: Context) {
+        // Where the time goes (6 Dec 2026): when the screen in front was mostly slow, sample the main thread for 8 s
+        // right after and send the busiest app code with the summary, at most once per screen every 30 min. Home on
+        // the onn / Fire TV runs 50-86 % slow frames, mostly outside drawing ("in"), and no report said which code.
+        val hot = synchronized(agg) {
+            val cur = screen()
+            agg[cur]?.takeIf { it.frames >= 120 && it.slow * 100 / it.frames >= 40 }?.let { cur }
+        }
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (hot != null && FofAccount.signedIn && (sampledAt[hot]?.let { now - it > 30 * 60_000L } != false)) {
+            sampledAt[hot] = now
+            val app = c.applicationContext
+            MainSampler.sample(8_000) { busy, appTop, appAll, _ ->
+                if (screen() == hot) send(app, listOf("perf: hot " + hot + " · busy " + busy + "% (main thread, 8 s)") +
+                    appTop.take(8).map { "perf: hot " + hot + " top " + it } + appAll.take(8).map { "perf: hot " + hot + " stack " + it })
+            }
+        }
         val lines = synchronized(agg) {
             val l = agg.filter { it.value.frames >= 120 }.map { (k, a) ->
                 ReportLogic.join(line(k, a.frames, a.slow, a.frozen, a.worst, a.ph, a.hist), details(c, a))
