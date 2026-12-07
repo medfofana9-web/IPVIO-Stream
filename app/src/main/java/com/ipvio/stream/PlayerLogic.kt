@@ -146,7 +146,9 @@ fun collectTracks(player: Player, type: Int): List<TrackOpt> {
             n++
             val f = g.getTrackFormat(i)
             val base = if (type == C.TRACK_TYPE_VIDEO) (if (f.height > 0) "${f.height}p" else "Spur $n") else trackLabel(f, n)
-            val label = if (ok || type == C.TRACK_TYPE_VIDEO) base else "$base (evtl. nicht abspielbar)"
+            val name = if (type == C.TRACK_TYPE_TEXT && f.selectionFlags and C.SELECTION_FLAG_FORCED != 0 && !OnlineSubsLogic.isForced(base))
+                "$base · foreign dialogue only" else base
+            val label = if (ok || type == C.TRACK_TYPE_VIDEO) name else "$name (evtl. nicht abspielbar)"
             out.add(TrackOpt(label, g, i, g.isTrackSelected(i)))
         }
     }

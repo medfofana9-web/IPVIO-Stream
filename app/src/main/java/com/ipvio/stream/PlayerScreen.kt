@@ -1513,7 +1513,14 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         if (files.isEmpty() || cur.url != forUrl || now == null) return 0
         val name = OnlineSubsLogic.langName(lang)
         val exact = downloaded.first().first.exact
-        val labels = files.indices.map { i -> if (i == 0) (if (exact) "$name · made for this video" else "$name · best match") else "$name · version ${i + 1}" }
+        val labels = downloaded.mapIndexed { i, (sub, _) ->
+            when {
+                sub.forced -> "$name · foreign dialogue only ${i + 1}"
+                i == 0 && exact -> "$name · made for this video"
+                i == 0 -> "$name · best match"
+                else -> "$name · version ${i + 1}"
+            }
+        }
         // Not made for this very file: start with the timing that fitted this episode before (same source), if any
         val remembered = if (exact) null else SubSyncMemory.get(ctx, syncKey())
         if (cur.url != forUrl || player.currentMediaItem !== now || !stillWanted()) return 0
@@ -1594,12 +1601,17 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         return cfgs.firstOrNull { it.label == label }?.uri?.path?.let { java.io.File(it) }
     }
 
+    var foreignEnglish by remember(cur.url) { mutableStateOf<List<SubOverlayLogic.Cue>>(emptyList()) }
+    val untranslated = remember {
+        Regex("""(?i)^\s*[\[(](?:speaking|speaks|talking|talks|speaking in)\s+[a-z -]+[\])]\s*$""")
+    }
+
     // Subtitle layer: while an online subtitle is selected, the app draws its lines with the current timing and the
     // player's own subtitle view is hidden; embedded subtitles are drawn by the player as before.
     LaunchedEffect(cur.url) {
         var file: java.io.File? = null
         var cues: List<SubOverlayLogic.Cue> = emptyList()
-        var shown: List<Int>? = null
+        var shown: List<String>? = null
         fun showPlayer() {
             subViews[1]?.let { if (it.visibility != android.view.View.GONE) { it.setCues(emptyList()); it.visibility = android.view.View.GONE } }
             subViews[0]?.let { if (it.visibility != android.view.View.VISIBLE) it.visibility = android.view.View.VISIBLE }
@@ -1615,15 +1627,36 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                     }
                 }
                 val layer = subViews[1]
-                if (f == null || cues.isEmpty() || layer == null) { showPlayer(); delay(400); continue }
+                if (layer == null) { delay(400); continue }
+                val at = player.currentPosition
+                val regular = SubOverlayLogic.active(cues, at, subDelayMs, subScale).map { cues[it].text }
+                val embedded = if (f == null) player.currentCues.cues else emptyList()
+                val enSelected = foreignEnglish.isNotEmpty() && player.currentTracks.groups.any { group ->
+                    group.type == C.TRACK_TYPE_TEXT && (0 until group.length).any { i ->
+                        val fmt = group.getTrackFormat(i)
+                        group.isTrackSelected(i) && TrackLogic.guess(fmt.language, fmt.label) == "en"
+                    }
+                }
+                val supplement = foreignEnglish.takeIf {
+                    enSelected && !player.trackSelectionParameters.disabledTrackTypes.contains(C.TRACK_TYPE_TEXT) &&
+                        regular.all { untranslated.matches(it) } &&
+                        embedded.all { cue -> cue.text?.let { untranslated.matches(it) } == true }
+                }.orEmpty()
+                val extra = SubOverlayLogic.active(supplement, at, 0L, 1.0).map { supplement[it].text }
+                if (f == null && extra.isEmpty()) {
+                    if (shown != null) shown = null
+                    showPlayer()
+                    delay(if (foreignEnglish.isEmpty()) 400 else 80)
+                    continue
+                }
                 subViews[0]?.let { if (it.visibility != android.view.View.INVISIBLE) it.visibility = android.view.View.INVISIBLE }
                 if (layer.visibility != android.view.View.VISIBLE) layer.visibility = android.view.View.VISIBLE
-                val now = SubOverlayLogic.active(cues, player.currentPosition, subDelayMs, subScale)
+                val now = extra.ifEmpty { regular }
                 if (now != shown) {
                     shown = now
-                    layer.setCues(now.map { i ->
+                    layer.setCues(now.map { line ->
                         androidx.media3.common.text.Cue.Builder()
-                            .setText(android.text.Html.fromHtml(cues[i].text.replace("\n", "<br>"), android.text.Html.FROM_HTML_MODE_LEGACY))
+                            .setText(android.text.Html.fromHtml(line.replace("\n", "<br>"), android.text.Html.FROM_HTML_MODE_LEGACY))
                             .build()
                     })
                 }
@@ -1779,7 +1812,8 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
             }
             val attach = enabled && want != null && matching.isEmpty()
             val offerEnglish = embedded.none { language(it) == "en" } && (!attach || want != "en")
-            if (!attach && !offerEnglish) return@runCatching
+            val lookForTranslation = enabled && want == "en"
+            if (!attach && !offerEnglish && !lookForTranslation) return@runCatching
             val imdb = imdbOfCur() ?: return@runCatching
             val series = cur.season > 0 || cur.episode > 0
             val hash = OnlineSubs.videoHash(resolvedUrl.ifEmpty { cur.url })
@@ -1788,6 +1822,14 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
             val all = OnlineSubs.all(imdb, series, cur.season, cur.episode, hash)
             if (cur.url != forUrl) return@runCatching
             val hint = subHint()
+            if (lookForTranslation) {
+                val forced = all.filter { it.lang == "en" && it.exact && it.forced }
+                val file = forced.firstNotNullOfOrNull { OnlineSubs.file(ctx, it) }
+                if (file != null && cur.url == forUrl) {
+                    val extra = withContext(Dispatchers.IO) { runCatching { SubOverlayLogic.parse(file.readText()) }.getOrDefault(emptyList()) }
+                    if (cur.url == forUrl) foreignEnglish = extra
+                }
+            }
             if (attach) {
                 val n = addOnlineSubs(OnlineSubsLogic.pick(all, want, 3, hint), want, forUrl) {
                     TrackMemory.get(ctx, cur.itemId) == mem &&

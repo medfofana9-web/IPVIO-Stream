@@ -148,7 +148,7 @@ object OnlineSubsLogic {
     const val BASE = "https://opensubtitles-v3.strem.io"
 
     /** [release]: file and release names the subtitle was made for; [fps]: its frame rate (0 = unknown). */
-    class Sub(val url: String, val lang: String, val release: String = "", val fps: Float = 0f, val exact: Boolean = false)
+    class Sub(val url: String, val lang: String, val release: String = "", val fps: Float = 0f, val exact: Boolean = false, val forced: Boolean = false)
 
     /** OpenSubtitles fingerprint: 16 hex digits and the file size. */
     class VideoHash(val hash: String, val size: Long)
@@ -182,6 +182,9 @@ object OnlineSubsLogic {
         return EXTRA[c] ?: TrackLogic.norm(c)
     }
 
+    private val forcedLabel = Regex("""(?i)(?:^|[^a-z])(?:forced|foreign[ ._-]+parts?[ ._-]+only|non[ ._-]+english[ ._-]+only)(?:$|[^a-z])""")
+    fun isForced(label: String?): Boolean = label != null && forcedLabel.containsMatchIn(label)
+
     fun parse(json: String): List<Sub> = runCatching {
         val a = org.json.JSONObject(json).optJSONArray("subtitles") ?: return emptyList()
         (0 until a.length()).mapNotNull { i ->
@@ -191,7 +194,7 @@ object OnlineSubsLogic {
             val rel = listOf("subtitleFileName", "movieReleaseName", "releaseGroup", "releaseFormat").joinToString(" ") { o.optString(it) }
             val fps = o.optInt("fpsMilli", 0) / 1000f
             // "m": how OpenSubtitles matched it, "h" = made for exactly this file (by its fingerprint)
-            if (!u.startsWith("https://")) null else Sub(u, l, rel.trim(), fps, exact = o.optString("m") == "h")
+            if (!u.startsWith("https://")) null else Sub(u, l, rel.trim(), fps, exact = o.optString("m") == "h", forced = o.optBoolean("foreignPartsOnly") || o.optBoolean("forced") || isForced(rel))
         }
     }.getOrDefault(emptyList())
 
@@ -203,7 +206,7 @@ object OnlineSubsLogic {
     fun pick(all: List<Sub>, lang: String, max: Int, hint: Hint? = null): List<Sub> {
         val want = lang(lang) ?: return emptyList()
         val l = all.filter { it.lang == want }.distinctBy { it.url }
-        return l.withIndex().sortedWith(compareBy({ if (it.value.exact) 0 else 1 }, { if (hint == null) 0 else -score(it.value, hint) }, { it.index }))
+        return l.withIndex().sortedWith(compareBy({ if (it.value.forced) 1 else 0 }, { if (it.value.exact) 0 else 1 }, { if (hint == null) 0 else -score(it.value, hint) }, { it.index }))
             .map { it.value }.take(max)
     }
 
