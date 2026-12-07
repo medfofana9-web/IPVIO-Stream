@@ -182,7 +182,7 @@ object OnlineSubsLogic {
         return EXTRA[c] ?: TrackLogic.norm(c)
     }
 
-    private val forcedLabel = Regex("""(?i)(?:^|[^a-z])(?:forced|foreign[ ._-]+parts?[ ._-]+only|non[ ._-]+english[ ._-]+only)(?:$|[^a-z])""")
+    private val forcedLabel = Regex("""(?i)(?:^|[^a-z])(?:forced|foreign[ ._-]+(?:parts?|dialogue)[ ._-]+only|non[ ._-]+english[ ._-]+only)(?:$|[^a-z])""")
     fun isForced(label: String?): Boolean = label != null && forcedLabel.containsMatchIn(label)
 
     fun parse(json: String): List<Sub> = runCatching {
