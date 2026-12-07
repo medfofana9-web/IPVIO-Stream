@@ -220,25 +220,39 @@ object SubSyncLogic {
         }
         return best
     }
+
+    /** Reject an offset when a separate part of the sample clearly fits somewhere else. */
+    fun consistentAcrossWindows(cues: List<Pair<Long, Long>>, speech: IntArray, startMs: Long, winMs: Int, fit: Fit): Boolean {
+        val midpoint = speech.size / 2
+        if (midpoint < 500) return true
+        return listOf(0 until midpoint, midpoint until speech.size).all { window ->
+            val segment = speech.copyOfRange(window.first, window.last + 1)
+            val check = align(cues, segment, startMs + window.first.toLong() * winMs, winMs, scales = listOf(fit.scale))
+            check == null || !clear(check) || kotlin.math.abs(check.offsetMs - fit.offsetMs) <= 1_000L
+        }
+    }
+
 }
 
-/**
- * Subtitle timing remembered per episode (or movie) and source: reopening the same episode starts with the timing that
- * fitted. Not carried to other episodes: their online subtitles are other files with their own delay (a 26 s delay
- * from one episode put the next one's lines half a minute off). Prefs "fof_subsync", at most 200 shows.
- */
+/** A verified subtitle file and its timing for one video cut and language. */
 object SubSyncMemory {
-    private const val PREFS = "fof_subsync"
+    private const val PREFS = "fof_subsync_v2"
+    data class Match(val file: String, val offsetMs: Long, val scale: Double)
+
     private fun sp(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    fun key(showId: String, source: String) = (showId + "|" + source).take(160)
-    fun get(c: Context, key: String): Pair<Long, Double>? = sp(c).getString(key, null)?.split('|')?.let { p ->
-        val ms = p.getOrNull(0)?.toLongOrNull() ?: return null
-        ms to (p.getOrNull(1)?.toDoubleOrNull() ?: 1.0)
+
+    fun get(c: Context, key: String): Match? {
+        val fields = sp(c).getString(key, null)?.split('|') ?: return null
+        val file = fields.getOrNull(0)?.takeIf { it.isNotBlank() } ?: return null
+        val delay = fields.getOrNull(1)?.toLongOrNull() ?: return null
+        val scale = fields.getOrNull(2)?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 } ?: return null
+        return Match(file, delay, scale)
     }
-    fun put(c: Context, key: String, ms: Long, scale: Double) {
-        val p = sp(c)
-        val e = p.edit().putString(key, "$ms|$scale")
-        if (p.all.size > 200) p.all.keys.take(20).forEach { e.remove(it) }
-        e.apply()
+
+    fun put(c: Context, key: String, match: Match) {
+        val prefs = sp(c)
+        val edit = prefs.edit()
+        if (prefs.all.size >= 200) prefs.all.keys.filter { it != key }.take(20).forEach { edit.remove(it) }
+        edit.putString(key, "${match.file}|${match.offsetMs}|${match.scale}").apply()
     }
 }
