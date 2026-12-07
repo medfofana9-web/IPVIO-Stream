@@ -2,6 +2,9 @@ package com.ipvio.stream
 
 import android.content.Context
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.Request
 import java.io.File
@@ -21,11 +24,6 @@ object OnlineSubs {
     private val subtitleClient by lazy {
         Net.withTimeouts(4, 6).newBuilder().callTimeout(8, java.util.concurrent.TimeUnit.SECONDS).build()
     }
-
-    /** Up to [max] subtitles in [lang] (two letters) for the title; empty when nothing fits or the server is not reachable. */
-    suspend fun find(imdb: String, series: Boolean, season: Int, ep: Int, lang: String, max: Int = 3, hint: OnlineSubsLogic.Hint? = null,
-                     hash: OnlineSubsLogic.VideoHash? = null): List<OnlineSubsLogic.Sub> =
-        OnlineSubsLogic.pick(all(imdb, series, season, ep, hash), lang, max, hint)
 
     // Timing is applied when lines are shown (SubOverlayLogic); moved copies of the files are no longer written
 
@@ -89,30 +87,46 @@ object OnlineSubs {
     /** The downloaded original behind a (possibly moved) subtitle file. */
     fun originalOf(f: File): File = File(f.parentFile, f.name.replace(Regex("_d-?\\d+(_k\\d+)?\\.srt$"), ".srt"))
 
-    /** Every subtitle OpenSubtitles lists for the title (all languages), kept for the session. */
-    suspend fun all(imdb: String, series: Boolean, season: Int, ep: Int, hash: OnlineSubsLogic.VideoHash? = null): List<OnlineSubsLogic.Sub> =
+    /** Search the built-in provider and subtitle add-ons configured on this TV. */
+    suspend fun all(c: Context, imdb: String, series: Boolean, season: Int, ep: Int,
+                    hash: OnlineSubsLogic.VideoHash? = null): List<OnlineSubsLogic.Sub> = coroutineScope {
+        Stremio.ensure(c)
+        val generic = OnlineSubsLogic.url(imdb, series, season, ep) ?: return@coroutineScope emptyList()
+        val builtIn = async {
+            val matched = hash?.let { OnlineSubsLogic.url(imdb, series, season, ep, it) }
+                ?.let { lookup(it) }.orEmpty()
+            if (matched.any { it.exact && !it.forced && it.lang == "en" }) matched
+            else matched + lookup(generic)
+        }
+        val suffix = generic.removePrefix(OnlineSubsLogic.BASE)
+        val alternatives = Stremio.addons.filter { it.subtitles && it.base.startsWith("https://") }
+            .map { addon -> async { lookup(addon.base.trimEnd('/') + suffix, trustExact = false) } }
+        (builtIn.await() + alternatives.awaitAll().flatten()).distinctBy { it.url }
+    }
+
+    private suspend fun lookup(url: String, trustExact: Boolean = true): List<OnlineSubsLogic.Sub> =
         withContext(Dispatchers.IO) {
-            val url = OnlineSubsLogic.url(imdb, series, season, ep, hash) ?: return@withContext emptyList()
             synchronized(found) { found[url] } ?: runCatching {
-                val req = Request.Builder().url(url).header("User-Agent", "FofTV").build()
-                subtitleClient.newCall(req).execute().use { r ->
-                    if (!r.isSuccessful) emptyList()
-                    else r.body?.boundedBytes()?.let { OnlineSubsLogic.parse(it.toString(Charsets.UTF_8)) }.orEmpty()
+                val request = Request.Builder().url(url).header("User-Agent", "FofTV").build()
+                subtitleClient.newCall(request).execute().use { response ->
+                    if (!response.isSuccessful) emptyList()
+                    else response.body?.boundedBytes()?.let { OnlineSubsLogic.parse(it.toString(Charsets.UTF_8), trustExact) }.orEmpty()
                 }
-            }.getOrDefault(emptyList()).also { l ->
-                if (l.isNotEmpty()) synchronized(found) {
-                    found[url] = l
+            }.getOrDefault(emptyList()).also { list ->
+                if (list.isNotEmpty()) synchronized(found) {
+                    found[url] = list
                     if (found.size > LOOKUP_CACHE_SIZE) found.remove(found.keys.first())
                 }
             }
         }
 
+    internal fun fileName(sub: OnlineSubsLogic.Sub): String =
+        "s" + AccountCloudLogic.hash(sub.url) + ".srt"
+
     /** The subtitle as a local file (downloaded once). Null when it could not be loaded. */
     suspend fun file(c: Context, s: OnlineSubsLogic.Sub): File? = withContext(Dispatchers.IO) {
         val dir = File(c.cacheDir, "subs").apply { mkdirs() }
-        val key = java.security.MessageDigest.getInstance("SHA-256").digest(s.url.toByteArray())
-            .joinToString("") { "%02x".format(it) }
-        val f = File(dir, "s$key.srt")
+        val f = File(dir, fileName(s))
         if (f.isFile && f.length() > 0) return@withContext f.also { it.setLastModified(System.currentTimeMillis()) }
         runCatching {
             val req = Request.Builder().url(s.url).header("User-Agent", "FofTV").build()
@@ -185,7 +199,7 @@ object OnlineSubsLogic {
     private val forcedLabel = Regex("""(?i)(?:^|[^a-z])(?:forced|foreign[ ._-]+(?:parts?|dialogue)[ ._-]+only|non[ ._-]+english[ ._-]+only)(?:$|[^a-z])""")
     fun isForced(label: String?): Boolean = label != null && forcedLabel.containsMatchIn(label)
 
-    fun parse(json: String): List<Sub> = runCatching {
+    fun parse(json: String, trustExact: Boolean = true): List<Sub> = runCatching {
         val a = org.json.JSONObject(json).optJSONArray("subtitles") ?: return emptyList()
         (0 until a.length()).mapNotNull { i ->
             val o = a.optJSONObject(i) ?: return@mapNotNull null
@@ -194,7 +208,7 @@ object OnlineSubsLogic {
             val rel = listOf("subtitleFileName", "movieReleaseName", "releaseGroup", "releaseFormat").joinToString(" ") { o.optString(it) }
             val fps = o.optInt("fpsMilli", 0) / 1000f
             // "m": how OpenSubtitles matched it, "h" = made for exactly this file (by its fingerprint)
-            if (!u.startsWith("https://")) null else Sub(u, l, rel.trim(), fps, exact = o.optString("m") == "h", forced = o.optBoolean("foreignPartsOnly") || o.optBoolean("forced") || isForced(rel))
+            if (!u.startsWith("https://")) null else Sub(u, l, rel.trim(), fps, exact = trustExact && o.optString("m") == "h", forced = o.optBoolean("foreignPartsOnly") || o.optBoolean("forced") || isForced(rel))
         }
     }.getOrDefault(emptyList())
 

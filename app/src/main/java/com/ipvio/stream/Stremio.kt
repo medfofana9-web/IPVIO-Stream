@@ -28,7 +28,7 @@ import org.json.JSONObject
  * Torrent-only results (infoHash without url) are skipped: the app has no torrent engine.
  */
 object Stremio {
-    data class Addon(val base: String, val name: String, val cats: List<Cat> = emptyList(), val streams: Boolean = true)
+    data class Addon(val base: String, val name: String, val cats: List<Cat> = emptyList(), val streams: Boolean = true, val subtitles: Boolean = false)
     /** A catalog of an addon ("Popular movies"): read from base/catalog/{type}/{id}.json. */
     data class Cat(val base: String, val type: String, val id: String, val name: String, val addon: String)
     /** One title of a catalog. [imdb] is the IMDb id when the addon uses one. */
@@ -67,7 +67,7 @@ object Stremio {
                 val cats = if (cs == null) emptyList() else (0 until cs.length()).mapNotNull { j ->
                     cs.optJSONObject(j)?.let { c -> Cat(b, c.optString("type"), c.optString("id"), c.optString("name"), n) }
                 }
-                Addon(b, n, cats, o.optBoolean("streams", true))
+                Addon(b, n, cats, o.optBoolean("streams", true), o.optBoolean("subtitles"))
             } }.filter { it.base.isNotBlank() }
         }.getOrDefault(emptyList())
     }
@@ -80,7 +80,7 @@ object Stremio {
         list.forEach { ad ->
             val cs = JSONArray()
             ad.cats.forEach { c -> cs.put(JSONObject().put("type", c.type).put("id", c.id).put("name", c.name)) }
-            a.put(JSONObject().put("base", ad.base).put("name", ad.name).put("cats", cs).put("streams", ad.streams))
+            a.put(JSONObject().put("base", ad.base).put("name", ad.name).put("cats", cs).put("streams", ad.streams).put("subtitles", ad.subtitles))
         }
         prefs(c).edit().putString("addons", a.toString()).apply()
     }
@@ -126,10 +126,11 @@ object Stremio {
             return@withContext "Could not open the addon (${it.message ?: "no answer"})."
         }
         val name = m.optString("name").ifBlank { base.substringAfter("://").substringBefore('/') }
-        val streams = hasStreams(m)
+        val streams = hasResource(m, "stream")
+        val subtitles = hasResource(m, "subtitles")
         val cats = catalogs(base, name, m)
-        if (!streams && cats.isEmpty()) return@withContext "This addon has no streams or catalogs this app can use (it may only add subtitles)."
-        withContext(Dispatchers.Main) { store(c, addons + Addon(base, name, cats, streams)) }
+        if (!streams && !subtitles && cats.isEmpty()) return@withContext "This addon has no streams, subtitles or catalogs this app can use."
+        withContext(Dispatchers.Main) { store(c, addons + Addon(base, name, cats, streams, subtitles)) }
         null
     }
 
@@ -194,14 +195,14 @@ object Stremio {
     /** A catalog title as an app item (opens the stream list; plays like any movie). */
     fun itemOf(m: Meta): Item = Item("stremio:" + m.imdb, if (m.series) Kind.SERIES else Kind.MOVIE, m.name, m.year, "", m.poster, "Stremio")
 
-    /** Does the manifest offer the "stream" resource for IMDb ids? */
-    private fun hasStreams(m: JSONObject): Boolean {
+    /** Does the manifest offer the requested resource for IMDb ids? */
+    private fun hasResource(m: JSONObject, resource: String): Boolean {
         val res = m.optJSONArray("resources") ?: return false
         val globalPrefixes = m.optJSONArray("idPrefixes")
         for (i in 0 until res.length()) {
             val s = res.opt(i)
-            if (s is String && s == "stream") return prefixOk(globalPrefixes)
-            if (s is JSONObject && s.optString("name") == "stream") return prefixOk(s.optJSONArray("idPrefixes") ?: globalPrefixes)
+            if (s is String && s == resource && prefixOk(globalPrefixes)) return true
+            if (s is JSONObject && s.optString("name") == resource && prefixOk(s.optJSONArray("idPrefixes") ?: globalPrefixes)) return true
         }
         return false
     }
