@@ -1,5 +1,14 @@
 # Work state
 
+## 6 Dec 2026 (evening) – Sports A, Settings A, performance first steps (branch claude/sports-settings-perf)
+- Found: TVs run the clean look (default on), so Home already shows the full-screen billboard (`BillboardLayer`), Movies
+  used `PillButton` genres (now `CategoryTab` → shared `UnderlineTab` in Tabs.kt), and Settings is `SettingsTwoPane`.
+- Real-device perf (#49 comments, 1.3.320-1.3.332): Home 44-86 % slow frames; "in" (input + unknown delay) is the
+  largest share, then GPU. Sports freeze reports #124-#149 are screensaver-time on 1.3.321 (covered by FreezeLogic.waiting).
+- Added automatic 8 s main-thread sample on slow screens (`FrameStats.flush`, lines "perf: hot …"). Next: read those
+  lines from the TVs and fix the busiest code.
+- Ran: kotlinc parse of changed files, node syntax check, Chromium render of Mac sports rows. Not run: device.
+
 ## 6 Dec 2026 – series page polish (PR #158, branch claude/series-page-polish)
 - Med picked refined layout C from previews: season text tabs with red underline, text-free TMDB backdrop
   (`TitleLogos.cleanBackdrop`), glass hero buttons (`HeroButton`, shared with Home), episode cards with lift, shimmer

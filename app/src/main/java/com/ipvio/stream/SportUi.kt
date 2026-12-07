@@ -369,11 +369,12 @@ internal fun SportFilter(
     onSel: (String?) -> Unit
 ) {
     val dn = if (down != null) Modifier.focusProperties { this.down = down } else Modifier
-    LazyRow(horizontalArrangement = Arrangement.spacedBy(dpx(10)), contentPadding = PaddingValues(horizontal = DS.PageX, vertical = dpx(4))) {
-        item(key = "all") { FilterPill("All", sel == null, (if (firstReq != null) Modifier.trackFocus(firstReq) else Modifier.trackFocus()).then(dn)) { onSel(null) } }
+    // Sports as text tabs with the red underline (Med, 6 Dec 2026), same as genres and seasons
+    LazyRow(horizontalArrangement = Arrangement.spacedBy(dpx(2)), contentPadding = PaddingValues(horizontal = DS.PageX - dpx(16), vertical = dpx(2))) {
+        item(key = "all") { UnderlineTab(Lang.tr("All"), sel == null, (if (firstReq != null) Modifier.trackFocus(firstReq) else Modifier.trackFocus()).then(dn)) { onSel(null) } }
         items(SportData.SPORTS, key = { it.key }) { s ->
             val n = counts?.get(s.key)
-            FilterPill(Lang.tr(s.label) + (if (n != null && n > 0) "  $n" else ""), sel == s.key, Modifier.trackFocus().then(dn), raw = true) { onSel(if (sel == s.key) null else s.key) }
+            UnderlineTab(Lang.tr(s.label) + (if (n != null && n > 0) "  $n" else ""), sel == s.key, Modifier.trackFocus().then(dn)) { onSel(if (sel == s.key) null else s.key) }
         }
     }
 }

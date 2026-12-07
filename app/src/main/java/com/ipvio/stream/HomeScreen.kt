@@ -760,9 +760,11 @@ fun HomeScreen(
                                     androidx.compose.foundation.lazy.LazyRow(
                                         Modifier.fillMaxWidth().onFocusChanged { if (it.hasFocus) Billboard.cardFocus = false },
                                         contentPadding = PaddingValues(start = RowPadX, end = RowPadX, top = dpx(8), bottom = dpx(8)),
-                                        horizontalArrangement = Arrangement.spacedBy(dpx(12))
+                                        horizontalArrangement = Arrangement.spacedBy(dpx(2))
                                     ) {
-                                        items(gSpecs.size) { i -> PillButton(gSpecs[i].title, raw = true) { pickGenre(i) } }
+                                        // Genre text tabs with the red underline (Med, 6 Dec 2026), same as the season tabs
+                                        item(key = "all") { CategoryTab("All", true) { scope.launch { states[tab].animateScrollToItem(0) } } }
+                                        items(gSpecs.size) { i -> CategoryTab(gSpecs[i].title, false) { pickGenre(i) } }
                                     }
                                 }
                             }
@@ -1112,26 +1114,10 @@ private fun ResumeCard(item: Item, se: Pair<Int, Int>?, badge: String?, sub: Str
     }
 }
 
-/** Genre tab on the Movies / TV Shows billboard: text only; the page shown has the red underline, focus adds soft glass. */
+/** Genre tab on the Movies / TV Shows pages (shared [UnderlineTab]). */
 @Composable
-private fun CategoryTab(label: String, selected: Boolean, translate: Boolean = false, onClick: () -> Unit) {
-    var f by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(50)
-    val sc by animateFloatAsState(if (f) focusScale(1.06f) else 1f, FocusMotion, label = "cattab")
-    val glass by androidx.compose.animation.animateColorAsState(if (f) Color(0x2EFFFFFF) else Color.Transparent, tween(160), label = "catglass")
-    Column(
-        Modifier.graphicsLayer { scaleX = sc; scaleY = sc }.clip(shape).background(glass)
-            .onFocusChanged { f = it.isFocused }.clickable(onClick = onClick)
-            .padding(start = dpx(16), end = dpx(16), top = dpx(8), bottom = dpx(6))
-            .width(IntrinsicSize.Max),
-        horizontalAlignment = Alignment.CenterHorizontally
-    ) {
-        Text(label, raw = !translate, color = if (selected || f) Color.White else Color(0xFFB4B4BA), fontSize = spx(18),
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
-        Box(Modifier.padding(top = dpx(5)).height(dpx(3)).fillMaxWidth(0.7f).clip(shape)
-            .background(if (selected) Color(0xFFE50914) else Color.Transparent))
-    }
-}
+private fun CategoryTab(label: String, selected: Boolean, translate: Boolean = false, onClick: () -> Unit) =
+    UnderlineTab(label, selected, raw = !translate, onClick = onClick)
 
 /** Second button in the big picture ("More info" / "To list"): target for Left from "Show all" of the first row. */
 object HeroFocus {

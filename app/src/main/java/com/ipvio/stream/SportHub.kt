@@ -304,8 +304,8 @@ fun SportHub(live: List<Item>, onPlay: (Item, List<Item>) -> Unit) {
     val sportReq = remember { FocusRequester() }
     Column(Modifier.fillMaxSize()) {
         LazyRow(
-            contentPadding = PaddingValues(horizontal = DS.PageX, vertical = dpx(10)),
-            horizontalArrangement = Arrangement.spacedBy(dpx(10))
+            contentPadding = PaddingValues(horizontal = DS.PageX - dpx(16), vertical = dpx(8)),
+            horizontalArrangement = Arrangement.spacedBy(dpx(2)), verticalAlignment = Alignment.CenterVertically
         ) {
             // Four tabs: Overview, Live, Schedule, Leagues (Teams, Favorites and Channels are still reached from inside)
             items(HUB_BAR) { i ->
@@ -313,7 +313,7 @@ fun SportHub(live: List<Item>, onPlay: (Item, List<Item>) -> Unit) {
                 // The chosen tab is where the focus lands when coming from the sidebar (the channel tab has its own target)
                 val base = if (i == tab && tab != 6) Modifier.focusRequester(ContentFocus.req) else Modifier.trackFocus()
                 // Live tab: Down goes to the sport filter first (not to the competition row below it)
-                FilterPill(t, tab == i, if (tab == 1 && i == 1) base.focusProperties { down = sportReq } else base, raw = i == 7) {
+                UnderlineTab(t, tab == i, if (tab == 1 && i == 1) base.focusProperties { down = sportReq } else base, raw = i == 7) {
                     tab = i; HubMemory.tab = i
                 }
             }

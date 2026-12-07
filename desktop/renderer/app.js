@@ -3084,6 +3084,22 @@ h1,h2,h3,.htitle,.bbt,.who h1{letter-spacing:-.022em!important}
 .nvgen button:after{content:"";position:absolute;left:24%;right:24%;bottom:3px;height:3px;border-radius:3px;background:#E50914;transform:scaleX(0);opacity:0;transition:transform .22s var(--fof-ease),opacity .22s var(--fof-ease)}
 .nvgen button.on{color:#fff!important;font-weight:600!important;background:transparent!important}.nvgen button.on:after{transform:none;opacity:1}
 .nvgen button:hover,.nvgen button:focus-visible{background:rgba(255,255,255,.12)!important;color:#fff!important}
+/* 6 Dec 2026 – Sports, refined split view: calm dark rows, logos and scores, a quiet red dot for live, white focus,
+   sports as text tabs with the red underline */
+.sports .chips{display:flex;gap:2px!important;flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}.sports .chips::-webkit-scrollbar{display:none}
+.sports .chips button{position:relative;flex:none;background:transparent!important;border:0!important;border-radius:999px;padding:9px 16px 12px!important;color:#b4b4ba!important;font-size:16px;font-weight:500}
+.sports .chips button:after{content:"";position:absolute;left:24%;right:24%;bottom:3px;height:3px;border-radius:3px;background:#E50914;transform:scaleX(0);opacity:0;transition:transform .22s var(--fof-ease),opacity .22s var(--fof-ease)}
+.sports .chips button.on{color:#fff!important;font-weight:600}.sports .chips button.on:after{transform:none;opacity:1}
+.sports .chips button:hover{background:rgba(255,255,255,.12)!important;color:#fff!important}
+.spc{background:#16161a!important;box-shadow:inset 0 0 0 1px #ffffff14;outline:0!important;border-radius:12px!important;transition:transform .25s var(--fof-ease),background-color .14s}
+.spc .spt{background:transparent!important;color:inherit}
+.spc .spl,.spc .sps{background:transparent!important}
+.spc.sel,.spc:hover{background:#fff!important;color:#0b0b0d;transform:scale(1.02)}.spc.sel small,.spc:hover small,.spc.sel .spl,.spc:hover .spl{color:#55555c!important}
+.spc .live{background:transparent!important;color:inherit!important;padding:0!important;font-weight:600}.spc .live:before,.spsc .live:before{content:"";display:inline-block;width:7px;height:7px;border-radius:50%;background:#E50914;margin-right:6px;vertical-align:1px}
+.spsec{font-weight:600;letter-spacing:0!important;text-transform:none}
+.spbig{border-radius:14px!important;box-shadow:inset 0 0 0 1px #ffffff14}
+.spinfo>div{background:#16161a!important;box-shadow:inset 0 0 0 1px #ffffff14;border-radius:12px!important}
+.spsc .live{background:transparent!important;padding:0!important}
 /* 6 Dec 2026 – Who's watching: soft color wash of the focused profile, FOF TV kicker over the title, ring with a gap */
 @property --wash{syntax:"<color>";inherits:true;initial-value:#2a2040}
 .who.wv{--wash:#2a2040;transition:--wash .6s var(--fof-ease);background:#0b0b0d!important}

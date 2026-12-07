@@ -1,5 +1,19 @@
 # Changelog
 
+## Unreleased – Sports and Settings polish, performance (6 Dec 2026)
+
+- TV: Movies / TV Shows genre buttons in the clean look (the default) are now the red-underline text tabs; the earlier
+  change only reached the classic look.
+- TV, Mac and iPhone: Sports tabs and the sport filter are text tabs with the red underline. Game rows are calm dark rows
+  with team logos, scores right-aligned and a quiet red dot for live games; the focused row turns white and lifts. The
+  big picture's scoreboard shows the scores. Pinned channels match.
+- TV: Settings (two-pane) has calmer type, sentence-case section names, and iPhone-style green switches whose knob
+  slides.
+- TV performance: title cards no longer run a position callback on every frame while Home scrolls up or down
+  (`billboardFocus` uses `onPlaced`). When a screen was mostly slow, the TV now samples the main thread for 8 s and
+  sends the busiest code with the report (at most once per screen every 30 min), so slow Home frames on the onn and
+  Fire TV can be traced to their cause.
+
 ## Unreleased – series page polish, layout C refined (6 Dec 2026)
 
 - TV, Mac and iPhone: seasons are a single row of text tabs with a red underline under the season shown, instead of

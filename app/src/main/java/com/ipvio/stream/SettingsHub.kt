@@ -338,11 +338,13 @@ internal fun ToggleRow(title: String, desc: String?, checked: Boolean, onChange:
             Text(title, color = if (clean && f) Color.Black else Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
             if (desc != null) Text(desc, color = if (clean && f) Color(0xFF555555) else Muted, fontSize = 13.sp, lineHeight = 17.sp)
         }
-        Box(
-            Modifier.width(54.dp).height(30.dp).clip(RoundedCornerShape(50))
-                .background(if (checked) (if (clean) Color(0xFFE50914) else Accent1) else if (clean) Color(if (f) 0xFFC9CCD2 else 0xFF3A3F4B) else Color(0x44FFFFFF)).padding(3.dp)
-        ) {
-            Box(Modifier.align(if (checked) Alignment.CenterEnd else Alignment.CenterStart).size(24.dp).clip(CircleShape).background(Color.White))
+        // iPhone-style switch (6 Dec 2026): green when on, the knob slides instead of jumping
+        val knob by androidx.compose.animation.core.animateFloatAsState(if (checked) 1f else 0f, FocusMotion, label = "knob")
+        val track by androidx.compose.animation.animateColorAsState(
+            if (checked) (if (clean) Color(0xFF30D158) else Accent1) else if (clean) Color(if (f) 0xFFC9CCD2 else 0xFF39393D) else Color(0x44FFFFFF),
+            androidx.compose.animation.core.tween(160), label = "track")
+        Box(Modifier.width(54.dp).height(30.dp).clip(RoundedCornerShape(50)).background(track).padding(3.dp)) {
+            Box(Modifier.graphicsLayer { translationX = knob * 24.dp.toPx() }.size(24.dp).clip(CircleShape).background(Color.White))
         }
         if (!clean) Text(if (checked) "An" else "Aus", color = if (checked) Accent2 else Muted, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(30.dp))
     }
@@ -1553,14 +1555,14 @@ private fun SettingsTwoPane(onAdd: () -> Unit, reload: () -> Unit) {
     val h = LocalConfiguration.current.screenHeightDp.dp - dpx(96)
     Row(Modifier.fillMaxWidth().height(h)) {
         Column(
-            Modifier.width(dpx(400)).fillMaxHeight().background(Color(0xFF0F1218))
+            Modifier.width(dpx(400)).fillMaxHeight().background(Color(0xFF111114))
                 .verticalScroll(rememberScrollState()).padding(start = DS.PageX, end = dpx(20), top = dpx(10), bottom = dpx(40)),
             verticalArrangement = Arrangement.spacedBy(dpx(2))
         ) {
-            Text("Einstellungen", color = Color.White, fontSize = spx(34), fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = dpx(12), bottom = dpx(4)))
+            Text("Einstellungen", color = Color.White, fontSize = spx(32), fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp, modifier = Modifier.padding(start = dpx(12), bottom = dpx(4)))
             SECTIONS.forEach { (label, ids) ->
-                Text(Lang.tr(label).uppercase(), raw = true, color = Color(0xFF777B85), fontSize = spx(13), fontWeight = FontWeight.ExtraBold,
-                    letterSpacing = 1.6.sp, modifier = Modifier.padding(start = dpx(12), top = dpx(14), bottom = dpx(4)))
+                Text(Lang.tr(label), raw = true, color = Color(0xFF8E8E95), fontSize = spx(14), fontWeight = FontWeight.Medium,
+                    modifier = Modifier.padding(start = dpx(12), top = dpx(16), bottom = dpx(4)))
                 ids.forEach { idx ->
                     NavEntry(CATS[idx], catColor(idx), idx == sel, Modifier.focusRequester(navFocus[idx]),
                         onFocus = { hover = idx }) {
@@ -1581,8 +1583,8 @@ private fun SettingsTwoPane(onAdd: () -> Unit, reload: () -> Unit) {
                         AppIcon(CATS[sel].icon, Color.White, size = dpx(30))
                     }
                     Column {
-                        Text(CATS[sel].title, color = Color.White, fontSize = spx(34), fontWeight = FontWeight.ExtraBold)
-                        Text(CATS[sel].sub, color = Color(0xFF9A9EA8), fontSize = spx(17))
+                        Text(CATS[sel].title, color = Color.White, fontSize = spx(32), fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp)
+                        Text(CATS[sel].sub, color = Color(0xFF8E8E95), fontSize = spx(17))
                     }
                 }
                 SettingsPageBody(sel, ctx, onAdd, reload) { p -> if (p < 0) runCatching { navFocus[sel].requestFocus() } else sel = p }
@@ -1595,9 +1597,11 @@ private fun SettingsTwoPane(onAdd: () -> Unit, reload: () -> Unit) {
 private fun NavEntry(cat: Cat, color: Color, current: Boolean, modifier: Modifier, onFocus: () -> Unit, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(dpx(12))
+    val bg by androidx.compose.animation.animateColorAsState(if (f) Color.White else if (current) Color(0x1FFFFFFF) else Color.Transparent,
+        androidx.compose.animation.core.tween(140), label = "navbg")
     Row(
         modifier.fillMaxWidth().clip(shape)
-            .background(if (f) Color.White else if (current) Color(0x1FFFFFFF) else Color.Transparent)
+            .background(bg)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocus() }
             .trackFocus()
             .clickable(onClick = onClick)
@@ -1608,6 +1612,6 @@ private fun NavEntry(cat: Cat, color: Color, current: Boolean, modifier: Modifie
             AppIcon(cat.icon, Color.White, size = dpx(19))
         }
         Text(cat.title, color = if (f) Color.Black else if (current) Color.White else Color(0xFFD0D3D9), fontSize = spx(19),
-            fontWeight = if (f || current) FontWeight.Bold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            fontWeight = if (f || current) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
