@@ -249,6 +249,14 @@ object SubSyncMemory {
         return Match(file, delay, scale)
     }
 
+    /**
+     * Timing per show (6 Dec 2026): the next episode of a show, from the same stream host with subtitles of the same
+     * release, almost always needs the same correction. Saved whenever a timing is confirmed (automatic sync or by
+     * hand) and used as the starting timing for the next episode, which the automatic sync then checks.
+     */
+    fun getShow(c: Context, showKey: String): Match? = get(c, "show|" + showKey)
+    fun putShow(c: Context, showKey: String, match: Match) = put(c, "show|" + showKey, match)
+
     fun put(c: Context, key: String, match: Match) {
         val prefs = sp(c)
         val edit = prefs.edit()

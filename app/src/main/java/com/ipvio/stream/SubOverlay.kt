@@ -44,6 +44,58 @@ object SubOverlayLogic {
     fun fileTime(posMs: Long, offsetMs: Long, scale: Double): Long =
         if (scale <= 0.0) posMs - offsetMs else Math.round((posMs - offsetMs) / scale)
 
+    /**
+     * Shift in ms that lines up a "foreign dialogue only" file ([extra]) with the full subtitle file in use ([main]):
+     * the full file has a line (or a "[speaking Spanish]" marker) where each translated line falls. Null when fewer than
+     * four translated lines, or under 80 % of them, find a partner at one clearly winning shift (then the files
+     * are not from the same cut and the translation is not trusted). 6 Dec 2026: translations were drawn without the
+     * timing of the main subtitles, so with a 5.4 s correction every Spanish line came 5.4 s early.
+     */
+    fun alignTo(main: List<Cue>, extra: List<Cue>, maxShiftMs: Long = 20_000L, tolMs: Long = 150L): Long? {
+        if (main.size < 20 || extra.size < 4) return null
+        val starts = main.map { it.start }.sorted().toLongArray()
+        fun firstAtOrAfter(t: Long): Int {
+            var lo = 0; var hi = starts.size
+            while (lo < hi) { val m = (lo + hi) ushr 1; if (starts[m] < t) lo = m + 1 else hi = m }
+            return lo
+        }
+        // Vote: every main line near a translated line proposes a shift (100 ms bins, one vote per line and bin)
+        val bin = 100L
+        val votes = HashMap<Long, Int>()
+        for (e in extra) {
+            val seen = HashSet<Long>()
+            var i = firstAtOrAfter(e.start - maxShiftMs)
+            while (i < starts.size && starts[i] <= e.start + maxShiftMs) {
+                val b = Math.floorDiv(starts[i] - e.start + bin / 2, bin)
+                if (seen.add(b)) votes[b] = (votes[b] ?: 0) + 1
+                i++
+            }
+        }
+        if (votes.isEmpty()) return null
+        // Best shift: the bin with the most votes, its neighbours counted too (a shift can sit on a bin edge)
+        fun around(b: Long) = (votes[b - 1] ?: 0) + (votes[b] ?: 0) + (votes[b + 1] ?: 0)
+        val top = votes.keys.maxByOrNull { around(it) } ?: return null
+        // The winning shift must stand out: with lines every few seconds, some shift always catches a few by chance
+        val runnerUp = votes.filterKeys { kotlin.math.abs(it - top) > 2 }.values.maxOrNull() ?: 0
+        if (runnerUp * 2 > around(top)) return null
+        val guess = top * bin
+        val diffs = ArrayList<Long>()
+        for (e in extra) {
+            val i = firstAtOrAfter(e.start + guess - tolMs - bin)
+            var best: Long? = null
+            var j = i
+            while (j < starts.size && starts[j] <= e.start + guess + tolMs + bin) {
+                val d = starts[j] - e.start
+                if (best == null || kotlin.math.abs(d - guess) < kotlin.math.abs(best - guess)) best = d
+                j++
+            }
+            if (best != null && kotlin.math.abs(best - guess) <= tolMs) diffs.add(best)
+        }
+        if (diffs.size < 4 || diffs.size * 10 < extra.size * 8) return null
+        diffs.sort()
+        return diffs[diffs.size / 2]
+    }
+
     /** Indices of the lines on screen at picture time [posMs] (overlapping lines included, in file order). */
     fun active(cues: List<Cue>, posMs: Long, offsetMs: Long, scale: Double): List<Int> {
         if (cues.isEmpty()) return emptyList()
