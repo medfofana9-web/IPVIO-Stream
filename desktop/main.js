@@ -100,7 +100,8 @@ async function downloadShell(version) {
   const done = path.join(dir, '.ready');
   const unpacked = () => (fs.readdirSync(dir).find(n => n.endsWith('.app')));
   if (fs.existsSync(done) && unpacked()) return path.join(dir, unpacked());
-  fs.rmSync(path.join(app.getPath('userData'), 'shell-update'), { recursive: true, force: true });
+  // Not fs.rmSync: Electron treats app.asar inside an old unpacked app as a folder and the delete fails (ENOTDIR)
+  execFileSync('/bin/rm', ['-rf', path.join(app.getPath('userData'), 'shell-update')]);
   fs.mkdirSync(dir, { recursive: true });
   const r = await fetch(asset.browser_download_url);
   if (!r.ok) throw new Error('download ' + r.status);
