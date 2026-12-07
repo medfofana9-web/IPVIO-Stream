@@ -210,8 +210,10 @@ fun HeroButton(text: String, icon: AIcon, primary: Boolean, modifier: Modifier =
     val ink = if (f) Color(0xFF0A0A0C) else Color.White
     Row(
         modifier.graphicsLayer { val k = s * pulse.scale; scaleX = k; scaleY = k }.height(dpx(h)).clip(shape)
-            // Netflix on TV: every button translucent grey, the focused one white with dark text
-            .background(if (f) Color.White else Color(0x996D6D6E))
+            // Only the focused button is white with dark text. The others are soft glass with a hairline edge (6 Dec 2026:
+            // the flat grey looked washed out on the TV); Play/Resume is a little brighter so it reads as the main action.
+            .background(if (f) Color.White else if (primary) Color(0x4DFFFFFF) else Color(0x29FFFFFF))
+            .border(1.dp, if (f) Color.White else Color(0x33FFFFFF), shape)
             .onFocusChanged { f = it.isFocused }
             .trackFocus()
             .clickable(onClick = { pulse.pulse(); onClick() })

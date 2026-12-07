@@ -135,7 +135,9 @@ fun cardPoster(url: String): String = url.replace("/t/p/w500/", "/t/p/w342/")
 fun PosterCard(
     item: Item, onClick: () -> Unit, modifier: Modifier = Modifier,
     progress: Float? = null, subtitle: String? = null,
-    fixedPosterHeight: Dp? = null, onFocus: () -> Unit = {}, titleLines: Int = 1
+    fixedPosterHeight: Dp? = null, onFocus: () -> Unit = {}, titleLines: Int = 1,
+    /** Movie/Series tag in the corner; off where every card is the same kind anyway (e.g. "You Might Also Like") */
+    kindTag: Boolean = true
 ) {
     val st = rememberMetaState(item)
     val m = st.meta
@@ -176,7 +178,7 @@ fun PosterCard(
             )
             Box(Modifier.align(Alignment.TopStart).padding(8.dp)) {
                 // Broken (on playback "no longer available" or failed several times): warning icon instead of artwork
-                if (item.kind != Kind.SERIES && DeadLinks.isDead(item.url)) Badge("Gestört", DS.Scrim, DS.Gold, AIcon.Warning) else Badge(kindLabel(item.kind), DS.Scrim)
+                if (item.kind != Kind.SERIES && DeadLinks.isDead(item.url)) Badge("Gestört", DS.Scrim, DS.Gold, AIcon.Warning) else if (kindTag) Badge(kindLabel(item.kind), DS.Scrim)
             }
             qualityOf(item)?.let { Box(Modifier.align(Alignment.TopEnd).padding(8.dp)) { QualityBadge(it) } }
             m?.rating?.let {

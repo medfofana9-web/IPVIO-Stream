@@ -293,6 +293,10 @@ function showWho() {
     <button class="wso" id="so">Sign out</button></div>`;
   document.querySelectorAll('.tile').forEach(b => b.onclick = () => pickProfile(acct.profiles[+b.dataset.i]));
   $('#so').onclick = signOut;
+  // Apple TV look (6 Dec 2026): a soft wash of the focused profile's color glides behind the circles
+  const AVC = typeof AV_COLORS !== 'undefined' ? AV_COLORS : ['#7f77dd'];
+  const washOf = i => { const p = acct.profiles[i] || {}; return AVC[(p.slot != null ? p.slot : i) % AVC.length]; };
+  document.querySelectorAll('.tile').forEach(b => { b.onfocus = b.onmouseenter = () => { const w = $('.who'); if (w) w.style.setProperty('--wash', washOf(+b.dataset.i)); }; });
   const f = $('.tile'); if (f) f.focus();
   catalog('movie').then(l => {
     const w = $('#wwall'); if (!w) return;
@@ -749,17 +753,22 @@ async function renderCategory(pg, type) {
   const m = top.find(x => x.id && x.id.startsWith('tt')) || top[0];
   const genres = type === 'movie' ? ['Action', 'Comedy', 'Drama', 'Thriller', 'Horror', 'Sci-Fi', 'Romance', 'Animation', 'Documentary', 'Family', 'Crime', 'Adventure']
     : ['Drama', 'Comedy', 'Crime', 'Action', 'Sci-Fi', 'Reality-TV', 'Animation', 'Documentary', 'Mystery', 'Fantasy'];
-  pg.innerHTML = `${bbHtml()}<div class="nvgen"><span class="nvname">${name}</span>${genres.map(g => `<button data-g="${g}">${g}</button>`).join('')}</div>
+  pg.innerHTML = `${bbHtml()}<div class="nvgen"><span class="nvname">${name}</span><button class="on" data-all="1">All</button>${genres.map(g => `<button data-g="${g}">${g}</button>`).join('')}</div>
     ${rowHtml(`Top ${name} Today`, top.slice(0, 10).map(x => cardHtml(x, type)).join(''))}
     ${rowHtml('Popular ' + name, top.slice(10, 40).map(x => cardHtml(x, type)).join(''))}<div id="genres"></div><div style="height:60px"></div>`;
   bbWire(pg, m);
   wireRows(pg);
   pg.querySelectorAll('.nvgen [data-g]').forEach(b => b.onclick = async () => {
-    const g = b.dataset.g; pg.querySelectorAll('.nvgen [data-g]').forEach(x => x.classList.toggle('on', x === b));
+    const g = b.dataset.g; pg.querySelectorAll('.nvgen button').forEach(x => x.classList.toggle('on', x === b));
     const l = await catalog(type, 'genre=' + encodeURIComponent(g));
     $('#genres').innerHTML = `<section class="search" style="padding-top:20px"><div class="grid"><h4>${esc(name)} · ${esc(g)}</h4>${l.map(x => cardHtml(x, type, { poster: true })).join('')}</div></section>`;
     wireRows($('#genres')); $('#genres').scrollIntoView({ behavior: 'smooth' });
   });
+  const allTab = $('.nvgen [data-all]', pg);
+  if (allTab) allTab.onclick = () => {
+    pg.querySelectorAll('.nvgen button').forEach(x => x.classList.toggle('on', x === allTab));
+    pg.scrollTo ? pg.scrollTo({ top: 0, behavior: 'smooth' }) : window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
   for (const g of genres.slice(0, 8)) {
     const l = await catalog(type, 'genre=' + encodeURIComponent(g));
     if (!$('#genres') || current !== (type === 'movie' ? 'movies' : 'shows')) return;
@@ -784,7 +793,7 @@ async function renderDetail(pg, { type, id, play }) {
       <div class="btns"><button class="btn primary" id="dplay"><i class=ic-play></i>${resume ? (resume.s ? `Resume S${resume.s} E${resume.e}` : 'Resume') : 'Play'}</button><button class="btn" id="mlb">${acct.mylist.includes('stremio:' + id) ? '<i class=ic-check></i>In My List' : '<i class=ic-plus></i>My List'}</button>${m.trailers && m.trailers.length ? '<button class="btn" id="trl">Trailer</button>' : ''}</div>
       <div class="cast">${(m.genres || []).length ? `<b>Genres:</b> ${esc(m.genres.join(', '))}<br>` : ''}${(m.cast || []).length ? `<b>Cast:</b> ${esc(m.cast.slice(0, 6).join(', '))}` : ''}</div>
     </div></div>
-    ${type === 'series' ? `<div class="section epc"><h3>Episodes</h3><div class="seasons" id="seasons"></div><div class="strip"><button class="arrow l"><i class=ic-chevl></i></button><div class="track" id="eplist"></div><button class="arrow r"><i class=ic-chevr></i></button></div><div class="epinfo" id="epinfo"></div></div>` : ''}
+    ${type === 'series' ? `<div class="section epc"><div class="epch"><h3>Episodes</h3>${seasons.length > 12 ? `<button class="sgall" id="sgall">All ${seasons.length} seasons</button>` : ''}</div><div class="seasons" id="seasons"></div><div class="sgrid" id="sgrid" hidden></div><div class="strip"><button class="arrow l"><i class=ic-chevl></i></button><div class="track" id="eplist"></div><button class="arrow r"><i class=ic-chevr></i></button></div><div class="epinfo" id="epinfo"></div></div>` : ''}
     <div id="more"></div><div style="height:60px"></div></div>`;
   $('#back').onclick = () => go(navStack.pop() || 'home');
   trailerIn($('.detail .hero', pg), type, id);
@@ -809,9 +818,11 @@ async function renderDetail(pg, { type, id, play }) {
     $('#eplist').innerHTML = eps.map(v => {
       const isRes = resume && resume.s === v.season && resume.e === v.episode;
       const pr = isRes && resume.dur ? Math.round(resume.pos * 100 / resume.dur) : 0;
-      return `<div class="card nv ep2${isRes ? ' cur' : ''}" data-e="${v.episode}" tabindex="0">${v.thumbnail ? `<img loading="lazy" src="${esc(v.thumbnail)}" onerror="this.remove()">` : ''}<i></i>${isRes ? '<span class="epnow">Resume</span>' : ''}<b class="nt"><small>E${v.episode}</small> ${esc(v.name || v.title || 'Episode ' + v.episode)}</b>${pr ? `<div class="prog"><i style="width:${pr}%"></i></div>` : ''}</div>`;
+      return `<div class="card nv ep2${isRes ? ' cur' : ''}${v.thumbnail ? ' ld' : ''}" data-e="${v.episode}" tabindex="0">${v.thumbnail ? `<img loading="lazy" src="${esc(v.thumbnail)}" onload="this.classList.add('in');this.parentNode.classList.remove('ld')" onerror="this.parentNode.classList.remove('ld');this.remove()">` : ''}<i></i>${isRes ? '<span class="epnow">Resume</span>' : ''}<b class="nt"><small>E${v.episode}</small> ${esc(v.name || v.title || 'Episode ' + v.episode)}</b>${pr ? `<div class="prog"><i style="width:${pr}%"></i></div>` : ''}</div>`;
     }).join('');
     document.querySelectorAll('#seasons button').forEach(b => b.onclick = () => { season = +b.dataset.s; drawSeason(); });
+    const onTab = $('#seasons button.on');
+    if (onTab) { const row = $('#seasons'); row.scrollLeft = Math.max(0, onTab.offsetLeft - row.clientWidth / 2 + onTab.offsetWidth / 2); }
     document.querySelectorAll('#eplist .ep2').forEach(e => {
       const v = eps.find(x => x.episode === +e.dataset.e);
       e.onclick = () => watch({ type, id, name: m.name, season, episode: +e.dataset.e, start: resume && resume.s === season && resume.e === +e.dataset.e ? resume.pos : 0 });
@@ -824,6 +835,17 @@ async function renderDetail(pg, { type, id, play }) {
     if (cur) { t.scrollLeft = Math.max(0, cur.offsetLeft - 40); showInfo(eps.find(x => x.episode === +cur.dataset.e)); }
   };
   if (type === 'series' && seasons.length) drawSeason();
+  // Long-running shows: every season in one grid (episode count, watched share, red underline on the season shown)
+  if ($('#sgall')) $('#sgall').onclick = () => {
+    const gEl = $('#sgrid');
+    if (!gEl.hidden) { gEl.hidden = true; $('#sgall').classList.remove('on'); return; }
+    gEl.innerHTML = seasons.map(sn => {
+      const n = epsOf(sn).length;
+      return `<button data-s="${sn}" class="${sn === season ? 'on' : ''}"><small>Season</small><b>${sn}</b><span>${n} episode${n === 1 ? '' : 's'}</span><i></i></button>`;
+    }).join('');
+    gEl.hidden = false; $('#sgall').classList.add('on');
+    gEl.querySelectorAll('button').forEach(b => b.onclick = () => { season = +b.dataset.s; gEl.hidden = true; $('#sgall').classList.remove('on'); drawSeason(); });
+  };
   $('#dplay').onclick = () => {
     if (type === 'series') { const s = resume && resume.s ? resume.s : season; const e = resume && resume.e ? resume.e : (epsOf(s)[0] || {}).episode || 1; watch({ type, id, name: m.name, season: s, episode: e, start: resume && !resume.next ? resume.pos : 0 }); }
     else watch({ type, id, name: m.name, start: resume ? resume.pos : 0 });
@@ -2875,10 +2897,7 @@ body{--g1:#3a0b12;--g2:#161a2a;background:radial-gradient(ellipse 65% 75% at 82%
 .bbbg{position:absolute;right:0;top:0;width:68%;height:100%;background:center/cover no-repeat;transition:background-image .3s}
 .bbbg{-webkit-mask-image:linear-gradient(90deg,transparent 0,#000 38%),linear-gradient(0deg,transparent 0,#000 42%);-webkit-mask-composite:source-in;mask-image:linear-gradient(90deg,transparent 0,#000 38%),linear-gradient(0deg,transparent 0,#000 42%);mask-composite:intersect}
 .bbbg:after{content:'';position:absolute;inset:0;background:linear-gradient(90deg,rgba(0,0,0,.35),transparent 50%)}
-.epc .seasons{display:flex;flex-direction:row;flex-wrap:wrap;gap:8px;width:auto;margin:4px 0 14px}
-.epc .seasons button{padding:8px 16px;border-radius:20px;background:#ffffff14;color:#ccc;font-size:15px;font-weight:600}
-.epc .seasons button.on{background:#fff;color:#000;font-size:15px}.epc .seasons button:hover{background:#ffffff30;color:#fff}.epc .seasons button.on:hover{background:#fff;color:#000}
-.epc .ep2{width:320px;cursor:pointer}.epc .ep2 .nt{font-size:17px}.epc .ep2 .nt small{color:#ccc;font-weight:700;margin-right:4px}
+/* Series page, layout C refined (6 Dec 2026): one scrolling row of season text tabs with a red underline instead of wrapping pills (50+ seasons filled two rows), softer episode cards that lift, shimmer while a still loads, stills fade in */.epc .seasons{display:flex;flex-direction:row;flex-wrap:nowrap;gap:2px;width:auto;margin:2px -8px 10px;padding:0 8px;overflow-x:auto;scrollbar-width:none;scroll-behavior:smooth}.epc .seasons::-webkit-scrollbar{display:none}.epc .seasons button{position:relative;flex:none;padding:9px 14px 12px;border-radius:999px;background:transparent;color:#8e8e95;font-size:16px;font-weight:500;letter-spacing:.01em;white-space:nowrap;transition:color .18s var(--fof-ease),background-color .18s var(--fof-ease)}.epc .seasons button:after{content:"";position:absolute;left:22%;right:22%;bottom:3px;height:3px;border-radius:3px;background:#E50914;transform:scaleX(0);opacity:0;transition:transform .22s var(--fof-ease),opacity .22s var(--fof-ease)}.epc .seasons button.on{background:transparent;color:#fff;font-size:16px;font-weight:600}.epc .seasons button.on:after{transform:none;opacity:1}.epc .seasons button:hover,.epc .seasons button:focus-visible{background:#ffffff1f;color:#fff}.epc .seasons button.on:hover{background:#ffffff1f;color:#fff}.epch{display:flex;align-items:center;gap:16px}.epch h3{margin-right:0}.sgall{padding:7px 14px;border-radius:999px;background:#ffffff14;box-shadow:inset 0 0 0 1px #ffffff1f;color:#ddd;font-size:14px;font-weight:500;transition:background-color .18s var(--fof-ease),color .18s var(--fof-ease)}.sgall:hover,.sgall.on{background:#fff;color:#0b0b0d}.sgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:14px;margin:4px 0 22px;animation:bgIn .25s var(--fof-ease)}.sgrid button{position:relative;display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:14px 16px 16px;border-radius:12px;background:#ffffff0f;box-shadow:inset 0 0 0 1px #ffffff1a;text-align:left;transition:transform .22s var(--fof-ease),background-color .18s var(--fof-ease)}.sgrid small{color:#8e8e95;font-size:13px}.sgrid b{font-size:28px;font-weight:600;line-height:1.1}.sgrid span{color:#8e8e95;font-size:13px;margin-top:6px}.sgrid i{position:absolute;left:16px;right:16px;bottom:9px;height:3px;border-radius:3px;background:#ffffff1f}.sgrid .on i{background:#E50914}.sgrid button:hover{background:#fff;color:#0b0b0d;transform:scale(1.04)}.sgrid button:hover small,.sgrid button:hover span{color:#55555c}@media (max-width:600px){.sgrid{grid-template-columns:repeat(3,1fr);gap:10px}.sgrid b{font-size:22px}}.epc .ep2{width:320px;cursor:pointer;border-radius:12px;background:#17171b;box-shadow:inset 0 0 0 1px #ffffff14;transition:transform .28s var(--fof-ease),outline-color .18s}.epc .ep2.ld{background:linear-gradient(100deg,#17171b 30%,#232329 50%,#17171b 70%);background-size:220% 100%;animation:shimmer 1.3s linear infinite}.epc .ep2>img:first-child{opacity:0;transition:opacity .35s var(--fof-ease)}.epc .ep2>img.in{opacity:1}.epc .ep2:hover,.epc .ep2:focus{transform:scale(1.05)}.epc .ep2 .nt{font-size:17px}.epc .ep2 .nt small{color:#ccc;font-weight:700;margin-right:4px}
 .epc .ep2.cur{outline-color:#E50914}.epnow{position:absolute;top:10px;left:10px;background:#E50914;color:#fff;font-size:12px;font-weight:800;padding:3px 8px;border-radius:5px}
 .epc .ep2 .prog{position:absolute;left:0;right:0;bottom:0;height:4px;background:#fff4}.epc .ep2 .prog i{display:block;height:100%;background:#E50914}
 .epinfo{max-width:900px;margin:14px 0 0;min-height:92px}.eit{display:flex;gap:14px;align-items:baseline;flex-wrap:wrap}.eit b{font-size:20px}.eit span{color:#aaa;font-size:15px}
@@ -3058,6 +3077,27 @@ h1,h2,h3,.htitle,.bbt,.who h1{letter-spacing:-.022em!important}
 .detail .section{margin-left:64px!important;margin-right:64px!important}.detail .section h3{margin-left:0!important}
 #pl-seek[style*="hidden"]{display:none!important}
 .htitle{font-weight:700!important;font-size:56px!important;line-height:1!important}
+/* 6 Dec 2026 – Movies and TV Shows: genres as text tabs with the red underline (same as the season tabs) */
+.nvgen{gap:2px!important;flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none;padding-top:96px!important}.nvgen::-webkit-scrollbar{display:none}
+.nvgen .nvname{display:none}
+.nvgen button{position:relative;flex:none;background:transparent!important;border:0!important;border-radius:999px!important;padding:9px 16px 12px!important;color:#b4b4ba!important;font-size:17px;font-weight:500!important;transition:color .18s var(--fof-ease),background-color .18s var(--fof-ease)}
+.nvgen button:after{content:"";position:absolute;left:24%;right:24%;bottom:3px;height:3px;border-radius:3px;background:#E50914;transform:scaleX(0);opacity:0;transition:transform .22s var(--fof-ease),opacity .22s var(--fof-ease)}
+.nvgen button.on{color:#fff!important;font-weight:600!important;background:transparent!important}.nvgen button.on:after{transform:none;opacity:1}
+.nvgen button:hover,.nvgen button:focus-visible{background:rgba(255,255,255,.12)!important;color:#fff!important}
+/* 6 Dec 2026 – Who's watching: soft color wash of the focused profile, FOF TV kicker over the title, ring with a gap */
+@property --wash{syntax:"<color>";inherits:true;initial-value:#2a2040}
+.who.wv{--wash:#2a2040;transition:--wash .6s var(--fof-ease);background:#0b0b0d!important}
+.wv .wwall{display:none!important}
+.wv .wshade{background:radial-gradient(ellipse 70% 60% at 50% 45%,color-mix(in srgb,var(--wash) 55%,transparent),color-mix(in srgb,var(--wash) 14%,transparent) 55%,transparent 80%)!important}
+.wv .wordmark{position:relative!important;top:auto!important;left:auto!important;color:rgba(255,255,255,.7)!important;font-size:15px!important;font-weight:600!important;letter-spacing:.2em!important;margin:0 0 8px}
+.wv h1{font-weight:600!important;font-size:46px!important;letter-spacing:-.02em!important}
+.wv .tile .av{transition:transform .32s var(--fof-ease),outline-color .18s;outline:4px solid transparent;outline-offset:7px}
+.wv .tile:hover .av,.wv .tile:focus .av,.wv .tile:focus-visible .av{outline-color:#fff;transform:scale(1.08);box-shadow:none!important}
+.wv .tile .av{margin-bottom:22px}
+.wv .tile .wn{color:#9a9aa0;transition:color .18s}.wv .tile:hover .wn,.wv .tile:focus .wn{color:#fff;font-weight:600}
+.wv .tile:focus{outline:none}
+.wv .wso{background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);border-radius:999px;padding:10px 24px;color:#c9c9cf;letter-spacing:0;text-transform:none}
+@media (max-width: 820px){.nvgen{padding-top:56px!important}.nvgen button{font-size:15px}.wv h1{font-size:30px!important}}
 .meta{color:rgba(255,255,255,.66)!important;font-size:15px!important;font-weight:500;gap:0!important}
 .meta span+span:before{content:'·';margin:0 7px;color:rgba(255,255,255,.4)}
 .desc{color:rgba(255,255,255,.82)!important;font-size:16px!important}

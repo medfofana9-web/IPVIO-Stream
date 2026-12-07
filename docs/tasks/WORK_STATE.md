@@ -1,5 +1,17 @@
 # Work state
 
+## 6 Dec 2026 – series page polish (PR #158, branch claude/series-page-polish)
+- Med picked refined layout C from previews: season text tabs with red underline, text-free TMDB backdrop
+  (`TitleLogos.cleanBackdrop`), glass hero buttons (`HeroButton`, shared with Home), episode cards with lift, shimmer
+  and fade-in, no kind tag on "You Might Also Like" (`PosterCard(kindTag)`), and a season grid for shows with more
+  than 12 seasons (`SeasonGrid`, TV; `#sgrid`, Mac/iPhone).
+- Ran: kotlinc parse of changed files (no syntax errors), node syntax check of app.js, Chromium render of the Mac tabs.
+  CI on 6ec89be: android, ios-compile, desktop-mobile all green. Not run: device.
+- Med picked Home A (full-bleed billboard, `Hero`), Movies A (genre text tabs, `CategoryTab`; `HeroLink` removed) and
+  Profile A (color wash, `FofWelcome`/`ProfileTile`; poster-wall fetch removed there). Mac/iPhone: `.nvgen` tabs with
+  "All", `.wv` wash via `@property --wash`.
+- Next: Med tests on the TV; publish when he is happy.
+
 ## 6 Dec 2026 – daily auto-report run
 - #129 (1.3.320, Fire TV, up 0m, 6/6 samples): `MainActivity.onTrimMemory` → `Mem.trim` → `LiveBundleLogic.clear()` waited
   on the object lock held by `bundle()` while Home bundled all 4,692 channels on `Dispatchers.Default`. The lock now
