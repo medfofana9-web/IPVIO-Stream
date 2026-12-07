@@ -1112,19 +1112,25 @@ private fun ResumeCard(item: Item, se: Pair<Int, Int>?, badge: String?, sub: Str
     }
 }
 
-/** One of the area's lists as an outlined button next to "Genres" in the big picture (Mac look). */
+/** Genre tab on the Movies / TV Shows billboard: text only; the page shown has the red underline, focus adds soft glass. */
 @Composable
-private fun HeroLink(t: HeaderTab) {
+private fun CategoryTab(label: String, selected: Boolean, translate: Boolean = false, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(dpx(4))
-    Box(
-        Modifier.height(dpx(40)).clip(shape)
-            .background(if (f) Color.White else Color(0x99000000))
-            .border(1.dp, if (f) Color.White else Color(0x66FFFFFF), shape)
-            .onFocusChanged { f = it.isFocused }.clickable(onClick = t.onClick)
-            .padding(horizontal = dpx(16)),
-        contentAlignment = Alignment.Center
-    ) { Text(t.label, color = if (f) Color.Black else Color.White, fontSize = spx(17), fontWeight = FontWeight.SemiBold, maxLines = 1) }
+    val shape = RoundedCornerShape(50)
+    val sc by animateFloatAsState(if (f) focusScale(1.06f) else 1f, FocusMotion, label = "cattab")
+    val glass by androidx.compose.animation.animateColorAsState(if (f) Color(0x2EFFFFFF) else Color.Transparent, tween(160), label = "catglass")
+    Column(
+        Modifier.graphicsLayer { scaleX = sc; scaleY = sc }.clip(shape).background(glass)
+            .onFocusChanged { f = it.isFocused }.clickable(onClick = onClick)
+            .padding(start = dpx(16), end = dpx(16), top = dpx(8), bottom = dpx(6))
+            .width(IntrinsicSize.Max),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(label, raw = !translate, color = if (selected || f) Color.White else Color(0xFFB4B4BA), fontSize = spx(18),
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+        Box(Modifier.padding(top = dpx(5)).height(dpx(3)).fillMaxWidth(0.7f).clip(shape)
+            .background(if (selected) Color(0xFFE50914) else Color.Transparent))
+    }
 }
 
 /** Second button in the big picture ("More info" / "To list"): target for Left from "Show all" of the first row. */
@@ -1172,14 +1178,14 @@ private fun Hero(
     // TryBox-style: the header sits above, the picture is a rounded card inset from the edges with the artwork's
     // color glowing softly behind it (one ambient light, no full-bleed picture under the header).
     // Same as the Mac app: a rounded card 18 from the top and 28 from the sides, no glow behind it
-    val cardShape = RoundedCornerShape(dpx(22))
     val cardTop = dpx(18)
     Box(Modifier.fillMaxWidth().height(heroH + dpx(40)).background(Bg).clipToBounds().onFocusChanged { heroHasFocus = it.hasFocus; HeroFocus.has = it.hasFocus; if (it.hasFocus) Billboard.cardFocus = false }) {
         // Performance (Fire TV / onn): glow, halo, picture and gradients are ONE cached layer – painted once per title,
         // then only composited. No shadow and no inner parallax (both forced a full repaint on every scroll frame).
         Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }) {
-            Box(Modifier.fillMaxSize().padding(start = dpx(28), end = dpx(28), top = cardTop, bottom = dpx(10))
-                .clip(cardShape).background(Color(0xFF111111))) {
+            // Cinematic billboard (Med, 6 Dec 2026): the picture runs edge to edge and melts into the page at the left and
+            // bottom, instead of the Mac's inset rounded card
+            Box(Modifier.fillMaxSize().background(Bg)) {
                 Crossfade(item, animationSpec = tween(heroFadeMs), label = "heroBg") { c ->
                     val m = rememberMeta(c)
                     // Light mode: the 780-px picture (a third of the pixels to download and decode)
@@ -1188,37 +1194,22 @@ private fun Hero(
                 // Netflix: the trailer fades in over the picture after a few seconds on the same title (muted, never focused)
                 HeroTrailer(trailerKey, heroHasFocus && atTop, Modifier.fillMaxSize()) { trailerOn = it }
                 // Light shading only where the text sits (bottom left), the picture stays bright
-                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xBF000000), 0.35f to Color(0x59000000), 0.6f to Color.Transparent)))
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Color(0xD9000000))))
+                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Bg.copy(alpha = 0.92f), 0.38f to Bg.copy(alpha = 0.45f), 0.65f to Color.Transparent)))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Bg.copy(alpha = 0.35f), 0.18f to Color.Transparent, 0.6f to Color.Transparent, 1f to Bg)))
             }
         }
         header(Modifier.align(Alignment.TopStart))
-        // Netflix category page: big "Movies" / "TV Shows" with a Genres menu at the top of the picture
-        if (category != null) Row(
-            Modifier.align(Alignment.TopStart).padding(start = dpx(72), top = cardTop + dpx(26)),
-            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dpx(26))
+        // Movies / TV Shows (Med, 6 Dec 2026): genres as text tabs with the same red underline as the season tabs, so the
+        // app speaks one design language. "All" is this page; a genre opens its page; the area's lists follow after a rule.
+        if (category != null) androidx.compose.foundation.lazy.LazyRow(
+            Modifier.align(Alignment.TopStart).fillMaxWidth().padding(top = cardTop + dpx(22)),
+            contentPadding = PaddingValues(start = dpx(64), end = dpx(64)),
+            horizontalArrangement = Arrangement.spacedBy(dpx(2)), verticalAlignment = Alignment.CenterVertically
         ) {
-            Text(raw = true, text = category, color = Color.White, fontSize = spx(44), fontWeight = FontWeight.Bold, letterSpacing = (-0.5).sp)
-            if (genres.isNotEmpty()) {
-                var open by remember { mutableStateOf(false) }
-                var gf by remember { mutableStateOf(false) }
-                Box {
-                    Row(
-                        Modifier.height(dpx(40)).clip(RoundedCornerShape(dpx(4)))
-                            .background(if (gf) Color.White else Color(0x99000000))
-                            .border(1.dp, if (gf) Color.White else Color(0xE6FFFFFF), RoundedCornerShape(dpx(4)))
-                            .onFocusChanged { gf = it.isFocused }.clickable { open = true }
-                            .padding(horizontal = dpx(16)),
-                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dpx(12))
-                    ) {
-                        Text("Genres", color = if (gf) Color.Black else Color.White, fontSize = spx(17), fontWeight = FontWeight.SemiBold)
-                        AppIcon(AIcon.Down, if (gf) Color.Black else Color.White, size = dpx(14))
-                    }
-                    if (open) OptionPopup(genres, -1, { open = false }) { i -> open = false; onGenre(i) }
-                }
-            }
-            // The area's other lists (Categories, Top rated, Recently added, All …) as the same outlined buttons
-            links.forEach { t -> HeroLink(t) }
+            item(key = "all") { CategoryTab("All", true) { onFocusTop() } }
+            items(genres.size) { i -> CategoryTab(genres[i], false) { onGenre(i) } }
+            if (links.isNotEmpty()) item(key = "rule") { Box(Modifier.padding(horizontal = dpx(12)).width(1.dp).height(dpx(22)).background(Color(0x40FFFFFF))) }
+            items(links.size) { i -> CategoryTab(links[i].label, false, translate = true) { links[i].onClick() } }
         }
         Column(
             Modifier.align(Alignment.BottomStart).padding(start = dpx(80), bottom = dpx(if (home) 52 else 42)).widthIn(max = dpx(760)),
@@ -1260,7 +1251,7 @@ private fun Hero(
         }
         if (featured.size > 1) Row(
             Modifier.align(Alignment.BottomEnd).padding(end = dpx(76), bottom = dpx(if (home) 56 else 46)),
-            horizontalArrangement = Arrangement.spacedBy(dpx(12)), verticalAlignment = Alignment.CenterVertically
+            horizontalArrangement = Arrangement.spacedBy(dpx(8)), verticalAlignment = Alignment.CenterVertically
         ) {
             // Active dot fills up until the next change (shows when the picture changes)
             val prog = remember(idx) { androidx.compose.animation.core.Animatable(0f) }
@@ -1271,13 +1262,13 @@ private fun Hero(
             }
             featured.indices.forEach { i ->
                 // 17c: progress only drawn (no rebuild on every frame)
-                if (i == idx) Box(Modifier.width(dpx(40)).height(dpx(8)).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = .3f))) {
+                if (i == idx) Box(Modifier.width(dpx(32)).height(dpx(4)).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = .3f))) {
                     Box(Modifier.fillMaxSize().graphicsLayer {
                         scaleX = if (General.heroSec > 0 && !Lite.on) prog.value.coerceIn(0.08f, 1f) else 1f
                         transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
-                    }.background(Accent1))
+                    }.background(Color.White))
                 }
-                else Box(Modifier.width(dpx(8)).height(dpx(8)).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = .45f)))
+                else Box(Modifier.width(dpx(10)).height(dpx(4)).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = .4f)))
             }
         }
     }

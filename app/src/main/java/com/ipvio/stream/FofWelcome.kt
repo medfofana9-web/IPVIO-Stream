@@ -28,7 +28,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 /**
- * "Who's watching?" (Netflix style): slowly drifting poster wall, Fof TV mark with greeting and time at the top,
+ * "Who's watching?" (Apple TV style since 6 Dec 2026): a soft wash of the focused profile's color, FOF TV kicker over the title,
  * avatar tiles with names, a "+" tile to add a profile and "Manage profiles" (rename, picture, delete). Profiles share the IPTV login; history, favorites and settings are per profile.
  */
 @Composable
@@ -63,35 +63,19 @@ fun FofWelcome(onPick: (Int) -> Unit) {
     FofAccount.init(ctx)
     // The account's profiles and their PIN state (new profiles from other TVs appear here)
     LaunchedEffect(FofAccount.signedInState) { if (FofAccount.signedInState) AccountCloud.refreshPins(ctx) }
-    val wall by produceState(emptyList<String>()) {
-        value = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
-            runCatching {
-                Net.base.newCall(okhttp3.Request.Builder().url("https://v3-cinemeta.strem.io/catalog/movie/top.json").build()).execute().use { r ->
-                    val a = org.json.JSONObject(r.body!!.string()).getJSONArray("metas")
-                    (0 until minOf(a.length(), 24)).mapNotNull { i -> a.getJSONObject(i).optString("id").takeIf { it.startsWith("tt") } }
-                        .map { "https://images.metahub.space/background/medium/$it/img" }
-                }
-            }.getOrDefault(emptyList())
-        }
-    }
-    Box(Modifier.fillMaxSize().background(Color(0xFF0B0D12))) {
-        if (wall.isNotEmpty() && !Lite.on) Column(
-            Modifier.fillMaxSize().graphicsLayer { rotationZ = -6f; scaleX = 1.25f; scaleY = 1.25f; alpha = 0.3f },
-            verticalArrangement = Arrangement.spacedBy(16.dp)
-        ) {
-            wall.chunked(6).forEach { row -> Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-                row.forEach { u -> coil.compose.AsyncImage(u, null, Modifier.weight(1f).aspectRatio(16f / 9f).clip(RoundedCornerShape(12.dp)), contentScale = androidx.compose.ui.layout.ContentScale.Crop) }
-            } }
-        }
-        Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0x8C0B0D12), Color(0xFF0B0D12)), radius = 1500f)))
-        // Top bar: Fof TV mark on the left, greeting and time on the right
-        Row(Modifier.align(Alignment.TopCenter).fillMaxWidth().padding(horizontal = 56.dp, vertical = 36.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("FOF TV", color = Color(0xFFE60023), fontSize = 40.sp, fontWeight = FontWeight.Black, letterSpacing = (-0.5).sp, raw = true)
-            Spacer(Modifier.weight(1f))
-        }
+    // Apple TV look (6 Dec 2026): a soft wash of the focused person's color that glides from one color to the next,
+    // instead of the tilted poster wall. One full-screen color layer, cheap on a Fire TV.
+    var washColor by remember { mutableStateOf(Color(0xFF2A2040)) }
+    val wash by androidx.compose.animation.animateColorAsState(washColor, androidx.compose.animation.core.tween(if (Lite.on) 0 else 600), label = "wash")
+    Box(Modifier.fillMaxSize().background(Color(0xFF0B0B0D))) {
+        Box(Modifier.fillMaxSize().background(Brush.radialGradient(
+            listOf(wash.copy(alpha = 0.55f), wash.copy(alpha = 0.18f), Color.Transparent), radius = 1400f)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.6f to Color.Transparent, 1f to Color(0xCC0B0B0D))))
         Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(if (manage) "Manage Profiles" else "Who's watching?", color = Color.White,
-                fontSize = 58.sp, fontWeight = FontWeight.Bold, raw = true)
+            Text("FOF TV", color = Color(0xB3FFFFFF), fontSize = 16.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 3.sp, raw = true)
+            Spacer(Modifier.height(6.dp))
+            Text(if (manage) "Manage profiles" else "Who's watching?", color = Color.White,
+                fontSize = 46.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-0.5).sp, raw = true)
             // The account this TV is signed in to, as a quiet line under the title
             Spacer(Modifier.height(8.dp))
             // Not signed in: say plainly what is missing (this TV shows nothing from the account until it signs in)
@@ -124,7 +108,8 @@ fun FofWelcome(onPick: (Int) -> Unit) {
                                     if (i == focusIdx) Modifier.focusRequester(first) else Modifier,
                                     kids = Parental.isKids(ctx, p.id),
                                     cont = remember(p.id) { lastWatched(ctx, p.id) },
-                                    onLong = {}
+                                    onLong = {},
+                                    onFocus = { washColor = Color(av.color) }
                                 ) { if (manage) options = p.id else onPick(p.id) }
                             }
                         }
@@ -251,63 +236,62 @@ fun FofWelcome(onPick: (Int) -> Unit) {
 
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun ProfileTile(name: String, avatar: ProfileAvatars.Preset, locked: Boolean, manage: Boolean, small: Boolean, modifier: Modifier, kids: Boolean = false, cont: String? = null, onLong: () -> Unit = {}, onClick: () -> Unit) {
+private fun ProfileTile(name: String, avatar: ProfileAvatars.Preset, locked: Boolean, manage: Boolean, small: Boolean, modifier: Modifier, kids: Boolean = false, cont: String? = null, onLong: () -> Unit = {}, onFocus: () -> Unit = {}, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val s by animateFloatAsState(if (f) 1.08f else 1f, androidx.compose.animation.core.tween(160), label = "pt")
-    // Avatar tile (as on Netflix): focus = white frame and a slight lift; the others are dimmed a little
-    // Round picture; the selected one gets a white ring
+    // Apple TV: one gentle spring lift and a white ring with a small gap; the others stay calm
+    val s by animateFloatAsState(if (f) focusScale(1.1f) else 1f, FocusMotion, label = "pt")
+    val ring by animateFloatAsState(if (f) 1f else 0f, androidx.compose.animation.core.tween(180), label = "ring")
     val shape = CircleShape
+    val d = if (small) 150.dp else 190.dp
     Column(
-        modifier.width(if (small) 190.dp else 250.dp).onFocusChanged { f = it.isFocused }.combinedClickable(onClick = onClick, onLongClick = onLong).graphicsLayer { scaleX = s; scaleY = s },
+        modifier.width(if (small) 190.dp else 240.dp).onFocusChanged { f = it.isFocused; if (it.isFocused) onFocus() }
+            .combinedClickable(onClick = onClick, onLongClick = onLong).graphicsLayer { scaleX = s; scaleY = s },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(Modifier.size(if (small) 150.dp else 200.dp)) {
-            Box(Modifier.fillMaxSize().clip(shape)
-                .border(if (f) 5.dp else 0.dp, if (f) Color.White else Color.Transparent, shape)) {
-                FofAvatar(avatar, Modifier.fillMaxSize(), letterSize = if (small) 56.sp else 76.sp)
-
-            }
+        Box(Modifier.size(d + 16.dp), contentAlignment = Alignment.Center) {
+            Box(Modifier.fillMaxSize().graphicsLayer { alpha = ring }.border(4.dp, Color.White, shape))
+            Box(Modifier.size(d).clip(shape)) { FofAvatar(avatar, Modifier.fillMaxSize(), letterSize = if (small) 56.sp else 72.sp) }
             if (manage) Box(
-                Modifier.align(Alignment.BottomEnd).padding(8.dp).size(38.dp).clip(CircleShape).background(Color(0xE61C1C20)),
+                Modifier.align(Alignment.BottomEnd).padding(12.dp).size(38.dp).clip(CircleShape).background(Color(0xE61C1C20)),
                 contentAlignment = Alignment.Center
             ) { AppIcon(AIcon.Edit, Color.White, size = 18.dp) }
         }
-        Spacer(Modifier.height(18.dp))
-        if (kids) Text("KIDS", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp, raw = true,
-            modifier = Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFE60023)).padding(horizontal = 8.dp, vertical = 2.dp))
-        Text(name, color = if (f) Color.White else Color(0xFF808080),
-            fontSize = if (small) 21.sp else 25.sp,
-            fontWeight = FontWeight.Normal, maxLines = 1, raw = true)
-        // Same as the Mac app: "🔒 PIN" under the name of a locked profile
+        Spacer(Modifier.height(16.dp))
+        if (kids) Text("Kids", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 0.5.sp, raw = true,
+            modifier = Modifier.padding(bottom = 6.dp).clip(RoundedCornerShape(50)).background(Color(0x33FFFFFF)).padding(horizontal = 10.dp, vertical = 2.dp))
+        Text(name, color = if (f) Color.White else Color(0xFF9A9AA0),
+            fontSize = if (small) 21.sp else 24.sp,
+            fontWeight = if (f) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, raw = true)
         if (locked && !manage) Row(Modifier.padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            AppIcon(AIcon.Lock, Color(0xFFD4A017), size = 15.dp)
-            Text("PIN", color = Color(0xFF808080), fontSize = 16.sp, raw = true)
+            AppIcon(AIcon.Lock, Color(0xFF8E8E95), size = 14.dp)
+            Text("PIN", color = Color(0xFF8E8E95), fontSize = 15.sp, raw = true)
         }
-        // What this profile was last watching (same as the Mac and phone)
-        if (cont != null && !manage) Text("Continue: $cont", color = Color(0xFF9A9A9A), fontSize = 14.sp, maxLines = 2, raw = true,
-            textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp))
+        // What this profile was last watching (same as the Mac and phone), shown for the focused profile only
+        if (cont != null && !manage) Text("Continue: $cont", color = Color(0xFF9A9AA0), fontSize = 14.sp, maxLines = 2, raw = true,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center, modifier = Modifier.padding(top = 6.dp).graphicsLayer { alpha = ring })
     }
 }
 
 @Composable
 private fun AddTile(small: Boolean, modifier: Modifier = Modifier, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val s by animateFloatAsState(if (f) 1.08f else 1f, androidx.compose.animation.core.tween(160), label = "pa")
+    val s by animateFloatAsState(if (f) focusScale(1.1f) else 1f, FocusMotion, label = "pa")
+    val d = if (small) 150.dp else 190.dp
     Column(
-        modifier.onFocusChanged { f = it.isFocused }.clickable(onClick = onClick).graphicsLayer { scaleX = s; scaleY = s },
+        modifier.width(if (small) 190.dp else 240.dp).onFocusChanged { f = it.isFocused }.clickable(onClick = onClick).graphicsLayer { scaleX = s; scaleY = s },
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Box(
-            Modifier.size(if (small) 150.dp else 200.dp).clip(CircleShape)
-                .border(if (f) 5.dp else 2.dp, if (f) Color.White else Color(0x40FFFFFF), CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            Box(Modifier.size(if (small) 76.dp else 100.dp).clip(CircleShape).background(if (f) Color.White else Color(0xFF808080)), contentAlignment = Alignment.Center) {
-                Text("+", color = Color(0xFF141414), fontSize = if (small) 52.sp else 66.sp, fontWeight = FontWeight.Bold, raw = true)
-            }
+        Box(Modifier.size(d + 16.dp), contentAlignment = Alignment.Center) {
+            if (f) Box(Modifier.fillMaxSize().border(4.dp, Color.White, CircleShape))
+            Box(
+                Modifier.size(d).clip(CircleShape).background(if (f) Color(0x33FFFFFF) else Color(0x14FFFFFF))
+                    .border(1.dp, Color(0x33FFFFFF), CircleShape),
+                contentAlignment = Alignment.Center
+            ) { Text("+", color = Color.White, fontSize = if (small) 56.sp else 68.sp, fontWeight = FontWeight.Light, raw = true) }
         }
-        Spacer(Modifier.height(18.dp))
-        Text("Add Profile", color = if (f) Color.White else Color(0xFF808080), fontSize = if (small) 21.sp else 25.sp, fontWeight = FontWeight.Normal, raw = true)
+        Spacer(Modifier.height(16.dp))
+        Text("Add profile", color = if (f) Color.White else Color(0xFF9A9AA0), fontSize = if (small) 21.sp else 24.sp,
+            fontWeight = if (f) FontWeight.SemiBold else FontWeight.Normal, raw = true)
     }
 }
 
@@ -316,10 +300,10 @@ private fun OutlinePill(label: String, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(50)
     Box(
-        Modifier.onFocusChanged { f = it.isFocused }.background(if (f) Color.White else Color.Transparent)
-            .border(1.dp, if (f) Color.White else Color(0xFF808080)).clickable(onClick = onClick)
+        Modifier.onFocusChanged { f = it.isFocused }.clip(shape).background(if (f) Color.White else Color(0x14FFFFFF))
+            .border(1.dp, if (f) Color.White else Color(0x33FFFFFF), shape).clickable(onClick = onClick)
             .padding(horizontal = 34.dp, vertical = 12.dp)
-    ) { Text(label.uppercase(), color = if (f) Color.Black else Color(0xFF808080), fontSize = 19.sp, fontWeight = FontWeight.Medium, letterSpacing = 3.sp, raw = true) }
+    ) { Text(label, color = if (f) Color.Black else Color(0xFFC9C9CF), fontSize = 18.sp, fontWeight = FontWeight.Medium, raw = true) }
 }
 
 /** "Good morning" until noon, "Good afternoon" until 6 pm, then "Good evening" (device time). */
