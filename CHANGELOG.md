@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased – series page polish, layout C refined (6 Dec 2026)
+
+- TV, Mac and iPhone: seasons are a single row of text tabs with a red underline under the season shown, instead of
+  filled pills (on the Mac, 50+ seasons wrapped into several rows). The remote focus adds a soft glass capsule.
+- TV: the page uses TMDB's text-free backdrop when there is one, so a show's wordmark painted into the default backdrop
+  no longer appears next to the title logo. The backdrop fades in.
+- TV: hero buttons are soft glass with a hairline edge instead of flat grey; Play/Resume is a little brighter. Only the
+  focused button turns white (Home buttons share this look).
+- TV, Mac and iPhone: episode cards have rounder corners, lift smoothly on focus, shimmer while episode info or the still
+  loads instead of showing a grey box, and stills fade in. Progress bars use the same red as the season underline.
+- TV: "You Might Also Like" posters no longer carry a SERIES/MOVIE tag.
+
 ## Unreleased – problem reports from 5-6 Dec 2026 (#121-#129, #116)
 
 - TV: a memory trim at start could freeze Home for 6 s while the channel list was being grouped by quality in the

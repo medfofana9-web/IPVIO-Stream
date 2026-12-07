@@ -512,7 +512,17 @@ private fun DetailScreenFull(
                         })
                         .background(if (embedded) Color(0xFF111111) else Bg)
                         .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }) {
-                        meta?.backdrop?.let { AsyncImage(if (Lite.on) cardBackdrop(it) else it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter) }
+                        // Text-free backdrop when TMDB has one: the show's wordmark is often painted into the default backdrop,
+                        // which put the title on screen twice next to the logo. Fades in instead of popping in.
+                        val heroCtx = androidx.compose.ui.platform.LocalContext.current
+                        val cleanBg by produceState<String?>(null, meta?.tmdbId) {
+                            value = meta?.takeIf { it.tmdbId > 0 }?.let { TitleLogos.cleanBackdrop(it.tmdbId, it.isTv) }
+                        }
+                        (cleanBg ?: meta?.backdrop)?.let { b ->
+                            val src = if (Lite.on) cardBackdrop(b) else b
+                            val req = remember(src) { coil.request.ImageRequest.Builder(heroCtx).data(src).crossfade(if (Lite.on) 0 else 450).build() }
+                            AsyncImage(req, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopCenter)
+                        }
                         // Trailer fades in over the picture after a few seconds on the page's buttons (muted, never focused)
                         if (showActions) HeroTrailer(meta?.trailerKey, heroFocused, Modifier.fillMaxSize())
                         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xD9000000), 0.4f to Color(0x66000000), 0.65f to Color.Transparent)))
@@ -788,7 +798,7 @@ private fun DetailScreenFull(
                     LazyRow(
                         Modifier.offset(x = (-10).dp),
                         state = seasonRowState,
-                        horizontalArrangement = Arrangement.spacedBy(dpx(10)),
+                        horizontalArrangement = Arrangement.spacedBy(dpx(4)),
                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = dpx(8))
                     ) {
                         items(seasons, key = { it }) { sn ->
@@ -848,7 +858,7 @@ private fun DetailScreenFull(
                                 val last = j == shown.lastIndex
                                 val v = pick(ep)
                                 EpisodeCard(
-                                    ep, metaOf(ep), progress[ResumeLogic.key(ep.season, ep.num)], cardW, cardH,
+                                    ep, metaOf(ep), progress[ResumeLogic.key(ep.season, ep.num)], cardW, cardH, epLoading,
                                     Modifier
                                         .focusRequester(epReq(i))
                                         .onPreviewKeyEvent { ev ->
@@ -903,24 +913,35 @@ private fun DetailScreenFull(
     }
 }
 
-/** Season pill (layout C): "Season N"; the shown season is filled, the remote focus is a white ring around any pill. */
+/**
+ * Season tab (layout C, refined 6 Dec 2026): plain text instead of a filled pill. The shown season is white with a red
+ * underline; the remote focus adds a soft glass capsule and a small lift, so the two are always told apart.
+ */
 @Composable
 private fun SeasonPill(season: Int, selected: Boolean, modifier: Modifier, onFocused: () -> Unit, onDown: () -> Unit, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(50)
-    Box(
-        modifier.clip(shape)
-            .background(if (selected) Color(0xFFEDEDED) else Color(0xFF26262B))
-            .border(if (f) 3.dp else 0.dp, if (f) Color.White else Color.Transparent, shape)
+    val s by androidx.compose.animation.core.animateFloatAsState(if (f) focusScale(1.06f) else 1f, FocusMotion, label = "seasontab")
+    val glass by androidx.compose.animation.animateColorAsState(if (f) Color(0x2EFFFFFF) else Color.Transparent, tween(160), label = "seasonglass")
+    val ink by androidx.compose.animation.animateColorAsState(
+        if (selected || f) Color.White else Color(0xFF8E8E95), tween(160), label = "seasonink")
+    val bar by androidx.compose.animation.core.animateFloatAsState(if (selected) 1f else 0f, tween(220), label = "seasonbar")
+    Column(
+        modifier.graphicsLayer { scaleX = s; scaleY = s }.clip(shape).background(glass)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocused() }
             .onPreviewKeyEvent { ev ->
                 if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionDown) { if (ev.nativeKeyEvent.repeatCount == 0) onDown(); true } else false
             }
             .clickable(onClick = onClick)
-            .padding(horizontal = dpx(22), vertical = dpx(10))
+            .padding(start = dpx(18), end = dpx(18), top = dpx(9), bottom = dpx(7))
+            // Bounded width inside the LazyRow, so the underline can size itself to the label
+            .width(IntrinsicSize.Max),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(raw = true, text = "Season $season", color = if (selected) Color(0xFF111111) else if (f) Color.White else Color(0xFFBDBDBD),
-            fontSize = spx(18), fontWeight = if (selected || f) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+        Text(raw = true, text = "Season $season", color = ink,
+            fontSize = spx(19), fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium, letterSpacing = 0.2.sp, maxLines = 1)
+        Box(Modifier.padding(top = dpx(5)).height(dpx(3)).fillMaxWidth(0.72f)
+            .graphicsLayer { scaleX = bar; alpha = bar }.clip(shape).background(Color(0xFFE50914)))
     }
 }
 
@@ -930,12 +951,14 @@ private fun SeasonPill(season: Int, selected: Boolean, modifier: Modifier, onFoc
  */
 @Composable
 private fun EpisodeCard(ep: Episode, em: EpMeta?, prog: ResumeLogic.EpPos?, w: androidx.compose.ui.unit.Dp, h: androidx.compose.ui.unit.Dp,
-                        modifier: Modifier, onFocus: () -> Unit, onToggleSeen: () -> Unit, onClick: () -> Unit) {
+                        loading: Boolean, modifier: Modifier, onFocus: () -> Unit, onToggleSeen: () -> Unit, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(dpx(8))
+    val shape = RoundedCornerShape(dpx(10))
+    // Same soft spring as every other focus lift on the TV; the white ring stays for clear remote focus
+    val lift by androidx.compose.animation.core.animateFloatAsState(if (f) focusScale(1.05f) else 1f, FocusMotion, label = "epcard")
     Box(
-        modifier.size(w, h).clip(shape).background(Color(0xFF1C1C20))
-            .border(if (f) 3.dp else 0.dp, if (f) Color.White else Color.Transparent, shape)
+        modifier.size(w, h).graphicsLayer { scaleX = lift; scaleY = lift }.clip(shape).background(Color(0xFF17171B))
+            .border(if (f) 3.dp else 1.dp, if (f) Color.White else Color(0x1AFFFFFF), shape)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocus() }
             .favKeys(onToggleSeen)
             .clickable(onClick = onClick)
@@ -945,11 +968,19 @@ private fun EpisodeCard(ep: Episode, em: EpMeta?, prog: ResumeLogic.EpPos?, w: a
             val ctxI = androidx.compose.ui.platform.LocalContext.current
             // No spoilers: an episode not watched yet shows a blurred picture, sharp again once watched
             val hide = FofPrefs.spoilerPics && prog?.done != true
-            val req = remember(still, hide) { coil.request.ImageRequest.Builder(ctxI).data(still).size(if (hide) 32 else 640, if (hide) 18 else 360).build() }
+            val req = remember(still, hide) {
+                coil.request.ImageRequest.Builder(ctxI).data(still).size(if (hide) 32 else 640, if (hide) 18 else 360)
+                    .crossfade(if (Lite.on) 0 else 300).build()
+            }
             AsyncImage(req, null, Modifier.fillMaxSize().then(if (hide && !Lite.on) Modifier.blur(14.dp) else Modifier), contentScale = ContentScale.Crop)
+        } else if (em == null && loading) {
+            // Episode info still loading: a soft shimmer instead of a flat grey box
+            SkeletonBox(Modifier.fillMaxSize(), shape = shape)
         } else Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { BrandMark(Modifier.size(dpx(44)).graphicsLayer { alpha = 0.35f }) }
         Row(
-            Modifier.align(Alignment.BottomStart).fillMaxWidth().background(Color(0xCC000000)).padding(horizontal = dpx(12), vertical = dpx(8)),
+            Modifier.align(Alignment.BottomStart).fillMaxWidth()
+                .background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color(0x99000000), 1f to Color(0xE6000000)))
+                .padding(start = dpx(14), end = dpx(14), top = dpx(26), bottom = dpx(11)),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dpx(8))
         ) {
             Text(raw = true, text = ep.num.toString() + " · " + (em?.name ?: ep.title), color = Color.White, fontSize = spx(16),
@@ -957,8 +988,8 @@ private fun EpisodeCard(ep: Episode, em: EpMeta?, prog: ResumeLogic.EpPos?, w: a
             if (prog?.done == true) AppIcon(AIcon.Check, Color(0xFF46D369), size = dpx(16))
         }
         val frac = if (prog?.done == true) 1f else prog?.fraction ?: 0f
-        if (frac > 0.02f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(dpx(4)).background(Color(0x66808080))) {
-            Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Color(0xFFE60023)))
+        if (frac > 0.02f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(dpx(4)).background(Color(0x40FFFFFF))) {
+            Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Color(0xFFE50914)))
         }
     }
 }
