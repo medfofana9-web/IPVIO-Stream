@@ -1376,6 +1376,8 @@ private fun ApiKeysPage(ctx: Context) {
     val scope = rememberCoroutineScope()
     var tmdb by remember { mutableStateOf(Config.ownTmdb(ctx)) }
     var omdb by remember { mutableStateOf(Config.ownOmdb(ctx)) }
+    var subdl by remember { mutableStateOf(OnlineSubs.subDlKey(ctx)) }
+    var subdlSaved by remember { mutableStateOf(false) }
     var tmdbStatus by remember { mutableStateOf("") }
     var omdbStatus by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
@@ -1390,6 +1392,14 @@ private fun ApiKeysPage(ctx: Context) {
     Field(omdb, { omdb = it; omdbStatus = "" }, "OMDb API-Schlüssel")
     Hint("Kostenlos unter omdbapi.com > API Key (FREE). Danach den Aktivierungslink in der E-Mail anklicken, sonst funktioniert der Schlüssel nicht. Geht auch ohne TMDB-Schlüssel.")
     if (omdbStatus.isNotBlank()) Text(omdbStatus, color = if (omdbStatus == "Schlüssel gültig") Accent2 else Muted, fontSize = 16.sp)
+
+    SectionTitle("SubDL")
+    Field(subdl, { subdl = it; subdlSaved = false }, "SubDL API key", password = true)
+    Hint("Adds a second source for English subtitles. Get your API key from your SubDL account and enter it here.")
+    PillButton(if (subdlSaved) "SubDL settings saved" else "Save SubDL key") {
+        OnlineSubs.setSubDlKey(ctx, subdl)
+        subdlSaved = true
+    }
 
     Hint("Die Schlüssel bleiben nur auf diesem Gerät. Nach dem Eintragen die App einmal neu starten, damit alle Bereiche die Infos laden. Intro- und Abspann-Zeiten kommen von TheIntroDB und brauchen keinen Schlüssel.")
     // Buttons last: text below the last focusable element was cut off at the bottom of the page

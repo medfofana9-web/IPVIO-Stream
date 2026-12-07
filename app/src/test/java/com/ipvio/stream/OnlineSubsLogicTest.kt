@@ -7,6 +7,19 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OnlineSubsLogicTest {
+    @Test fun subDlUsesOnlyEnglishSrtFilesForTheExactEpisode() {
+        val response = """{"status":true,"subtitles":[{"release_name":"Power WEB-DL","fps":"23.976","unpack_files":[
+            {"url":"/subtitle/pack/en1","season":1,"episode":1,"language":"EN","format":"srt","name":"Power.forced.srt"},
+            {"url":"/subtitle/pack/en2","season":1,"episode":2,"language":"EN","format":"srt"},
+            {"url":"/subtitle/pack/es1","season":1,"episode":1,"language":"ES","format":"srt"},
+            {"url":"https://other.example/subtitle/pack/en1","season":1,"episode":1,"language":"EN","format":"srt"}
+        ]}]}"""
+        val tracks = OnlineSubsLogic.parseSubDl(response, 1, 1)
+        assertEquals(listOf("https://dl.subdl.com/subtitle/pack/en1"), tracks.map { it.url })
+        assertTrue(tracks.single().forced)
+        assertFalse(tracks.single().exact)
+    }
+
     @Test fun addressByImdbIdSeasonAndEpisode() {
         assertEquals("https://opensubtitles-v3.strem.io/subtitles/movie/tt0454848.json", OnlineSubsLogic.url("tt0454848", false, 0, 0))
         assertEquals("https://opensubtitles-v3.strem.io/subtitles/series/tt0903747:2:5.json", OnlineSubsLogic.url("tt0903747", true, 2, 5))

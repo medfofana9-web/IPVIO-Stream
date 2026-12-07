@@ -7,6 +7,7 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withContext
 import okhttp3.Request
+import okhttp3.HttpUrl.Companion.toHttpUrl
 import java.io.File
 
 /**
@@ -101,8 +102,42 @@ object OnlineSubs {
         val suffix = generic.removePrefix(OnlineSubsLogic.BASE)
         val alternatives = Stremio.addons.filter { it.subtitles && it.base.startsWith("https://") }
             .map { addon -> async { lookup(addon.base.trimEnd('/') + suffix, trustExact = false) } }
-        (builtIn.await() + alternatives.awaitAll().flatten()).distinctBy { it.url }
+        val subdl = async { subDl(c, imdb, series, season, ep) }
+        (builtIn.await() + alternatives.awaitAll().flatten() + subdl.await()).distinctBy { it.url }
     }
+
+    fun subDlKey(c: Context): String =
+        c.applicationContext.getSharedPreferences("fof_subdl", Context.MODE_PRIVATE).getString("api_key", "").orEmpty()
+
+    fun setSubDlKey(c: Context, key: String) {
+        c.applicationContext.getSharedPreferences("fof_subdl", Context.MODE_PRIVATE).edit().putString("api_key", key.trim()).apply()
+    }
+
+    private suspend fun subDl(c: Context, imdb: String, series: Boolean, season: Int, ep: Int): List<OnlineSubsLogic.Sub> =
+        withContext(Dispatchers.IO) {
+            val key = subDlKey(c)
+            if (key.isBlank()) return@withContext emptyList()
+            val cacheKey = "subdl:${AccountCloudLogic.hash(key)}:$imdb:$season:$ep"
+            synchronized(found) { found[cacheKey] }?.let { return@withContext it }
+            val builder = "https://api.subdl.com/api/v1/subtitles".toHttpUrl().newBuilder()
+                .addQueryParameter("api_key", key).addQueryParameter("imdb_id", imdb)
+                .addQueryParameter("type", if (series) "tv" else "movie")
+                .addQueryParameter("languages", "EN").addQueryParameter("unpack", "1")
+            if (series) builder.addQueryParameter("season_number", season.toString()).addQueryParameter("episode_number", ep.toString())
+            val result = runCatching {
+                subtitleClient.newCall(Request.Builder().url(builder.build()).build()).execute().use { response ->
+                    if (!response.isSuccessful) emptyList()
+                    else response.body?.boundedBytes()?.let {
+                        OnlineSubsLogic.parseSubDl(it.toString(Charsets.UTF_8), if (series) season else null, ep)
+                    }.orEmpty()
+                }
+            }.getOrDefault(emptyList())
+            if (result.isNotEmpty()) synchronized(found) {
+                found[cacheKey] = result
+                if (found.size > LOOKUP_CACHE_SIZE) found.remove(found.keys.first())
+            }
+            result
+        }
 
     private suspend fun lookup(url: String, trustExact: Boolean = true): List<OnlineSubsLogic.Sub> =
         withContext(Dispatchers.IO) {
@@ -210,6 +245,30 @@ object OnlineSubsLogic {
             // "m": how OpenSubtitles matched it, "h" = made for exactly this file (by its fingerprint)
             if (!u.startsWith("https://")) null else Sub(u, l, rel.trim(), fps, exact = trustExact && o.optString("m") == "h", forced = o.optBoolean("foreignPartsOnly") || o.optBoolean("forced") || isForced(rel))
         }
+    }.getOrDefault(emptyList())
+
+    /** Use individual English SRTs and require exact episode metadata for season packs. */
+    internal fun parseSubDl(json: String, season: Int?, episode: Int): List<Sub> = runCatching {
+        val root = org.json.JSONObject(json)
+        if (!root.optBoolean("status")) return emptyList()
+        val records = root.optJSONArray("subtitles") ?: return emptyList()
+        val downloadPath = Regex("""/subtitle/[A-Za-z0-9_-]+/[A-Za-z0-9_-]+""")
+        buildList {
+            for (i in 0 until records.length()) {
+                val record = records.optJSONObject(i) ?: continue
+                val files = record.optJSONArray("unpack_files") ?: continue
+                for (j in 0 until files.length()) {
+                    val file = files.optJSONObject(j) ?: continue
+                    if (!file.optString("format").equals("srt", true) || lang(file.optString("language")) != "en") continue
+                    if (season != null && (file.optInt("season") != season || file.optInt("episode") != episode)) continue
+                    val path = file.optString("url").removePrefix("https://dl.subdl.com")
+                    if (!downloadPath.matches(path)) continue
+                    val release = listOf(record.optString("release_name"), file.optString("release_name"), file.optString("name"))
+                        .filter { it.isNotBlank() }.joinToString(" ")
+                    add(Sub("https://dl.subdl.com$path", "en", release, record.optString("fps").toFloatOrNull() ?: 0f, forced = isForced(release)))
+                }
+            }
+        }.distinctBy { it.url }
     }.getOrDefault(emptyList())
 
     /**
