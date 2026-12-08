@@ -187,7 +187,7 @@ object WatchParty {
     }
 
     /** Host: whether guests may pause, play and skip too. */
-    fun setShared(on: Boolean) {
+    fun setEveryoneControls(on: Boolean) {
         shared = on
         val s = state ?: return
         if (s.host) cast(s.code, JSONObject().put("t", "cfg").put("shared", on))

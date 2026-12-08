@@ -53,7 +53,7 @@ fun WatchPartyPanel(modifier: Modifier, start: suspend () -> String?, startToget
             if (s.host) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
                     PillButton("Start together  3 · 2 · 1", Modifier.focusRequester(first), light = true, raw = true) { startTogether(); onClose() }
-                    SmallPill(if (WatchParty.shared) "Everyone can pause and skip: On" else "Everyone can pause and skip: Off") { WatchParty.setShared(!WatchParty.shared) }
+                    SmallPill(if (WatchParty.shared) "Everyone can pause and skip: On" else "Everyone can pause and skip: Off") { WatchParty.setEveryoneControls(!WatchParty.shared) }
                 }
             } else Text(if (WatchParty.shared) "Pause, play or skip here and every TV does it too." else "Only " + s.hostName.ifBlank { "the host" } + " controls playback.",
                 color = Color(0xB3FFFFFF), fontSize = 15.sp, raw = true)
