@@ -213,6 +213,9 @@ print(len(heads), "reports")
 def worth(name):
     if not name.startswith("perf:"):
         return True
+    # Busy-code sample taken right after a slow screen (FrameStats.flush): always worth keeping
+    if name.startswith("perf: hot "):
+        return True
     m = re.search(r"slow (\d+)%", name)
     return "frozen" in name or (m is not None and int(m.group(1)) >= 25)
 
@@ -228,6 +231,10 @@ def key(r):
     if name.startswith("lag:"):
         return "lag: reports from the TV (double Menu)"
     # One issue per problem: numbers that change every time (frame counts, ms) stay out of the title
+    if name.startswith("perf: hot "):
+        # "perf: hot tab0 busy 61%": filed with that screen's slow-screen issue
+        p = name.split()
+        return "perf: slow screen " + (p[2] if len(p) > 2 else "?")
     if name.startswith("perf:"):
         p = name.split()
         return "perf: slow screen " + (p[1] if len(p) > 1 else "?")

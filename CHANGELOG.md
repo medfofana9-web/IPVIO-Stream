@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased – busy-code samples actually arrive (7 Dec 2026)
+
+- The 8 s main-thread sample taken after a slow screen is sent as one report ("perf: hot tab0 busy N%", busiest code
+  as its details) and `tools/auto_reports.py` keeps it and files it with that screen's slow-screen issue. Before, it
+  went out as 17 one-line reports and the filter dropped every one (no "slow N%"), so no sample ever reached an issue.
+
 ## Unreleased – HdHub and Pengu removed (7 Dec 2026)
 
 - TV, Mac, iPhone and website: the HdHub and Pengu addons are removed for good. Each TV drops them from its addon list
