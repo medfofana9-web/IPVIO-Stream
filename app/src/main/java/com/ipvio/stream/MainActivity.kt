@@ -717,6 +717,10 @@ private fun AppContent() {
         }
     }
     // "Stop" on the phone: close the player
+    // Watch Together invitations reach this TV on every screen (outside the player every 10 s, inside it every 30 s)
+    LaunchedEffect(FofAccount.signedInState, playing == null) {
+        while (FofAccount.signedInState) { Presence.refresh(ctx); kotlinx.coroutines.delay(if (playing == null) 10_000 else 30_000) }
+    }
     LaunchedEffect(RemoteHub.closeTick) { if (RemoteHub.closeTick > 0 && playing != null) playing = null }
     // Test builds only (the receiver is registered there): the journey test opens a tab
     LaunchedEffect(AppNav.testTab) {
@@ -893,6 +897,8 @@ private fun AppContent() {
         if (closeTick > 0 && p == null) key(closeTick) { BlackFade(260) }
         // Genre detection in the background: unobtrusive at the top right, never in the player
         if (p == null && !adding) MetaBadge(Modifier.align(Alignment.TopEnd).padding(top = 16.dp, end = 22.dp))
+        // Watch Together: another profile's invitation, with Join, on any screen outside the player
+        if (p == null && !adding) WatchPartyInvitePopup()
         remindNow?.let { r ->
             ReminderCard(r, Modifier.align(Alignment.TopCenter).padding(top = 24.dp), onClose = { remindNow = null }) {
                 remindNow = null

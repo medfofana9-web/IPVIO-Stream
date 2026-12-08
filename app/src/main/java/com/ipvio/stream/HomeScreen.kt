@@ -539,7 +539,9 @@ fun HomeScreen(
     LaunchedEffect(bbOnState) { snapshotFlow { bbOnState.value }.collect { Billboard.active = it } }
     LaunchedEffect(inSidebar) { if (inSidebar) Billboard.cardFocus = false }
     LaunchedEffect(tab) { Billboard.cardFocus = false; AppGlow.reset() }
-    LaunchedEffect(tab == 0) { while (tab == 0) { Presence.refresh(ctx); kotlinx.coroutines.delay(30_000) } }
+    LaunchedEffect(tab == 0) { while (tab == 0) { Presence.refresh(ctx); kotlinx.coroutines.delay(15_000) } }
+    // After a restart: back into the watch party this TV was in (its title opens again at the host's spot)
+    LaunchedEffect(FofAccount.signedInState) { if (FofAccount.signedInState) WatchParty.resume(ctx) }
     val bbItemState = remember { mutableStateOf<Item?>(Billboard.focused) }
     // 17c: switch only after a short dwell (no big images are loaded while browsing quickly)
     // snapshotFlow instead of LaunchedEffect(Billboard.focused): reading the focused title here recomposed the whole home screen
@@ -636,9 +638,11 @@ fun HomeScreen(
                             else {
                                 item(key = "top") { header(Modifier) }
                                 // Watching now: what the other profiles are playing (Join starts it here at the same spot)
-                                Presence.others.firstOrNull()?.let { w ->
+                                (Presence.others.firstOrNull { it.party.isNotBlank() } ?: Presence.others.firstOrNull())?.let { w ->
                                     if (FofPrefs.cleanLook) item(key = "watchnow") { WatchingNowBanner(w, byId, onResume) }
                                 }
+                                // Watched together lately and not finished: pick it up together
+                                if (FofPrefs.cleanLook && Presence.others.isEmpty()) item(key = "together") { ContinueTogetherBanner(byId, onResume) }
                                 if (FofPrefs.cleanLook) item(key = "tonight") { TonightForUs(byId, onResume) }
                                 // Nuvio look: room at the top for the selected title (info and picture), rows start below it
                                 if (FofPrefs.cleanLook) item(key = "nvspace") { Spacer(Modifier.height(dpx(300))) }

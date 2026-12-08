@@ -27,4 +27,13 @@ class WatchPartyLogicTest {
         assertEquals(0L, WatchPartyLogic.ageMs("2026-12-08T03:10:20+00:00", now))        // TV clock behind
         assertEquals(0L, WatchPartyLogic.ageMs("", now))
     }
+
+    @Test fun smallGapsAreClosedBySpeedNotJumps() {
+        assertEquals(1f, WatchPartyLogic.catchUpSpeed(200), 0f)          // close enough: normal speed
+        assertEquals(1f, WatchPartyLogic.catchUpSpeed(-250), 0f)
+        assertEquals(1.04f, WatchPartyLogic.catchUpSpeed(500), 0.0001f)   // half a second behind: 4 % faster
+        assertEquals(0.96f, WatchPartyLogic.catchUpSpeed(-500), 0.0001f)  // half a second ahead: 4 % slower
+        assertEquals(1.08f, WatchPartyLogic.catchUpSpeed(1_900), 0f)      // capped
+        assertEquals(0.92f, WatchPartyLogic.catchUpSpeed(-1_900), 0f)
+    }
 }

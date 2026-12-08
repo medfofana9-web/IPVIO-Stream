@@ -1052,6 +1052,21 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         val detach = WatchParty.attach(ctx, player, cur.itemId, cur.season, cur.episode)
         onDispose { detach() }
     }
+    // "Continue with Naya": the party opens (and invites) as soon as this title plays
+    LaunchedEffect(cur.itemId, readyOnce) {
+        if (readyOnce && WatchParty.startOnOpen == cur.itemId && WatchParty.state == null) {
+            WatchParty.startOnOpen = null
+            WatchParty.start(ctx, cur.itemId, cur.title, if (cur.season > 0 || cur.episode > 0) Kind.SERIES else Kind.MOVIE,
+                cur.season, cur.episode, false, player.currentPosition, player.isPlaying)
+        }
+    }
+    // Watch Together guest: the host moved to another episode of this show – this TV moves with it
+    LaunchedEffect(WatchParty.epReq) {
+        val r = WatchParty.epReq ?: return@LaunchedEffect
+        WatchParty.epReq = null
+        if (WatchParty.state?.itemId != cur.itemId || (cur.season == r.first && cur.episode == r.second)) return@LaunchedEffect
+        epList.firstOrNull { it.season == r.first && it.num == r.second }?.let { playEpisode(it) }
+    }
     fun recoverLive(isStillInterrupted: () -> Boolean) {
         val delayMs = liveRecovery.nextDelay()
         if (delayMs == null) {
@@ -2575,11 +2590,15 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
 
         // ---------------------------------------------------------------- Watch Together
         WatchPartyOverlay(Modifier.align(Alignment.BottomStart))
+        WatchPartyCountdown(Modifier.align(Alignment.Center))
         if (!cur.live) RecapCard(seriesItem, cur.itemId, cur.season, cur.episode, Modifier.align(Alignment.BottomStart))
         if (partyPanel) WatchPartyPanel(Modifier.align(Alignment.Center), start = {
             WatchParty.start(ctx, cur.itemId, cur.title, if (cur.live) Kind.LIVE else if (cur.season > 0 || cur.episode > 0) Kind.SERIES else Kind.MOVIE,
-                cur.season, cur.episode, cur.live && cur.archive == null, player.currentPosition, player.isPlaying)
-        }) { partyPanel = false }
+                cur.season, cur.episode, cur.live && cur.archive == null, WatchParty.posOf(player, cur.live && cur.archive == null), player.isPlaying)
+        }, startTogether = { WatchParty.startTogether(ctx, player.currentPosition) }, rewind = { WatchParty.rewind(player) },
+            askReady = { WatchParty.askReady(ctx) }) { partyPanel = false }
+        WatchPartyReady(Modifier.align(Alignment.Center))
+        WatchPartyInviteToast(Modifier.align(Alignment.TopCenter))
 
         // ---------------------------------------------------------------- Messages
         // Until the first picture of a movie/episode started from Play: the title's picture stays (no black player,
