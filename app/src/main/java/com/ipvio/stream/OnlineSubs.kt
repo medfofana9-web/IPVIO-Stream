@@ -328,6 +328,9 @@ object OnlineSubsLogic {
     /** Last word after "-" in a scene name ("Inside.Man.2006.720p.HDDVD.x264-SEPTiC" -> "septic"). */
     private fun group(s: String) = Regex("-([A-Za-z0-9]{2,})(?:\\.[a-z0-9]{2,4})?(?:\\s|$)").findAll(s).lastOrNull()?.groupValues?.get(1)?.lowercase()
 
+    /** "septic/hddvd": release group and source of a subtitle's release name, the part that decides its timing. */
+    internal fun releaseKey(name: String): String = listOfNotNull(group(name), source(words(name))).joinToString("/")
+
     /** Accept a translation from the same release group and source when a video hash match is unavailable. */
     internal fun translationCandidates(all: List<Sub>, hint: Hint): List<Sub> {
         val releaseGroup = group(hint.name)

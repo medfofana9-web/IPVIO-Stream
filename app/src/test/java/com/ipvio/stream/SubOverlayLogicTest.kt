@@ -64,4 +64,45 @@ class SubOverlayLogicTest {
         assertEquals(listOf(1_234), SubOverlayLogic.active(c, 1_234 * 3_000L + 1_000, 0, 1.0))
         assertEquals(emptyList<Int>(), SubOverlayLogic.active(c, 1_234 * 3_000L + 2_500, 0, 1.0))
     }
+
+    // Full file: a line every few seconds (some of them the translated Spanish lines); translation file 5.4 s earlier
+    private fun mainCues(): List<SubOverlayLogic.Cue> {
+        // Uneven gaps (1.5-6 s), like real dialogue
+        val r = java.util.Random(42)
+        var t = 10_000L
+        return (0 until 300).map { i -> t += 1_500L + r.nextInt(4_500); SubOverlayLogic.Cue(t, t + 1_400L, "Line $i") }
+    }
+
+    @Test fun translationLinesUpWithTheFullFile() {
+        val main = mainCues()
+        val picked = listOf(12, 13, 40, 41, 42, 150, 151)
+        val extra = picked.map { i -> SubOverlayLogic.Cue(main[i].start - 5_400L, main[i].end - 5_400L, "Translated $i") }
+        val d = SubOverlayLogic.alignTo(main, extra)
+        assertEquals(5_400L, d)
+    }
+
+    @Test fun translationFromAnotherCutIsNotTrusted() {
+        val main = mainCues()
+        // Random spacing that matches nothing in the full file at one common shift
+        val extra = listOf(1_003L, 77_777L, 333_333L, 512_345L, 900_001L).map { SubOverlayLogic.Cue(it, it + 1_500L, "x") }
+        assertEquals(null, SubOverlayLogic.alignTo(main, extra))
+    }
+
+    @Test fun tooFewTranslatedLinesAreNotTrusted() {
+        val main = mainCues()
+        val extra = listOf(SubOverlayLogic.Cue(main[5].start, main[5].end, "a"), SubOverlayLogic.Cue(main[9].start, main[9].end, "b"))
+        assertEquals(null, SubOverlayLogic.alignTo(main, extra))
+    }
+
+    @Test fun randomTranslationsAlmostNeverPass() {
+        val main = mainCues()
+        val rnd = java.util.Random(7)
+        var passed = 0
+        repeat(200) {
+            val n = 4 + rnd.nextInt(8)
+            val extra = (0 until n).map { val t = 10_000L + (rnd.nextDouble() * 1_100_000).toLong(); SubOverlayLogic.Cue(t, t + 1_500L, "x") }.sortedBy { it.start }
+            if (SubOverlayLogic.alignTo(main, extra) != null) passed++
+        }
+        assertTrue("random files accepted: $passed of 200", passed <= 2)
+    }
 }
