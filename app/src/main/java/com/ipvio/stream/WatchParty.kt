@@ -345,7 +345,8 @@ object WatchParty {
 
     private fun keepInStep(player: Player, itemId: String, season: Int, ep: Int) {
         val s = state
-        val follow = s != null && !s.host && !s.live && owns(itemId, season, ep) && countdown == 0 && receivedAt > 0L &&
+        // Not while the automatic subtitle sync listens: it measures the sound at normal speed
+        val follow = s != null && !s.host && !s.live && owns(itemId, season, ep) && countdown == 0 && receivedAt > 0L && !SpeechTap.listening &&
             s.playing && player.isPlaying && System.currentTimeMillis() - receivedAt < 12_000
         if (s == null || !follow) {
             if (s?.host != true && player.playbackParameters.speed != baseSpeed) runCatching { player.setPlaybackSpeed(baseSpeed) }
