@@ -1,11 +1,13 @@
 # Changelog
 
-## Unreleased – start crash fix (8 Dec 2026)
+## Unreleased – start crash fix, smoother Sports opening (8 Dec 2026)
 
 - Fixed: the app could close right at start on Home ("Reading a state that was created after the snapshot was taken" in
   `AppNav.homeSignal`, auto-report on 1.3.345 that held the early-channel promotion). `AppNav` is now created on the
   main thread at start (`StateWarmUp`), before the frame-metrics thread, freeze watch or source check read
   `AppNav.playing`.
+- Sports: the game rows redraw once for all channel lookups that finish within 250 ms instead of once per game (opening
+  Sports rebuilt every visible row once per game; freezes #139, #164-#166). No visible change.
 
 ## Unreleased – Watch Together made solid (8 Dec 2026)
 

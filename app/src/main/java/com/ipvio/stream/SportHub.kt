@@ -111,10 +111,11 @@ class HubCtx(val nav: HubNav, val live: List<Item>, private val onPlay: (Item, L
             chanScope.launch {
                 val r = runCatching { SportWatch.channels(g, live) }.getOrDefault(have ?: emptyList())
                 knownAt[g.key] = System.currentTimeMillis()
-                val changed = known[g.key]?.map { it.id } != r.map { it.id }
+                // No result yet and an empty one are the same for the row (it shows no channel either way)
+                val changed = known[g.key].orEmpty().map { it.id } != r.map { it.id }
                 known[g.key] = r
                 pending.remove(g.key)
-                if (changed) kotlinx.coroutines.withContext(Dispatchers.Main) { chanVersion++ }
+                if (changed) redrawRows()
             }
         }
         return have ?: emptyList()
@@ -123,6 +124,17 @@ class HubCtx(val nav: HubNav, val live: List<Item>, private val onPlay: (Item, L
     private val knownAt = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private val pending = java.util.concurrent.ConcurrentHashMap.newKeySet<String>()
     private var chanVersion by mutableIntStateOf(0)
+    private val redrawQueued = java.util.concurrent.atomic.AtomicBoolean(false)
+    /**
+     * One redraw of the game rows for all results that arrive within 250 ms. Every visible row asks for its channels when
+     * Sports opens, so a redraw per result rebuilt all rows once per game (Sports freezes #139, #164-#166).
+     */
+    private suspend fun redrawRows() {
+        if (!redrawQueued.compareAndSet(false, true)) return
+        kotlinx.coroutines.delay(250)
+        redrawQueued.set(false)
+        kotlinx.coroutines.withContext(Dispatchers.Main) { chanVersion++ }
+    }
     private val chanScope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default)
     /** Remember the open pages (Match Center, Watch Live …): Back from the player returns to exactly there. */
     fun play(ch: Item, list: List<Item>) { HubMemory.keep = nav.stack.toList(); nav.clear(); onPlay(ch, list) }
