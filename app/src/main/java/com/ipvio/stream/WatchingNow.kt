@@ -89,6 +89,42 @@ internal fun WatchingNowBanner(w: Presence.Now, byId: Map<String, Item>, onResum
     }
 }
 
+/** "Continue with Naya": the title last watched in a party; Play opens it at that spot and invites the others again. */
+@Composable
+internal fun ContinueTogetherBanner(byId: Map<String, Item>, onResume: (Entry, Item) -> Unit) {
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    var gone by remember { mutableStateOf(false) }
+    val t = remember(Profiles.active, gone) { if (gone) null else WatchParty.lastTogether(ctx) } ?: return
+    val item = byId[t.itemId] ?: CatalogItems.get(t.itemId) ?: return
+    val shape = RoundedCornerShape(dpx(20))
+    var any by remember { mutableStateOf(false) }
+    Row(
+        Modifier.padding(horizontal = DS.PageX, vertical = dpx(10)).fillMaxWidth().clip(shape).background(Color(0xCC141A26))
+            .border(4.dp, if (any) Color.White else Color.Transparent, shape)
+            .onFocusChanged { any = it.hasFocus }
+            .padding(horizontal = dpx(24), vertical = dpx(18)),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dpx(24))
+    ) {
+        Box(Modifier.width(dpx(210)).height(dpx(118)).clip(RoundedCornerShape(dpx(12))).background(Color(0xFF2A2440))) {
+            val m = rememberMeta(item)
+            val url = m?.backdrop?.let { cardBackdrop(it) } ?: m?.poster?.let { cardPoster(it) }
+            if (url != null) AsyncImage(url, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+        }
+        Column(Modifier.weight(1f)) {
+            Text(raw = true, text = "Continue with " + t.with, color = Color(0xFFCCCCCC), fontSize = spx(17), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(raw = true, text = PresenceLogic.cleanTitle(t.title), color = Color.White, fontSize = spx(34), fontWeight = FontWeight.Black, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val sub = listOfNotNull(if (t.season > 0 || t.ep > 0) "S${t.season} E${t.ep}" else null, "at " + (t.posMs / 60_000) + " min").joinToString(" · ")
+            Text(raw = true, text = sub, color = Color(0xFFBBBBBB), fontSize = spx(18))
+        }
+        val u = if (item.kind == Kind.SERIES) item.episodes.firstOrNull { it.season == t.season && it.num == t.ep }?.url.orEmpty() else item.url
+        BannerButton("▶ Watch together", true) {
+            WatchParty.startOnOpen = item.id
+            onResume(Entry(item.id, t.title, u, t.posMs, 0L, System.currentTimeMillis(), t.season, t.ep), item)
+        }
+        BannerButton("Hide", false) { WatchParty.clearTogether(ctx); gone = true }
+    }
+}
+
 @Composable
 private fun BannerButton(label: String, primary: Boolean, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }

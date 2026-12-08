@@ -641,6 +641,8 @@ fun HomeScreen(
                                 (Presence.others.firstOrNull { it.party.isNotBlank() } ?: Presence.others.firstOrNull())?.let { w ->
                                     if (FofPrefs.cleanLook) item(key = "watchnow") { WatchingNowBanner(w, byId, onResume) }
                                 }
+                                // Watched together lately and not finished: pick it up together
+                                if (FofPrefs.cleanLook && Presence.others.isEmpty()) item(key = "together") { ContinueTogetherBanner(byId, onResume) }
                                 if (FofPrefs.cleanLook) item(key = "tonight") { TonightForUs(byId, onResume) }
                                 // Nuvio look: room at the top for the selected title (info and picture), rows start below it
                                 if (FofPrefs.cleanLook) item(key = "nvspace") { Spacer(Modifier.height(dpx(300))) }

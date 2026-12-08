@@ -20,7 +20,7 @@ import kotlinx.coroutines.launch
 
 /** Player panel: start a party for what is playing, who is watching, shared controls, reactions, leave or end. */
 @Composable
-fun WatchPartyPanel(modifier: Modifier, start: suspend () -> String?, startTogether: () -> Unit, onClose: () -> Unit) {
+fun WatchPartyPanel(modifier: Modifier, start: suspend () -> String?, startTogether: () -> Unit, rewind: () -> Unit, askReady: () -> Unit, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val s = WatchParty.state
@@ -36,8 +36,14 @@ fun WatchPartyPanel(modifier: Modifier, start: suspend () -> String?, startToget
             Text("Everyone on your account sees Join on their Home screen – no code needed. Each TV plays from its own sources, in sync.",
                 color = Color(0xB3FFFFFF), fontSize = 16.sp, raw = true)
             WatchParty.error?.let { Text(it, color = DS.Gold, fontSize = 15.sp, raw = true) }
+            // Invitations from the other profiles: one press joins (this title closes, theirs opens in sync)
+            Presence.others.filter { it.invite.isNotBlank() }.forEach { w ->
+                PillButton("Join " + w.name + " – " + w.title, raw = true) {
+                    if (!busy) { busy = true; scope.launch { WatchParty.join(ctx, w.party); busy = false; onClose() } }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                PillButton(if (busy) "Starting …" else "Start a watch party", Modifier.focusRequester(first), light = true, icon = AIcon.Person, raw = true) {
+                PillButton(if (busy) "Starting …" else "Start and invite", Modifier.focusRequester(first), light = true, icon = AIcon.Person, raw = true) {
                     if (busy) return@PillButton
                     busy = true
                     scope.launch { start(); busy = false }
@@ -52,11 +58,19 @@ fun WatchPartyPanel(modifier: Modifier, start: suspend () -> String?, startToget
             if (WatchParty.waitingFor.isNotEmpty()) Text("Waiting for " + WatchParty.waitingFor.joinToString(", ") + " to load …", color = DS.Gold, fontSize = 15.sp, raw = true)
             if (s.host) {
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PillButton("Start together  3 · 2 · 1", Modifier.focusRequester(first), light = true, raw = true) { startTogether(); onClose() }
+                    PillButton("Send invite", Modifier.focusRequester(first), light = true, raw = true) { WatchParty.sendInvite() }
+                    PillButton("Ready check", raw = true) { askReady(); onClose() }
+                    PillButton("Start together  3 · 2 · 1", raw = true) { startTogether(); onClose() }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    SmallPill("Back 10 s for everyone") { rewind(); onClose() }
                     SmallPill(if (WatchParty.shared) "Everyone can pause and skip: On" else "Everyone can pause and skip: Off") { WatchParty.setEveryoneControls(!WatchParty.shared) }
                 }
-            } else Text(if (WatchParty.shared) "Pause, play or skip here and every TV does it too." else "Only " + s.hostName.ifBlank { "the host" } + " controls playback.",
+            } else {
+                SmallPill("Back 10 s for everyone") { rewind(); onClose() }
+                Text(if (WatchParty.shared) "Pause, play or skip here and every TV does it too." else "Only " + s.hostName.ifBlank { "the host" } + " controls playback.",
                 color = Color(0xB3FFFFFF), fontSize = 15.sp, raw = true)
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 WatchPartyLogicUi.REACTIONS.forEachIndexed { i, r ->
                     SmallPill(r, if (i == 0 && !s.host) Modifier.focusRequester(first) else Modifier) { WatchParty.send(ctx, r) }
@@ -164,6 +178,82 @@ fun JoinPartyDialog(onClose: () -> Unit) {
                     if (e == null) onClose() else err = e
                 }
             }, onClose, minLen = 6, maxLen = 6, raw = true)
+        }
+    }
+}
+
+/** In the player: "Ready?" for guests, "Waiting for … to press Ready" for the host. */
+@Composable
+fun WatchPartyReady(modifier: Modifier) {
+    val ctx = LocalContext.current
+    val s = WatchParty.state ?: return
+    val ask = !s.host && WatchParty.readyAsk
+    val wait = s.host && WatchParty.notReady.isNotEmpty()
+    if (!ask && !wait) return
+    val first = remember { FocusRequester() }
+    LaunchedEffect(ask, wait) { delay(80); runCatching { first.requestFocus() } }
+    val shape = RoundedCornerShape(PT.PanelRadius)
+    Column(modifier.width(520.dp).clip(shape).background(PT.PanelBg).border(1.dp, Color(0x1AFFFFFF), shape).padding(28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+        if (ask) {
+            Text(s.hostName.ifBlank { "The host" } + " asks: ready?", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, raw = true)
+            PillButton("I'm ready", Modifier.focusRequester(first), light = true, raw = true) { WatchParty.sendReady() }
+        } else {
+            Text("Waiting for " + WatchParty.notReady.joinToString(", ") + " to press Ready", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold, raw = true)
+            PillButton("Start now", Modifier.focusRequester(first), light = true, raw = true) { WatchParty.startNow(ctx) }
+        }
+    }
+}
+
+/** In the player, while watching something else: another profile's invitation (open Watch together to join). */
+@Composable
+fun WatchPartyInviteToast(modifier: Modifier) {
+    if (WatchParty.state != null) return
+    val w = Presence.others.firstOrNull { it.invite.isNotBlank() && it.invite !in WatchPartyInvites.dismissed } ?: return
+    var shownFor by remember { mutableStateOf("") }
+    LaunchedEffect(w.invite) { shownFor = w.invite; delay(12_000); WatchPartyInvites.dismissed.add(w.invite) }
+    if (shownFor != w.invite) return
+    Box(modifier.padding(28.dp).clip(RoundedCornerShape(50)).background(Color(0xE6111218)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(50))
+        .padding(horizontal = 20.dp, vertical = 12.dp)) {
+        Text(w.name + " invited you to watch " + w.title + "  ·  open Watch together to join", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, raw = true)
+    }
+}
+
+object WatchPartyInvites {
+    /** Invitations closed with "Not now" (or shown in the player) on this TV, by party and invite time. */
+    val dismissed = mutableStateListOf<String>()
+}
+
+/** Anywhere outside the player: "Med invited you to watch …" with Join (one press) and Not now. */
+@Composable
+fun WatchPartyInvitePopup() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    if (WatchParty.state != null) return
+    val w = Presence.others.firstOrNull { it.invite.isNotBlank() && it.invite !in WatchPartyInvites.dismissed } ?: return
+    var busy by remember(w.invite) { mutableStateOf(false) }
+    var err by remember(w.invite) { mutableStateOf<String?>(null) }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(w.invite) { delay(120); runCatching { first.requestFocus() } }
+    androidx.activity.compose.BackHandler { WatchPartyInvites.dismissed.add(w.invite) }
+    Box(Modifier.fillMaxSize().background(Color(0x99000000)), contentAlignment = Alignment.Center) {
+        Column(Modifier.width(560.dp).glass(RoundedCornerShape(DS.RadiusL), 2).padding(32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+            Text(w.name + " invited you", color = Color(0xB3FFFFFF), fontSize = 17.sp, raw = true)
+            Text(w.title + (if (w.season > 0 || w.ep > 0) "  ·  S" + w.season + " E" + w.ep else ""), color = Color.White, fontSize = 30.sp, fontWeight = FontWeight.ExtraBold, raw = true)
+            Text("Watch together, in sync – either TV can pause, play or skip.", color = Color(0xB3FFFFFF), fontSize = 15.sp, raw = true)
+            err?.let { Text(it, color = DS.Gold, fontSize = 15.sp, raw = true) }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PillButton(if (busy) "Joining …" else "Join " + w.name, Modifier.focusRequester(first), light = true, raw = true) {
+                    if (busy) return@PillButton
+                    busy = true
+                    scope.launch {
+                        val e = WatchParty.join(ctx, w.party)
+                        busy = false
+                        if (e == null) WatchPartyInvites.dismissed.add(w.invite) else err = e
+                    }
+                }
+                PillButton("Not now", raw = true) { WatchPartyInvites.dismissed.add(w.invite) }
+            }
         }
     }
 }

@@ -18,6 +18,16 @@
 - TV: stay in after a restart – a TV that was in a party with its player open in the last 10 minutes rejoins it when
   Home opens; a guest's title opens again at the host's spot.
 - TV: live – guests keep the host's distance from the live edge where the stream can seek.
+- TV: Send invite – a party started from the player (or "Send invite" in its panel) invites the other profiles on the
+  account: their TV shows "Med invited you" with Join on any screen within about 10 s (in the player: a short note, and
+  Join in Watch together). "Not now" closes it; a new invite shows again. The quiet party every playback opens does not
+  invite. (Marker in the unused fof_presence.avatar field, no database change.)
+- TV: Ready check – the host asks, every TV pauses and shows "Ready?"; when everyone pressed I'm ready, 3-2-1 and play.
+  The host can start without waiting.
+- TV: Back 10 s for everyone ("Did you see that?") in the Watch together panel.
+- TV: Continue with … – the title last watched in a party (last 14 days, not finished) shows on Home; Watch together
+  opens it at that spot and invites the others again.
+- Phone remote: pause, play and skips from the phone go through this TV's player, so in a party every TV follows.
 
 ## Unreleased – Watch Together stays connected (7 Dec 2026)
 

@@ -62,6 +62,13 @@ object WatchParty {
     /** Short note over the picture ("Naya paused", "You're the host now"), with the time it was set. */
     var notice by mutableStateOf<Pair<String, Long>?>(null)
         private set
+    /** Guest: the host asked "Ready?" (the player shows a Ready button). */
+    var readyAsk by mutableStateOf(false)
+    /** Host: who has not pressed Ready yet (empty = no ready check running). */
+    var notReady by mutableStateOf<List<String>>(emptyList())
+        private set
+    /** Open the party for this title as soon as its player starts ("Continue with Naya"). */
+    @Volatile var startOnOpen: String? = null
     /** Everyone can pause, play and skip (host's choice, sent to the guests). */
     var shared by mutableStateOf(true)
         private set
@@ -85,7 +92,7 @@ object WatchParty {
     private fun note(text: String) { main.post { notice = text to System.currentTimeMillis() } }
 
     /** Starts a party for what is playing; returns the 6-digit code (or null with [error]). */
-    suspend fun start(c: Context, itemId: String, title: String, kind: Kind, season: Int, ep: Int, live: Boolean, posMs: Long, playing: Boolean): String? = withContext(Dispatchers.IO) {
+    suspend fun start(c: Context, itemId: String, title: String, kind: Kind, season: Int, ep: Int, live: Boolean, posMs: Long, playing: Boolean, quiet: Boolean = false): String? = withContext(Dispatchers.IO) {
         error = null
         app = c.applicationContext
         if (!FofAccount.signedIn) { error = "Sign in to your Fof TV account to start a watch party."; return@withContext null }
@@ -99,6 +106,8 @@ object WatchParty {
                 state = State(code, true, itemId, title, kind.name, season, ep, live, playing, posMs, false, me(), "", myDevice(c), FofAccount.userId.orEmpty())
                 members.clear(); messages.clear(); memberInfo = emptyList(); waits.clear(); waitingFor = emptyList(); heldForWait = false
                 remember(c, code, inPlayer = true)
+                // A party started from the panel invites the other TVs right away (the quiet one does not)
+                inviteAt = if (quiet) 0L else System.currentTimeMillis()
                 Presence.soon()
                 listen(c, code)
                 return@withContext code
@@ -158,7 +167,7 @@ object WatchParty {
         val dev = myDevice(c)
         val heir = if (s.host && !endForAll) memberInfo.firstOrNull { it.device.isNotBlank() && it.device != dev && it.uid.isNotBlank() && it.uid == s.hostUid } else null
         state = null; members.clear(); messages.clear(); memberInfo = emptyList(); Presence.autoParty = false
-        waits.clear(); waitingFor = emptyList(); heldForWait = false; countdown = 0
+        waits.clear(); waitingFor = emptyList(); heldForWait = false; countdown = 0; readyAsk = false; notReady = emptyList(); inviteAt = 0L
         runCatching { ws?.close(1000, null) }; ws = null
         forget(c)
         scope.launch {
@@ -185,6 +194,24 @@ object WatchParty {
         val s = state ?: return
         scope.launch { runCatching { req(c, "POST", "/rest/v1/fof_party_msgs", JSONObject().put("code", s.code).put("name", me()).put("body", body.take(200)).toString(), "return=minimal") } }
     }
+
+    /** Everyone goes back [ms] ("Did you see that?"): this TV seeks, the party follows like any skip. */
+    fun rewind(player: Player, ms: Long = 10_000) { player.seekTo((player.currentPosition - ms).coerceAtLeast(0L)) }
+
+    /** When this TV last sent an invitation for its party (0 = none). */
+    @Volatile private var inviteAt = 0L
+
+    /** "Send invite": the other profiles' TVs on the account show "Med invited you" with Join (within about 15 s). */
+    fun sendInvite() {
+        if (state?.host != true) return
+        Presence.autoParty = false
+        inviteAt = System.currentTimeMillis()
+        Presence.soon()
+        note("Invite sent")
+    }
+
+    /** Invitation marker for the presence row: "invite:<time>" while this TV hosts a party it invited to, else "". */
+    val inviteTag: String get() = if (state?.host == true && inviteAt > 0L) "invite:$inviteAt" else ""
 
     /** Host: whether guests may pause, play and skip too. */
     fun setEveryoneControls(on: Boolean) {
@@ -366,6 +393,7 @@ object WatchParty {
     /** Host: periodic state while playing (from the player's tick); guest: safety net for a silent connection. */
     fun tick(c: Context, player: Player, itemId: String, season: Int, ep: Int) {
         val s = state ?: return
+        if (owns(itemId, season, ep)) saveTogether(c, player, s)
         if (s.host && owns(itemId, season, ep)) {
             if (player.isPlaying && System.currentTimeMillis() - lastPush > (if (s.live) 10_000 else 5_000)) push(c, true, posOf(player, s.live), true)
             remember(c, s.code, inPlayer = true)
@@ -481,16 +509,83 @@ object WatchParty {
                 if (skipped) p.seekTo(pos)
                 if (playing) { heldForWait = false; p.play() } else p.pause()
                 push(c, playing, pos, true)
-                if (name.isNotBlank()) note(if (skipped) "$name skipped" else if (playing) "$name pressed play" else "$name paused")
+                if (name.isNotBlank()) note(if (skipped && pos < s.posMs) "$name went back" else if (skipped) "$name skipped" else if (playing) "$name pressed play" else "$name paused")
             }
             "cfg" -> if (!s.host) shared = m.optBoolean("shared", true)
             "hold" -> if (!s.host) {
                 val a = m.optJSONArray("names")
                 waitingFor = (0 until (a?.length() ?: 0)).map { a!!.optString(it) }.filter { it.isNotBlank() && it != me() }
             }
-            "cd" -> if (!s.host && !s.live) runCountdown(m.optLong("pos"))
+            "cd" -> if (!s.host && !s.live) { readyAsk = false; runCountdown(m.optLong("pos")) }
+            "rq" -> if (!s.host) readyAsk = true
+            "rqx" -> if (!s.host) readyAsk = false
+            "rdy" -> if (s.host) onReady(c, from)
         }
     }
+
+    // ---------------------------------------------------------------- ready check (host asks, everyone presses Ready)
+
+    private val readyFrom = java.util.Collections.synchronizedSet(mutableSetOf<String>())
+
+    /** Host: everyone pauses and gets a Ready button; when all pressed it, 3-2-1 and everyone plays. */
+    fun askReady(c: Context) {
+        val s = state ?: return
+        if (!s.host || s.live) return
+        val p = bound ?: return
+        if (memberInfo.isEmpty()) { startTogether(c, p.currentPosition); return }
+        applyingUntil = System.currentTimeMillis() + 1_500
+        p.pause()
+        push(c, false, p.currentPosition, true)
+        readyFrom.clear()
+        notReady = memberInfo.map { it.name.ifBlank { "another TV" } }.distinct()
+        cast(s.code, JSONObject().put("t", "rq"))
+    }
+
+    /** Guest pressed Ready. */
+    fun sendReady() {
+        val s = state ?: return
+        readyAsk = false
+        cast(s.code, JSONObject().put("t", "rdy"))
+    }
+
+    /** Host: stop waiting for Ready and start now. */
+    fun startNow(c: Context) {
+        notReady = emptyList(); readyFrom.clear()
+        state?.let { if (it.host) cast(it.code, JSONObject().put("t", "rqx")) }
+        bound?.let { startTogether(c, it.currentPosition) }
+    }
+
+    private fun onReady(c: Context, from: String) {
+        if (notReady.isEmpty()) return
+        readyFrom.add(from)
+        val left = memberInfo.filter { it.device !in readyFrom }
+        notReady = left.map { it.name.ifBlank { "another TV" } }.distinct()
+        if (left.isEmpty()) { notReady = emptyList(); readyFrom.clear(); bound?.let { startTogether(c, it.currentPosition) } }
+    }
+
+    // ---------------------------------------------------------------- watched together (Continue with …)
+
+    class Together(val itemId: String, val title: String, val season: Int, val ep: Int, val posMs: Long, val with: String, val at: Long)
+
+    private fun saveTogether(c: Context, player: Player, s: State) {
+        if (s.live) return
+        val others = (if (s.host) members.toList() else listOf(s.hostName) + members).filter { it.isNotBlank() && it != me() }.distinct()
+        if (others.isEmpty() || player.currentPosition < 60_000) return
+        val o = JSONObject().put("item", s.itemId).put("title", s.title).put("s", s.season).put("e", s.ep)
+            .put("pos", player.currentPosition).put("dur", player.duration).put("with", others.joinToString(", ")).put("at", System.currentTimeMillis())
+        Profiles.sp(c, "fof_party_hist").edit().putString("last", o.toString()).apply()
+    }
+
+    /** What this profile last watched in a party (last 14 days, not finished), for "Continue with …" on Home. */
+    fun lastTogether(c: Context): Together? = runCatching {
+        val o = JSONObject(Profiles.sp(c, "fof_party_hist").getString("last", null) ?: return null)
+        val dur = o.optLong("dur")
+        if (System.currentTimeMillis() - o.optLong("at") > 14 * 86_400_000L) return null
+        if (dur > 0 && o.optLong("pos") > dur - 5 * 60_000L) return null
+        Together(o.optString("item"), o.optString("title"), o.optInt("s"), o.optInt("e"), o.optLong("pos"), o.optString("with"), o.optLong("at"))
+    }.getOrNull()
+
+    fun clearTogether(c: Context) { Profiles.sp(c, "fof_party_hist").edit().remove("last").apply() }
 
     /** Realtime broadcast to the other TVs in the party (not stored). */
     private fun cast(code: String, m: JSONObject) {

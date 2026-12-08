@@ -19,7 +19,10 @@ import org.json.JSONObject
  */
 object Presence {
     data class Now(val profileId: String, val name: String, val avatar: String, val itemId: String, val title: String,
-                   val season: Int, val ep: Int, val posMs: Long, val durMs: Long, val img: String, val device: String, val at: Long, val party: String = "")
+                   val season: Int, val ep: Int, val posMs: Long, val durMs: Long, val img: String, val device: String, val at: Long, val party: String = "") {
+        /** Invitation to this profile's party ("" = none); changes with every new invite. */
+        val invite: String get() = if (party.isNotBlank() && avatar.startsWith("invite")) "$party/$avatar" else ""
+    }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var lastBeat = 0L
@@ -54,12 +57,14 @@ object Presence {
                 if (ps != null && ps.host && autoParty && ps.itemId != e.itemId) { WatchParty.leave(app, endForAll = true); autoParty = false }
                 if (WatchParty.state == null) {
                     val kind = if (e.season > 0 || e.ep > 0) Kind.SERIES else Kind.MOVIE
-                    if (WatchParty.start(app, e.itemId, e.title, kind, e.season, e.ep, false, e.pos, true) != null) autoParty = true
+                    if (WatchParty.start(app, e.itemId, e.title, kind, e.season, e.ep, false, e.pos, true, quiet = true) != null) autoParty = true
                 }
                 val party = WatchParty.state?.takeIf { it.host }?.code.orEmpty()
                 val p = Profiles.list.firstOrNull { it.id == Profiles.active }
                 val body = JSONObject().put("profile_id", cid)
-                    .put("name", (p?.let { Profiles.displayName(it) } ?: "").take(40)).put("avatar", "")
+                    .put("name", (p?.let { Profiles.displayName(it) } ?: "").take(40))
+                    // "invite": a party started on purpose; the other TVs show an invitation (the field was unused)
+                    .put("avatar", WatchParty.inviteTag)
                     .put("item_id", e.itemId.take(300)).put("title", PresenceLogic.cleanTitle(e.title).take(200))
                     .put("season", e.season).put("ep", e.ep).put("pos_ms", e.pos).put("dur_ms", e.dur)
                     .put("device", AccountCloud.deviceName(app).take(60)).put("party", party).put("updated_at", PresenceLogic.iso(now))
