@@ -44,20 +44,26 @@ fun WatchPartyPanel(modifier: Modifier, title: String, start: suspend () -> Stri
     val me = Profiles.activeName()
     val inParty = (if (s?.host == true) WatchParty.members.toList() else listOfNotNull(s?.hostName) + WatchParty.members).filter { it.isNotBlank() && it != me }.distinct()
     val online = Presence.others.filter { it.name.isNotBlank() && it.name != me }.distinctBy { it.profileId }
-    val offline = Profiles.list.map { Profiles.displayName(it) }.filter { n -> n != me && n != Profiles.displayName(Profiles.list.firstOrNull { it.id == Profiles.active } ?: Profile(-1, "")) && online.none { it.name == n } }.distinct()
+    // Profiles not online: (name, account profile id). An invite waits for them until they open Fof TV.
+    val offline = Profiles.list.filter { it.id != Profiles.active }.mapNotNull { p ->
+        val n = Profiles.displayName(p)
+        val cid = AccountCloud.cloudId(ctx, p.id)
+        if (n == me || online.any { it.name == n || (cid != null && it.profileId == cid) }) null else n to cid
+    }.distinctBy { it.first }
 
-    fun invite(w: Presence.Now) {
+    fun invite(profileId: String) {
         if (busy) return
         busy = true
         scope.launch {
             if (WatchParty.state == null) start()
-            if (WatchParty.state?.host == true) WatchParty.sendInvite(w.profileId)
+            if (WatchParty.state?.host == true) WatchParty.sendInvite(profileId)
             busy = false
         }
     }
 
     val shape = RoundedCornerShape(28.dp)
-    Column(modifier.padding(28.dp).width(560.dp).clip(shape).background(Color(0xF20E0F14)).border(1.dp, Color(0x14FFFFFF), shape)
+    // TVs crop a few percent of the picture's edges (overscan): the sheet keeps well clear of the right edge
+    Column(modifier.padding(start = 28.dp, top = 40.dp, bottom = 40.dp, end = 72.dp).width(540.dp).clip(shape).background(Color(0xF20E0F14)).border(1.dp, Color(0x14FFFFFF), shape)
         .padding(horizontal = 32.dp, vertical = 30.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text("Watch together", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, raw = true)
         Text(PresenceLogic.cleanTitle(title) + "  ·  " + when {
@@ -85,7 +91,7 @@ fun WatchPartyPanel(modifier: Modifier, title: String, start: suspend () -> Stri
                 joined -> null
                 w.invite.isNotBlank() -> ({ busy = true; scope.launch { WatchParty.join(ctx, w.party); busy = false; onClose() } })
                 s != null && !s.host -> null
-                else -> ({ invite(w) })
+                else -> ({ invite(w.profileId) })
             }
             val label = when {
                 w.invite.isNotBlank() -> "Join"
@@ -97,7 +103,16 @@ fun WatchPartyPanel(modifier: Modifier, title: String, start: suspend () -> Stri
                 if (action != null) SheetButton(label, primary = true, modifier = fm, onClick = action)
             }
         }
-        offline.forEach { n -> PersonRow(n, "Offline", dot = null, dim = true) {} }
+        offline.forEach { (n, cid) ->
+            val invitedAt = cid?.let { WatchParty.invited[it] }
+            val canInvite = cid != null && (s == null || s.host)
+            PersonRow(n, if (invitedAt != null) "Invited · sees it when Fof TV opens" else "Not online · Fof TV closed or not updated yet", dot = null, dim = invitedAt == null) {
+                if (canInvite) {
+                    val fm = if (!firstSet) { firstSet = true; Modifier.focusRequester(first) } else Modifier
+                    SheetButton(if (invitedAt != null) "Invite again" else "Invite", primary = true, modifier = fm) { invite(cid!!) }
+                }
+            }
+        }
         if (online.isEmpty() && offline.isEmpty()) Text("Nobody else on your account is online right now.", color = Color(0x99FFFFFF), fontSize = 15.sp, raw = true)
 
         Spacer(Modifier.height(10.dp))
@@ -146,15 +161,15 @@ fun WatchPartyPanel(modifier: Modifier, title: String, start: suspend () -> Stri
 /** One person in the sheet: initial with a status dot, name, what they are doing, and an action on the right. */
 @Composable
 private fun PersonRow(name: String, status: String, dot: Color?, dim: Boolean, action: @Composable () -> Unit) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).then(if (dim) Modifier.alpha(0.45f) else Modifier),
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-        Box(Modifier.size(48.dp)) {
+        Box(Modifier.size(48.dp).then(if (dim) Modifier.alpha(0.45f) else Modifier)) {
             Box(Modifier.fillMaxSize().clip(CircleShape).background(WatchPartyLogicUi.avatarColor(name)), contentAlignment = Alignment.Center) {
                 Text(name.take(1).uppercase(), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, raw = true)
             }
             if (dot != null) Box(Modifier.align(Alignment.BottomEnd).size(14.dp).clip(CircleShape).background(Color(0xFF0E0F14)).padding(2.5.dp).clip(CircleShape).background(dot))
         }
-        Column(Modifier.weight(1f)) {
+        Column(Modifier.weight(1f).then(if (dim) Modifier.alpha(0.6f) else Modifier)) {
             Text(name, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, raw = true)
             Text(status, color = Color(0x99FFFFFF), fontSize = 14.sp, maxLines = 1, raw = true)
         }

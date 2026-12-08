@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased – Watch together: invite people who are not online, sheet inside the TV's edges (8 Dec 2026)
+
+- TV: a profile that is not online says why it may look offline ("Fof TV closed or not updated yet") and has Invite too:
+  the invitation waits on the host's party and shows when that profile opens Fof TV (on a TV with this version).
+- TV: the sheet keeps 72 dp from the right edge (it ran off TVs that crop the picture's edges).
+
 ## Unreleased – Watch together sheet: see who is online, invite one person (8 Dec 2026)
 
 - TV: Watch together is a sheet on the right (the picture stays visible) that lists the other profiles on the account:
