@@ -106,8 +106,8 @@ object WatchParty {
                 state = State(code, true, itemId, title, kind.name, season, ep, live, playing, posMs, false, me(), "", myDevice(c), FofAccount.userId.orEmpty())
                 members.clear(); messages.clear(); memberInfo = emptyList(); waits.clear(); waitingFor = emptyList(); heldForWait = false
                 remember(c, code, inPlayer = true)
-                // A party started from the panel invites the other TVs right away (the quiet one does not)
-                inviteAt = if (quiet) 0L else System.currentTimeMillis()
+                // Nobody is invited yet: the panel invites one person at a time (or everyone for "Continue with …")
+                inviteAt = 0L; inviteTo.clear(); invited.clear()
                 Presence.soon()
                 listen(c, code)
                 return@withContext code
@@ -167,7 +167,7 @@ object WatchParty {
         val dev = myDevice(c)
         val heir = if (s.host && !endForAll) memberInfo.firstOrNull { it.device.isNotBlank() && it.device != dev && it.uid.isNotBlank() && it.uid == s.hostUid } else null
         state = null; members.clear(); messages.clear(); memberInfo = emptyList(); Presence.autoParty = false
-        waits.clear(); waitingFor = emptyList(); heldForWait = false; countdown = 0; readyAsk = false; notReady = emptyList(); inviteAt = 0L
+        waits.clear(); waitingFor = emptyList(); heldForWait = false; countdown = 0; readyAsk = false; notReady = emptyList(); inviteAt = 0L; inviteTo.clear(); invited.clear()
         runCatching { ws?.close(1000, null) }; ws = null
         forget(c)
         scope.launch {
@@ -200,18 +200,26 @@ object WatchParty {
 
     /** When this TV last sent an invitation for its party (0 = none). */
     @Volatile private var inviteAt = 0L
+    /** Who is invited: profile ids in the account, or "*" for everyone. */
+    private val inviteTo = java.util.Collections.synchronizedSet(linkedSetOf<String>())
+    /** Profile id to the time this TV invited it (for "Invited" in the panel). */
+    val invited = androidx.compose.runtime.mutableStateMapOf<String, Long>()
 
-    /** "Send invite": the other profiles' TVs on the account show "Med invited you" with Join (within about 15 s). */
-    fun sendInvite() {
+    /**
+     * Invite [profileId] (null: everyone on the account): that profile's TV shows "Med invited you" with Join on any
+     * screen within about 10 s.
+     */
+    fun sendInvite(profileId: String? = null) {
         if (state?.host != true) return
         Presence.autoParty = false
+        inviteTo.add(profileId ?: "*")
+        if (profileId != null) invited[profileId] = System.currentTimeMillis()
         inviteAt = System.currentTimeMillis()
         Presence.soon()
-        note("Invite sent")
     }
 
-    /** Invitation marker for the presence row: "invite:<time>" while this TV hosts a party it invited to, else "". */
-    val inviteTag: String get() = if (state?.host == true && inviteAt > 0L) "invite:$inviteAt" else ""
+    /** Invitation marker for the presence row: "invite:<time>:<ids or *>" while this TV hosts a party it invited to. */
+    val inviteTag: String get() = if (state?.host == true && inviteAt > 0L && inviteTo.isNotEmpty()) "invite:$inviteAt:" + synchronized(inviteTo) { inviteTo.joinToString(",") } else ""
 
     /** Host: whether guests may pause, play and skip too. */
     fun setEveryoneControls(on: Boolean) {

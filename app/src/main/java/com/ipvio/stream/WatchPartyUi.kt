@@ -1,6 +1,13 @@
 package com.ipvio.stream
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -18,86 +25,162 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-/** Player panel: start a party for what is playing, who is watching, shared controls, reactions, leave or end. */
+/**
+ * Watch together sheet (people first, 8 Dec 2026): slides in on the right so the picture stays visible. The other
+ * profiles on the account are listed with what they are doing (online, watching something, offline) and an Invite
+ * button each – Invite starts the party when needed and invites only that person. Party controls sit in one quiet row.
+ */
 @Composable
-fun WatchPartyPanel(modifier: Modifier, start: suspend () -> String?, startTogether: () -> Unit, rewind: () -> Unit, askReady: () -> Unit, onClose: () -> Unit) {
+fun WatchPartyPanel(modifier: Modifier, title: String, start: suspend () -> String?, startTogether: () -> Unit, rewind: () -> Unit, askReady: () -> Unit, onClose: () -> Unit) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     val s = WatchParty.state
     var busy by remember { mutableStateOf(false) }
+    var chat by remember { mutableStateOf(false) }
+    var showCode by remember { mutableStateOf(false) }
     val first = remember { FocusRequester() }
-    LaunchedEffect(s?.code) { delay(80); runCatching { first.requestFocus() } }
-    // Same look as the other player panels (player redesign, 27 Nov 2026): opaque dark card, hairline edge
-    val shape = RoundedCornerShape(PT.PanelRadius)
-    Column(modifier.width(620.dp).clip(shape).background(PT.PanelBg).border(1.dp, Color(0x1AFFFFFF), shape).padding(32.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)) {
-        Text("Watch together", color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.ExtraBold, raw = true)
-        if (s == null) {
-            Text("Everyone on your account sees Join on their Home screen – no code needed. Each TV plays from its own sources, in sync.",
-                color = Color(0xB3FFFFFF), fontSize = 16.sp, raw = true)
-            WatchParty.error?.let { Text(it, color = DS.Gold, fontSize = 15.sp, raw = true) }
-            // Invitations from the other profiles: one press joins (this title closes, theirs opens in sync)
-            Presence.others.filter { it.invite.isNotBlank() }.forEach { w ->
-                PillButton("Join " + w.name + " – " + w.title, raw = true) {
-                    if (!busy) { busy = true; scope.launch { WatchParty.join(ctx, w.party); busy = false; onClose() } }
-                }
+    LaunchedEffect(Unit) { Presence.refresh(ctx); delay(120); runCatching { first.requestFocus() } }
+    LaunchedEffect(Unit) { while (true) { delay(5_000); Presence.refresh(ctx) } }
+    val me = Profiles.activeName()
+    val inParty = (if (s?.host == true) WatchParty.members.toList() else listOfNotNull(s?.hostName) + WatchParty.members).filter { it.isNotBlank() && it != me }.distinct()
+    val online = Presence.others.filter { it.name.isNotBlank() && it.name != me }.distinctBy { it.profileId }
+    val offline = Profiles.list.map { Profiles.displayName(it) }.filter { n -> n != me && n != Profiles.displayName(Profiles.list.firstOrNull { it.id == Profiles.active } ?: Profile(-1, "")) && online.none { it.name == n } }.distinct()
+
+    fun invite(w: Presence.Now) {
+        if (busy) return
+        busy = true
+        scope.launch {
+            if (WatchParty.state == null) start()
+            if (WatchParty.state?.host == true) WatchParty.sendInvite(w.profileId)
+            busy = false
+        }
+    }
+
+    val shape = RoundedCornerShape(28.dp)
+    Column(modifier.padding(28.dp).width(560.dp).clip(shape).background(Color(0xF20E0F14)).border(1.dp, Color(0x14FFFFFF), shape)
+        .padding(horizontal = 32.dp, vertical = 30.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text("Watch together", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.SemiBold, raw = true)
+        Text(PresenceLogic.cleanTitle(title) + "  ·  " + when {
+            s == null -> "invite someone to watch with you"
+            inParty.isEmpty() -> "waiting for your guest"
+            else -> "watching with " + inParty.joinToString(", ")
+        }, color = Color(0x99FFFFFF), fontSize = 15.sp, raw = true)
+        WatchParty.error?.let { Text(it, color = DS.Gold, fontSize = 14.sp, raw = true) }
+        if (WatchParty.waitingFor.isNotEmpty()) Text("Waiting for " + WatchParty.waitingFor.joinToString(", ") + " to load", color = DS.Gold, fontSize = 14.sp, raw = true)
+        Spacer(Modifier.height(10.dp))
+
+        // People on the account
+        var firstSet = false
+        online.forEach { w ->
+            val joined = w.name in inParty
+            val invitedAt = WatchParty.invited[w.profileId]
+            val status = when {
+                joined -> "Watching with you"
+                w.invite.isNotBlank() -> "Invited you to " + PresenceLogic.cleanTitle(w.title).ifBlank { "watch" }
+                invitedAt != null && System.currentTimeMillis() - invitedAt < 120_000 -> "Invited · waiting for " + w.name
+                !w.watching -> "Online" + (if (w.device.isNotBlank()) " · " + w.device else "")
+                else -> "Watching " + PresenceLogic.cleanTitle(w.title) + (if (w.season > 0 || w.ep > 0) " S" + w.season + " E" + w.ep else "")
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                PillButton(if (busy) "Starting …" else "Start and invite", Modifier.focusRequester(first), light = true, icon = AIcon.Person, raw = true) {
-                    if (busy) return@PillButton
-                    busy = true
-                    scope.launch { start(); busy = false }
-                }
-                PillButton("Close", raw = true) { onClose() }
+            val action: (() -> Unit)? = when {
+                joined -> null
+                w.invite.isNotBlank() -> ({ busy = true; scope.launch { WatchParty.join(ctx, w.party); busy = false; onClose() } })
+                s != null && !s.host -> null
+                else -> ({ invite(w) })
             }
-        } else {
-            val others = (if (s.host) WatchParty.members.toList() else listOf(s.hostName) + WatchParty.members)
-                .filter { it.isNotBlank() && it != Profiles.activeName() }.distinct()
-            Text(if (others.isEmpty()) "Waiting for someone to join from their Home screen" else "Watching with " + others.joinToString(", "),
-                color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.Bold, raw = true)
-            if (WatchParty.waitingFor.isNotEmpty()) Text("Waiting for " + WatchParty.waitingFor.joinToString(", ") + " to load …", color = DS.Gold, fontSize = 15.sp, raw = true)
-            if (s.host) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    PillButton("Send invite", Modifier.focusRequester(first), light = true, raw = true) { WatchParty.sendInvite() }
-                    PillButton("Ready check", raw = true) { askReady(); onClose() }
-                    PillButton("Start together  3 · 2 · 1", raw = true) { startTogether(); onClose() }
-                }
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    SmallPill("Back 10 s for everyone") { rewind(); onClose() }
-                    SmallPill(if (WatchParty.shared) "Everyone can pause and skip: On" else "Everyone can pause and skip: Off") { WatchParty.setEveryoneControls(!WatchParty.shared) }
-                }
+            val label = when {
+                w.invite.isNotBlank() -> "Join"
+                invitedAt != null -> "Invite again"
+                else -> "Invite"
+            }
+            val fm = if (!firstSet && action != null) { firstSet = true; Modifier.focusRequester(first) } else Modifier
+            PersonRow(w.name, status, dot = if (joined) Color(0xFF3ECF6E) else if (w.watching) Color(0xFFE5A023) else Color(0xFF3ECF6E), dim = false) {
+                if (action != null) SheetButton(label, primary = true, modifier = fm, onClick = action)
+            }
+        }
+        offline.forEach { n -> PersonRow(n, "Offline", dot = null, dim = true) {} }
+        if (online.isEmpty() && offline.isEmpty()) Text("Nobody else on your account is online right now.", color = Color(0x99FFFFFF), fontSize = 15.sp, raw = true)
+
+        Spacer(Modifier.height(10.dp))
+        Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x14FFFFFF)))
+        Spacer(Modifier.height(10.dp))
+
+        // Party controls: one quiet row
+        val ctlFirst = if (!firstSet) { firstSet = true; Modifier.focusRequester(first) } else Modifier
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (s == null) {
+                SheetButton("Invite another account", modifier = ctlFirst) { if (!busy) { busy = true; scope.launch { start(); busy = false; showCode = true } } }
+                SheetButton("Close") { onClose() }
             } else {
-                SmallPill("Back 10 s for everyone") { rewind(); onClose() }
-                Text(if (WatchParty.shared) "Pause, play or skip here and every TV does it too." else "Only " + s.hostName.ifBlank { "the host" } + " controls playback.",
-                color = Color(0xB3FFFFFF), fontSize = 15.sp, raw = true)
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                WatchPartyLogicUi.REACTIONS.forEachIndexed { i, r ->
-                    SmallPill(r, if (i == 0 && !s.host) Modifier.focusRequester(first) else Modifier) { WatchParty.send(ctx, r) }
+                if (s.host) {
+                    SheetButton("Ready check", modifier = ctlFirst) { askReady(); onClose() }
+                    SheetButton("3 · 2 · 1") { startTogether(); onClose() }
                 }
+                SheetButton("Back 10 s", modifier = if (!s.host) ctlFirst else Modifier) { rewind(); onClose() }
+                SheetButton(if (chat) "Hide chat" else "Chat") { chat = !chat }
+                if (s.host && WatchParty.canHandOver(ctx)) SheetButton("Leave") { WatchParty.leave(ctx); onClose() }
+                SheetButton(if (s.host) "End for all" else "Leave") { WatchParty.leave(ctx, endForAll = s.host); onClose() }
             }
-            // Text chat: short messages appear over the picture for everyone in the party
+        }
+        if (s != null && chat) {
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                WatchPartyLogicUi.REACTIONS.forEach { r -> SheetButton(r) { WatchParty.send(ctx, r) } }
+            }
             var msg by remember { mutableStateOf("") }
             val sendMsg = { val t = msg.trim().take(140); if (t.isNotEmpty()) { WatchParty.send(ctx, t); msg = "" } }
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.weight(1f)) { Field(msg, { msg = it.take(140) }, "Say something …", onDone = { sendMsg() }) }
-                PillButton("Send", raw = true) { sendMsg() }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.weight(1f)) { Field(msg, { msg = it.take(140) }, "Say something", onDone = { sendMsg() }) }
+                SheetButton("Send") { sendMsg() }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (s.host && WatchParty.canHandOver(ctx)) {
-                    PillButton("Leave – " + others.firstOrNull().orEmpty().ifBlank { "they" } + " keeps watching", raw = true) { WatchParty.leave(ctx); onClose() }
-                    PillButton("End for everyone", raw = true) { WatchParty.leave(ctx, endForAll = true); onClose() }
-                } else PillButton(if (s.host) "End the party" else "Leave the party", raw = true) { WatchParty.leave(ctx); onClose() }
-                PillButton("Close", raw = true) { onClose() }
-            }
-            if (s.host) Text("Someone on another Fof TV account? They join with code " + s.code.chunked(3).joinToString(" ") + " (profile circle → Join a watch party).",
-                color = Color(0x80FFFFFF), fontSize = 13.sp, raw = true)
         }
+        if (s != null && s.host) {
+            Spacer(Modifier.height(6.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                SheetButton(if (WatchParty.shared) "Everyone controls playback" else "Only you control playback", quiet = true) { WatchParty.setEveryoneControls(!WatchParty.shared) }
+                SheetButton(if (showCode) "Code " + s.code.chunked(3).joinToString(" ") else "Invite another account", quiet = true) { showCode = !showCode }
+            }
+        } else if (s == null && showCode) Text("Starting …", color = Color(0x99FFFFFF), fontSize = 14.sp, raw = true)
+    }
+}
+
+/** One person in the sheet: initial with a status dot, name, what they are doing, and an action on the right. */
+@Composable
+private fun PersonRow(name: String, status: String, dot: Color?, dim: Boolean, action: @Composable () -> Unit) {
+    Row(Modifier.fillMaxWidth().padding(vertical = 8.dp).then(if (dim) Modifier.alpha(0.45f) else Modifier),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+        Box(Modifier.size(48.dp)) {
+            Box(Modifier.fillMaxSize().clip(CircleShape).background(WatchPartyLogicUi.avatarColor(name)), contentAlignment = Alignment.Center) {
+                Text(name.take(1).uppercase(), color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, raw = true)
+            }
+            if (dot != null) Box(Modifier.align(Alignment.BottomEnd).size(14.dp).clip(CircleShape).background(Color(0xFF0E0F14)).padding(2.5.dp).clip(CircleShape).background(dot))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(name, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold, raw = true)
+            Text(status, color = Color(0x99FFFFFF), fontSize = 14.sp, maxLines = 1, raw = true)
+        }
+        action()
+    }
+}
+
+/** Calm pill for the sheet: soft fill at rest, white when focused (the only bright thing on the sheet). */
+@Composable
+private fun SheetButton(label: String, primary: Boolean = false, quiet: Boolean = false, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(50)
+    val scale by animateFloatAsState(if (f) 1.06f else 1f, tween(160), label = "sheetBtn")
+    Box(modifier.graphicsLayer { scaleX = scale; scaleY = scale }.clip(shape)
+        .background(if (f) Color.White else if (primary) Color(0x29FFFFFF) else if (quiet) Color.Transparent else Color(0x14FFFFFF))
+        .onFocusChanged { f = it.isFocused }.trackFocus().clickable(onClick = onClick)
+        .padding(horizontal = if (quiet) 12.dp else 18.dp, vertical = 10.dp)) {
+        Text(label, color = if (f) Color.Black else if (quiet) Color(0xB3FFFFFF) else Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, raw = true)
     }
 }
 
 object WatchPartyLogicUi {
     val REACTIONS = listOf("👍", "😂", "😮", "🔥", "❤️", "👏")
+    private val COLORS = listOf(0xFFD0527A, 0xFF2563EB, 0xFF2E9D5B, 0xFFF08C2B, 0xFF7C4DFF, 0xFF00A3A3)
+    /** The same colour for a name on every TV (as on Home's Watching now). */
+    fun avatarColor(name: String): Color = Color(COLORS[(name.lowercase().hashCode() and 0x7fffffff) % COLORS.size])
 }
 
 /** Over the picture: the party chip and the latest reactions and messages (each for a few seconds). */
@@ -150,7 +233,7 @@ fun JoinPartyDialog(onClose: () -> Unit) {
     var err by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) { Presence.refresh(ctx) }
-    val live = Presence.others.filter { it.party.isNotBlank() }
+    val live = Presence.watchingNow.filter { it.party.isNotBlank() }
     Box(Modifier.fillMaxSize().background(Color(0xE6000000)), contentAlignment = Alignment.Center) {
         Column(Modifier.width(520.dp).glass(RoundedCornerShape(DS.RadiusL), 2).padding(28.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             if (busy) Text("Joining …", color = Color.White, fontSize = 22.sp, raw = true)

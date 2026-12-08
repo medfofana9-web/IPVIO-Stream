@@ -20,8 +20,17 @@ import org.json.JSONObject
 object Presence {
     data class Now(val profileId: String, val name: String, val avatar: String, val itemId: String, val title: String,
                    val season: Int, val ep: Int, val posMs: Long, val durMs: Long, val img: String, val device: String, val at: Long, val party: String = "") {
-        /** Invitation to this profile's party ("" = none); changes with every new invite. */
-        val invite: String get() = if (party.isNotBlank() && avatar.startsWith("invite")) "$party/$avatar" else ""
+        /**
+         * Invitation from this profile's party to the profile on this TV ("" = none); changes with every new invite.
+         * Marker "invite:<time>:<profile ids or *>" (an older "invite:<time>" invites everyone).
+         */
+        val invite: String get() {
+            if (party.isBlank() || !avatar.startsWith("invite")) return ""
+            val to = avatar.split(':').getOrNull(2).orEmpty()
+            return if (to.isEmpty() || to == "*" || (myId != null && myId in to.split(','))) "$party/$avatar" else ""
+        }
+        /** Playing something now (rows without a title are profiles that are only online). */
+        val watching: Boolean get() = itemId.isNotBlank()
     }
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -30,6 +39,35 @@ object Presence {
     @Volatile var autoParty = false
     var others by mutableStateOf<List<Now>>(emptyList())
         private set
+    /** The other profiles that are playing something (the online-only rows left out). */
+    val watchingNow: List<Now> get() = others.filter { it.watching }
+    /** This TV's active profile in the account (to tell which invitations are for it). */
+    @Volatile var myId: String? = null
+        private set
+    @Volatile private var lastOnline = 0L
+
+    /**
+     * Online on this TV without playing (Home, a title page …): a row with no title every 30 s, so Watch together can show
+     * this profile as online and invite it. While something plays, [beat] keeps the row.
+     */
+    fun online(c: Context) {
+        val now = System.currentTimeMillis()
+        if (now - lastOnline < 30_000 || now - lastBeat < 25_000 || !FofAccount.signedIn || !sharing(c)) return
+        lastOnline = now
+        val app = c.applicationContext
+        scope.launch {
+            runCatching {
+                val cid = AccountCloud.cloudId(app, Profiles.active) ?: return@runCatching
+                val t = FofAccount.tokenFor(app) ?: return@runCatching
+                val p = Profiles.list.firstOrNull { it.id == Profiles.active }
+                val body = JSONObject().put("profile_id", cid).put("name", (p?.let { Profiles.displayName(it) } ?: "").take(40))
+                    .put("avatar", WatchParty.inviteTag).put("item_id", "").put("title", "").put("season", 0).put("ep", 0)
+                    .put("pos_ms", 0).put("dur_ms", 0).put("device", AccountCloud.deviceName(app).take(60))
+                    .put("party", WatchParty.state?.takeIf { it.host }?.code.orEmpty()).put("updated_at", PresenceLogic.iso(now))
+                FofAccount.call("POST", "/rest/v1/fof_presence?on_conflict=profile_id", body.toString(), t, "resolution=merge-duplicates,return=minimal")
+            }
+        }
+    }
 
     private fun prefs(c: Context) = Profiles.sp(c, "fof_share")
     fun sharing(c: Context): Boolean = prefs(c).getBoolean("watching", true)
@@ -39,7 +77,7 @@ object Presence {
     }
 
     /** The next resume point is sent at once (a party was just started, so Home on the other TVs shows Join soon). */
-    fun soon() { lastBeat = 0L }
+    fun soon() { lastBeat = 0L; lastOnline = 0L }
 
     /** Called with every saved resume point (about every 5 s while playing); sends at most every 25 s. */
     fun beat(c: Context, e: Entry) {
@@ -92,6 +130,7 @@ object Presence {
         runCatching {
             val t = FofAccount.tokenFor(app) ?: return@runCatching
             val mine = AccountCloud.cloudId(app, Profiles.active)
+            myId = mine
             val since = PresenceLogic.iso(System.currentTimeMillis() - 75_000)
             val (code, res) = FofAccount.call("GET", "/rest/v1/fof_presence?select=*&updated_at=gt." + java.net.URLEncoder.encode(since, "UTF-8") + "&order=updated_at.desc", null, t)
             if (code !in 200..299) return@runCatching

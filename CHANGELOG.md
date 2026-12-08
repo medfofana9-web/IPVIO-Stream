@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased – Watch together sheet: see who is online, invite one person (8 Dec 2026)
+
+- TV: Watch together is a sheet on the right (the picture stays visible) that lists the other profiles on the account:
+  online (with the TV they are on), watching something, invited, watching with you, or offline. Each has its own Invite;
+  Invite starts the party when needed and invites only that person (marker "invite:<time>:<profile ids>"; "*" for
+  everyone, used by Continue with …). An invitation to you shows Join in the same row.
+- TV: online without playing – every 30 s outside the player the TV keeps this profile's presence row (no title), so
+  people on Home show as online. Home's "is watching now" banner and the Join list use only rows with a title.
+- TV: party controls in one quiet row (Ready check, 3 · 2 · 1, Back 10 s, Chat, Leave / End for all); reactions and the
+  message field only with Chat; the code only behind "Invite another account". Calmer type, one bright focused button.
+
 ## Unreleased – Watch Together: every TV controls, real sync, no code (7 Dec 2026)
 
 - TV: any TV in the party can pause, play or skip and every TV does it too (realtime broadcast to the host, which

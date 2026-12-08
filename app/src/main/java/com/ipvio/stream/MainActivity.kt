@@ -719,7 +719,11 @@ private fun AppContent() {
     // "Stop" on the phone: close the player
     // Watch Together invitations reach this TV on every screen (outside the player every 10 s, inside it every 30 s)
     LaunchedEffect(FofAccount.signedInState, playing == null) {
-        while (FofAccount.signedInState) { Presence.refresh(ctx); kotlinx.coroutines.delay(if (playing == null) 10_000 else 30_000) }
+        while (FofAccount.signedInState) {
+            if (playing == null) Presence.online(ctx)
+            Presence.refresh(ctx)
+            kotlinx.coroutines.delay(if (playing == null) 10_000 else 30_000)
+        }
     }
     LaunchedEffect(RemoteHub.closeTick) { if (RemoteHub.closeTick > 0 && playing != null) playing = null }
     // Test builds only (the receiver is registered there): the journey test opens a tab
