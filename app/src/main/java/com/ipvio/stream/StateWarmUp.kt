@@ -12,5 +12,8 @@ object StateWarmUp {
         runCatching { Ambient.on; Lite.on; Look.motion; FofPrefs.cleanLook }
         runCatching { IntroLearn.version }
         runCatching { WatchParty.countdown; WatchPartyInvites.dismissed.size }
+        // Read by the frame metrics thread, the freeze watch and the source check (AppNav.playing) before Home's first
+        // frame: created there, Home crashed reading AppNav.homeSignal (auto-report, 1.3.345, Nav.kt:145)
+        runCatching { AppNav.playing }
     }
 }

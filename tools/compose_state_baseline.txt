@@ -1,6 +1,5 @@
 # Objects with Compose state that existed before tools/check_compose_state.py (not yet in StateWarmUp.kt).
 AppGlow
-AppNav
 AppSettings
 AppUpdate
 AreaSource
