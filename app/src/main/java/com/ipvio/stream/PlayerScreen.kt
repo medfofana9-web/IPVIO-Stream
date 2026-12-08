@@ -1056,8 +1056,8 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
     LaunchedEffect(cur.itemId, readyOnce) {
         if (readyOnce && WatchParty.startOnOpen == cur.itemId && WatchParty.state == null) {
             WatchParty.startOnOpen = null
-            WatchParty.start(ctx, cur.itemId, cur.title, if (cur.season > 0 || cur.episode > 0) Kind.SERIES else Kind.MOVIE,
-                cur.season, cur.episode, false, player.currentPosition, player.isPlaying)
+            if (WatchParty.start(ctx, cur.itemId, cur.title, if (cur.season > 0 || cur.episode > 0) Kind.SERIES else Kind.MOVIE,
+                cur.season, cur.episode, false, player.currentPosition, player.isPlaying) != null) WatchParty.sendInvite()
         }
     }
     // Watch Together guest: the host moved to another episode of this show – this TV moves with it
@@ -2592,7 +2592,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         WatchPartyOverlay(Modifier.align(Alignment.BottomStart))
         WatchPartyCountdown(Modifier.align(Alignment.Center))
         if (!cur.live) RecapCard(seriesItem, cur.itemId, cur.season, cur.episode, Modifier.align(Alignment.BottomStart))
-        if (partyPanel) WatchPartyPanel(Modifier.align(Alignment.Center), start = {
+        if (partyPanel) WatchPartyPanel(Modifier.align(Alignment.CenterEnd), title = cur.title, start = {
             WatchParty.start(ctx, cur.itemId, cur.title, if (cur.live) Kind.LIVE else if (cur.season > 0 || cur.episode > 0) Kind.SERIES else Kind.MOVIE,
                 cur.season, cur.episode, cur.live && cur.archive == null, WatchParty.posOf(player, cur.live && cur.archive == null), player.isPlaying)
         }, startTogether = { WatchParty.startTogether(ctx, player.currentPosition) }, rewind = { WatchParty.rewind(player) },
