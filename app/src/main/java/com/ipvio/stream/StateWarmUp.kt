@@ -11,5 +11,6 @@ object StateWarmUp {
         runCatching { ProfileAvatars.version + AccountCloud.pins.size }
         runCatching { Ambient.on; Lite.on; Look.motion; FofPrefs.cleanLook }
         runCatching { IntroLearn.version }
+        runCatching { WatchParty.countdown; WatchPartyInvites.dismissed.size }
     }
 }
