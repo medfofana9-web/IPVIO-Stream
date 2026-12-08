@@ -1,5 +1,24 @@
 # Changelog
 
+## Unreleased – Watch Together: every TV controls, real sync, no code (7 Dec 2026)
+
+- TV: any TV in the party can pause, play or skip and every TV does it too (realtime broadcast to the host, which
+  applies it and shares the new state). The host can turn this off ("Everyone can pause and skip").
+- TV: guests stay within about a quarter of a second of the host: gaps over 2 s are a seek, smaller gaps are closed by
+  playing up to 8 % faster or slower for a few seconds (no jump, same pitch). Before, gaps under 2.5 s were never fixed.
+- TV: wait for everyone – when a TV is loading, the others pause ("Waiting for Naya …") and all start again together
+  after a 3-2-1 countdown. A TV still loading after 25 s is no longer waited for. The host can also start a 3-2-1 by hand.
+- TV: next episode together – when the host's episode changes, the party moves with it and the guests' players switch.
+- TV: no code on the same account – the player panel says everyone on the account joins from Home; Home checks every
+  15 s (was 30 s) and the party shows up right after it starts; Join a watch party lists the account's parties as
+  one-press buttons above the code pad (codes stay for other accounts). Join works even when the title is not in the
+  guest's playlist.
+- TV: hand off host – when the host leaves and another TV of the same account is in the party, that TV becomes the
+  host and the party goes on ("End for everyone" ends it).
+- TV: stay in after a restart – a TV that was in a party with its player open in the last 10 minutes rejoins it when
+  Home opens; a guest's title opens again at the host's spot.
+- TV: live – guests keep the host's distance from the live edge where the stream can seek.
+
 ## Unreleased – Watch Together stays connected (7 Dec 2026)
 
 - TV: a guest's TV no longer stops following the host partway through a movie. The party's live connection used the

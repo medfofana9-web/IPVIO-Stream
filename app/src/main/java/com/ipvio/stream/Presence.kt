@@ -35,6 +35,9 @@ object Presence {
         if (!on) clear(c)
     }
 
+    /** The next resume point is sent at once (a party was just started, so Home on the other TVs shows Join soon). */
+    fun soon() { lastBeat = 0L }
+
     /** Called with every saved resume point (about every 5 s while playing); sends at most every 25 s. */
     fun beat(c: Context, e: Entry) {
         val now = System.currentTimeMillis()
@@ -45,9 +48,10 @@ object Presence {
             runCatching {
                 val cid = AccountCloud.cloudId(app, Profiles.active) ?: return@runCatching
                 val t = FofAccount.tokenFor(app) ?: return@runCatching
-                // Quiet party for Join (in sync): one per title or episode, only opened by this TV, ended when it changes
+                // Quiet party for Join (in sync): one per title, only opened by this TV, ended when the title changes (the
+                // next episode of the same show keeps the party; the guests move with it)
                 val ps = WatchParty.state
-                if (ps != null && ps.host && autoParty && (ps.itemId != e.itemId || ps.season != e.season || ps.ep != e.ep)) { WatchParty.leave(app); autoParty = false }
+                if (ps != null && ps.host && autoParty && ps.itemId != e.itemId) { WatchParty.leave(app, endForAll = true); autoParty = false }
                 if (WatchParty.state == null) {
                     val kind = if (e.season > 0 || e.ep > 0) Kind.SERIES else Kind.MOVIE
                     if (WatchParty.start(app, e.itemId, e.title, kind, e.season, e.ep, false, e.pos, true) != null) autoParty = true

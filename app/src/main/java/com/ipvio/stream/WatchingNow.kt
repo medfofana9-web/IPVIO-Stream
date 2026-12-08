@@ -67,11 +67,17 @@ internal fun WatchingNowBanner(w: Presence.Now, byId: Map<String, Item>, onResum
             val sub = listOfNotNull(if (w.season > 0 || w.ep > 0) "S${w.season} E${w.ep}" else null, if (left > 0) "$left min left" else null).joinToString(" · ")
             if (sub.isNotBlank()) Text(raw = true, text = sub, color = Color(0xFFBBBBBB), fontSize = spx(18))
         }
-        if (item != null) {
+        val ctx = androidx.compose.ui.platform.LocalContext.current
+        val scope = androidx.compose.runtime.rememberCoroutineScope()
+        if (item == null && w.party.isNotBlank()) {
+            // In sync through the party: the title opens from this TV's own sources even when it is not in the playlist
+            var busy by remember { mutableStateOf(false) }
+            BannerButton(if (busy) "Joining …" else "▶ Join " + w.name, true) {
+                if (!busy) { busy = true; scope.launch { WatchParty.join(ctx, w.party); busy = false } }
+            }
+        } else if (item != null) {
             // The playlist's own address for this episode, so resuming does not go to the add-ons first
             val u = if (item.kind == Kind.SERIES) item.episodes.firstOrNull { it.season == w.season && it.num == w.ep }?.url.orEmpty() else item.url
-            val ctx = androidx.compose.ui.platform.LocalContext.current
-            val scope = androidx.compose.runtime.rememberCoroutineScope()
             // Join = enter her quiet watch party: the title opens here and pause / seek follow each other
             BannerButton("▶ Join " + w.name, true) {
                 val resume = { onResume(Entry(item.id, w.title, u, w.posMs, w.durMs, System.currentTimeMillis(), w.season, w.ep), item) }
