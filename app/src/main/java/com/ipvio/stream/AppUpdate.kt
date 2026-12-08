@@ -47,9 +47,11 @@ object AppUpdate {
 
     /**
      * Update channel. New builds reach the early channel first; after 24 hours without problems they become the
-     * latest release, which everybody else gets. Default: early on the family owner's TV, latest everywhere else.
+     * latest release, which everybody else gets. Default (8 Dec 2026): early on every TV signed in to the account or the
+     * household, so TVs that watch together run the same version; latest on TVs without an account. A choice made in
+     * Settings stays.
      */
-    fun early(c: Context): Boolean = if (prefs(c).contains("early")) prefs(c).getBoolean("early", false) else FofAccount.member?.owner == true
+    fun early(c: Context): Boolean = if (prefs(c).contains("early")) prefs(c).getBoolean("early", false) else FofAccount.signedIn
     fun setEarly(c: Context, on: Boolean) = prefs(c).edit().putBoolean("early", on).putLong("last_start", 0L).apply()
     fun setUrl(c: Context, v: String) = prefs(c).edit().putString("url", v.trim()).apply()
 

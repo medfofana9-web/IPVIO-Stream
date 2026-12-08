@@ -722,7 +722,7 @@ private fun AppContent() {
         while (FofAccount.signedInState) {
             if (playing == null) Presence.online(ctx)
             Presence.refresh(ctx)
-            kotlinx.coroutines.delay(if (playing == null) 10_000 else 30_000)
+            kotlinx.coroutines.delay(10_000)
         }
     }
     LaunchedEffect(RemoteHub.closeTick) { if (RemoteHub.closeTick > 0 && playing != null) playing = null }

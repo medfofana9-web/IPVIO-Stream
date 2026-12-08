@@ -1,0 +1,32 @@
+name: Watch party test
+
+# The same end-to-end Watch Together check the release runs (release.yml, job watch-party), for pull requests that
+# touch Watch Together or presence, and by hand.
+on:
+  pull_request:
+    paths:
+      - 'app/src/main/java/com/ipvio/stream/WatchParty*.kt'
+      - 'app/src/main/java/com/ipvio/stream/Presence.kt'
+      - '.github/scripts/watch_party_check.py'
+      - 'docs/supabase/party.sql'
+      - 'docs/supabase/presence.sql'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  watch-party:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Watch party check
+        env:
+          FOF_SUPABASE_SERVICE_KEY: ${{ secrets.FOF_SUPABASE_SERVICE_KEY }}
+        run: |
+          pip install --quiet websockets==13.1
+          python3 .github/scripts/watch_party_check.py

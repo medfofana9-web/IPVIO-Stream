@@ -73,6 +73,7 @@ fun WatchPartyPanel(modifier: Modifier, title: String, start: suspend () -> Stri
         }, color = Color(0x99FFFFFF), fontSize = 15.sp, raw = true)
         WatchParty.error?.let { Text(it, color = DS.Gold, fontSize = 14.sp, raw = true) }
         if (WatchParty.waitingFor.isNotEmpty()) Text("Waiting for " + WatchParty.waitingFor.joinToString(", ") + " to load", color = DS.Gold, fontSize = 14.sp, raw = true)
+        if (WatchParty.outdated.isNotEmpty()) Text(WatchParty.outdated.joinToString(", ") + "'s TV has an older Fof TV. Update it from the bell for the best sync.", color = DS.Gold, fontSize = 14.sp, raw = true)
         Spacer(Modifier.height(10.dp))
 
         // People on the account
@@ -223,7 +224,10 @@ fun WatchPartyOverlay(modifier: Modifier) {
         if (others.isNotEmpty()) Row(Modifier.clip(RoundedCornerShape(50)).background(Color(0xAA000000)).padding(horizontal = 16.dp, vertical = 8.dp),
             verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Watching with " + others.joinToString(", "), color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, raw = true)
-            Text("● in sync", color = Color(0xFF7BE39A), fontSize = 14.sp, raw = true)
+            val st = WatchParty.syncStatus.ifBlank { "In sync" }
+            val good = st == "In sync" || st.startsWith("Paused") || st.startsWith("Starting")
+            Box(Modifier.size(8.dp).clip(CircleShape).background(if (good) Color(0xFF3ECF6E) else if (st.startsWith("Reconnect")) Color(0xFFE5484D) else Color(0xFFE5A023)))
+            Text(st, color = Color(0xCCFFFFFF), fontSize = 14.sp, raw = true)
         } else if (!(s.host && Presence.autoParty)) Box(Modifier.clip(RoundedCornerShape(50)).background(Color(0x99111218)).padding(horizontal = 14.dp, vertical = 6.dp)) {
             Text("Watch party " + s.code + "  ·  " + (WatchParty.members.size + 1) + " watching", color = Color(0xCCFFFFFF), fontSize = 14.sp, raw = true)
         }
@@ -332,7 +336,16 @@ fun WatchPartyInvitePopup() {
     var busy by remember(w.invite) { mutableStateOf(false) }
     var err by remember(w.invite) { mutableStateOf<String?>(null) }
     val first = remember { FocusRequester() }
-    LaunchedEffect(w.invite) { delay(120); runCatching { first.requestFocus() } }
+    LaunchedEffect(w.invite) {
+        // This TV asked them to watch together: their invitation is the answer, join without asking again
+        if (WatchParty.askedRecently(w.profileId)) {
+            busy = true
+            val e = WatchParty.join(ctx, w.party)
+            busy = false
+            if (e == null) WatchPartyInvites.dismissed.add(w.invite) else err = e
+        }
+        delay(120); runCatching { first.requestFocus() }
+    }
     androidx.activity.compose.BackHandler { WatchPartyInvites.dismissed.add(w.invite) }
     Box(Modifier.fillMaxSize().background(Color(0x99000000)), contentAlignment = Alignment.Center) {
         Column(Modifier.width(560.dp).glass(RoundedCornerShape(DS.RadiusL), 2).padding(32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
@@ -352,6 +365,38 @@ fun WatchPartyInvitePopup() {
                 }
                 PillButton("Not now", raw = true) { WatchPartyInvites.dismissed.add(w.invite) }
             }
+        }
+    }
+}
+
+/** In the player: someone asked to watch together with you ("Let Med join" invites them into this title's party). */
+@Composable
+fun WatchPartyAskCard(modifier: Modifier, start: suspend () -> String?) {
+    val scope = rememberCoroutineScope()
+    val w = Presence.others.firstOrNull { it.ask.isNotBlank() && it.ask !in WatchPartyInvites.dismissed } ?: return
+    if (WatchParty.state != null && WatchParty.state?.host != true) return
+    if (w.name in WatchParty.members) return
+    var busy by remember(w.ask) { mutableStateOf(false) }
+    val first = remember { FocusRequester() }
+    LaunchedEffect(w.ask) { delay(120); runCatching { first.requestFocus() }; delay(30_000); WatchPartyInvites.dismissed.add(w.ask) }
+    androidx.activity.compose.BackHandler { WatchPartyInvites.dismissed.add(w.ask) }
+    val shape = RoundedCornerShape(28.dp)
+    Column(modifier.padding(40.dp).width(520.dp).clip(shape).background(Color(0xF20E0F14)).border(1.dp, Color(0x14FFFFFF), shape).padding(28.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text(w.name + " wants to watch with you", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.SemiBold, raw = true)
+        Text("Their TV opens this at your spot, in sync. Either of you can pause or skip.", color = Color(0x99FFFFFF), fontSize = 15.sp, raw = true)
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            SheetButton(if (busy) "Letting " + w.name + " in …" else "Let " + w.name + " join", primary = true, modifier = Modifier.focusRequester(first)) {
+                if (busy) return@SheetButton
+                busy = true
+                scope.launch {
+                    if (WatchParty.state == null) start()
+                    if (WatchParty.state?.host == true) WatchParty.sendInvite(w.profileId)
+                    WatchPartyInvites.dismissed.add(w.ask)
+                    busy = false
+                }
+            }
+            SheetButton("Not now") { WatchPartyInvites.dismissed.add(w.ask) }
         }
     }
 }
