@@ -2599,6 +2599,10 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
             askReady = { WatchParty.askReady(ctx) }) { partyPanel = false }
         WatchPartyReady(Modifier.align(Alignment.Center))
         WatchPartyInviteToast(Modifier.align(Alignment.TopCenter))
+        WatchPartyAskCard(Modifier.align(Alignment.BottomEnd)) {
+            WatchParty.start(ctx, cur.itemId, cur.title, if (cur.live) Kind.LIVE else if (cur.season > 0 || cur.episode > 0) Kind.SERIES else Kind.MOVIE,
+                cur.season, cur.episode, cur.live && cur.archive == null, WatchParty.posOf(player, cur.live && cur.archive == null), player.isPlaying)
+        }
 
         // ---------------------------------------------------------------- Messages
         // Until the first picture of a movie/episode started from Play: the title's picture stays (no black player,

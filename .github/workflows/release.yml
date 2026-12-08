@@ -12,7 +12,24 @@ permissions:
   contents: write
 
 jobs:
+  # Watch Together end to end against the account service (two signed-in sessions = two TVs). A failure stops the release.
+  watch-party:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Watch party check
+        env:
+          FOF_SUPABASE_SERVICE_KEY: ${{ secrets.FOF_SUPABASE_SERVICE_KEY }}
+        run: |
+          pip install --quiet websockets==13.1
+          python3 .github/scripts/watch_party_check.py
+
   release:
+    needs: watch-party
     runs-on: ubuntu-latest
     env:
       FOF_VERSION_CODE: ${{ github.run_number }}0

@@ -29,6 +29,12 @@ object Presence {
             val to = avatar.split(':').getOrNull(2).orEmpty()
             return if (to.isEmpty() || to == "*" || (myId != null && myId in to.split(','))) "$party/$avatar" else ""
         }
+        /** This profile asks the profile on this TV to watch together ("" = no). */
+        val ask: String get() {
+            if (!avatar.startsWith("ask:")) return ""
+            val to = avatar.split(':').getOrNull(2).orEmpty()
+            return if (myId != null && to == myId) "$profileId/$avatar" else ""
+        }
         /** Playing something now (rows without a title are profiles that are only online). */
         val watching: Boolean get() = itemId.isNotBlank()
     }
@@ -61,7 +67,7 @@ object Presence {
                 val t = FofAccount.tokenFor(app) ?: return@runCatching
                 val p = Profiles.list.firstOrNull { it.id == Profiles.active }
                 val body = JSONObject().put("profile_id", cid).put("name", (p?.let { Profiles.displayName(it) } ?: "").take(40))
-                    .put("avatar", WatchParty.inviteTag).put("item_id", "").put("title", "").put("season", 0).put("ep", 0)
+                    .put("avatar", WatchParty.presenceTag).put("item_id", "").put("title", "").put("season", 0).put("ep", 0)
                     .put("pos_ms", 0).put("dur_ms", 0).put("device", AccountCloud.deviceName(app).take(60))
                     .put("party", WatchParty.state?.takeIf { it.host }?.code.orEmpty()).put("updated_at", PresenceLogic.iso(now))
                 FofAccount.call("POST", "/rest/v1/fof_presence?on_conflict=profile_id", body.toString(), t, "resolution=merge-duplicates,return=minimal")
@@ -89,20 +95,14 @@ object Presence {
             runCatching {
                 val cid = AccountCloud.cloudId(app, Profiles.active) ?: return@runCatching
                 val t = FofAccount.tokenFor(app) ?: return@runCatching
-                // Quiet party for Join (in sync): one per title, only opened by this TV, ended when the title changes (the
-                // next episode of the same show keeps the party; the guests move with it)
-                val ps = WatchParty.state
-                if (ps != null && ps.host && autoParty && ps.itemId != e.itemId) { WatchParty.leave(app, endForAll = true); autoParty = false }
-                if (WatchParty.state == null) {
-                    val kind = if (e.season > 0 || e.ep > 0) Kind.SERIES else Kind.MOVIE
-                    if (WatchParty.start(app, e.itemId, e.title, kind, e.season, e.ep, false, e.pos, true, quiet = true) != null) autoParty = true
-                }
+                // No hidden party any more (8 Dec 2026): a party exists only when someone invites; Join on Home asks the
+                // person watching to let you in (WatchParty.askToJoin), and their invitation is then joined at once
                 val party = WatchParty.state?.takeIf { it.host }?.code.orEmpty()
                 val p = Profiles.list.firstOrNull { it.id == Profiles.active }
                 val body = JSONObject().put("profile_id", cid)
                     .put("name", (p?.let { Profiles.displayName(it) } ?: "").take(40))
                     // "invite": a party started on purpose; the other TVs show an invitation (the field was unused)
-                    .put("avatar", WatchParty.inviteTag)
+                    .put("avatar", WatchParty.presenceTag)
                     .put("item_id", e.itemId.take(300)).put("title", PresenceLogic.cleanTitle(e.title).take(200))
                     .put("season", e.season).put("ep", e.ep).put("pos_ms", e.pos).put("dur_ms", e.dur)
                     .put("device", AccountCloud.deviceName(app).take(60)).put("party", party).put("updated_at", PresenceLogic.iso(now))

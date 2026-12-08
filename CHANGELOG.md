@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased – Watch Together made solid (8 Dec 2026)
+
+- One flow: no hidden party opens with every playback any more. A party exists only when someone invites. Join on Home's
+  "is watching now" banner joins their party, or – when they have none – asks them: their player shows "Naya wants to
+  watch with you · Let Naya join", and their invitation is joined on the asking TV without another question
+  (marker "ask:<time>:<profile id>" in fof_presence.avatar, 3 minutes). "Watch from start" became "Watch on my own".
+- Same versions: every TV signed in to the account or household is on Early updates by default (a choice made in
+  Settings stays). In a party the TVs say hello with their version; an older TV checks for its update and the sheet
+  says whose TV is older.
+- Sync chip over the picture: "In sync", "Catching up", "Paused together", "Reconnecting …" with a green, yellow or red
+  dot. Invitations and asks are checked every 10 s, also in the player.
+- Problem reports (AutoReport "watch party: …"): join failures, a guest more than 2 s off, reconnects and why, the
+  channel refusing a join, a party with an older version.
+- Release check: .github/scripts/watch_party_check.py runs Watch Together end to end against the account service with
+  two signed-in sessions (presence and targeted invitation, start, join, realtime join, host pause / skip / play, guest
+  control broadcast, version hello, still-loading, chat, renewed sign-in pass, end). release.yml publishes only when it
+  passes; watch-party-test.yml runs it for pull requests that touch Watch Together.
+
 ## Unreleased – Watch together: invite people who are not online, sheet inside the TV's edges (8 Dec 2026)
 
 - TV: a profile that is not online says why it may look offline ("Fof TV closed or not updated yet") and has Invite too:

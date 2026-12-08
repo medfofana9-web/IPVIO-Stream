@@ -67,6 +67,17 @@ object WatchParty {
     /** Host: who has not pressed Ready yet (empty = no ready check running). */
     var notReady by mutableStateOf<List<String>>(emptyList())
         private set
+    /** How this TV is doing in the party, for the chip over the picture: "In sync", "Catching up", "Reconnecting …". */
+    var syncStatus by mutableStateOf("")
+        private set
+    /** TVs in the party on an older Fof TV version than this one (names). */
+    var outdated by mutableStateOf<List<String>>(emptyList())
+        private set
+    /** This TV asked [askTo] (a profile that is watching) to watch together; its invite is then accepted at once. */
+    @Volatile private var askAt = 0L
+    @Volatile private var askTo = ""
+    /** Profile id to the time this TV asked it to watch together (for "Asked" on Home and the automatic join). */
+    val asked = androidx.compose.runtime.mutableStateMapOf<String, Long>()
     /** Open the party for this title as soon as its player starts ("Continue with Naya"). */
     @Volatile var startOnOpen: String? = null
     /** Everyone can pause, play and skip (host's choice, sent to the guests). */
@@ -125,8 +136,14 @@ object WatchParty {
         val r = runCatching { req(c, "POST", "/rest/v1/rpc/fof_join_party", JSONObject().put("p_code", code).put("p_device", myDevice(c)).put("p_name", me()).toString()) }.getOrNull()
             ?: return@withContext "No connection to the account service."
         val o = runCatching { JSONObject(r.second) }.getOrNull()
-        if (o?.optBoolean("ok") != true) { forget(c); return@withContext if (o?.optString("err") == "no_party") "No watch party with that code (or it has ended)." else "Could not join." }
-        val p = load(c, code) ?: return@withContext "Could not read the party."
+        if (o?.optBoolean("ok") != true) {
+            forget(c)
+            val err = o?.optString("err").orEmpty()
+            AutoReport.issue(c, "watch party", "join failed: " + err.ifBlank { "http " + r.first }, "body=" + r.second.take(120))
+            return@withContext if (err == "no_party") "No watch party with that code (or it has ended)." else "Could not join."
+        }
+        val p = load(c, code) ?: return@withContext "Could not read the party.".also { AutoReport.issue(c, "watch party", "join: party could not be read") }
+        askAt = 0L; askTo = ""
         state = p
         lastUpdate = System.currentTimeMillis()
         receivedAt = 0L
@@ -168,6 +185,7 @@ object WatchParty {
         val heir = if (s.host && !endForAll) memberInfo.firstOrNull { it.device.isNotBlank() && it.device != dev && it.uid.isNotBlank() && it.uid == s.hostUid } else null
         state = null; members.clear(); messages.clear(); memberInfo = emptyList(); Presence.autoParty = false
         waits.clear(); waitingFor = emptyList(); heldForWait = false; countdown = 0; readyAsk = false; notReady = emptyList(); inviteAt = 0L; inviteTo.clear(); invited.clear()
+        syncStatus = ""; outdated = emptyList(); peers.clear(); connected = false
         runCatching { ws?.close(1000, null) }; ws = null
         forget(c)
         scope.launch {
@@ -217,6 +235,22 @@ object WatchParty {
         inviteAt = System.currentTimeMillis()
         Presence.soon()
     }
+
+    /** Ask [profileId] (who is watching something) to watch together: their TV offers "Let Med join". */
+    fun askToJoin(profileId: String) {
+        askTo = profileId; askAt = System.currentTimeMillis()
+        asked[profileId] = askAt
+        Presence.soon()
+    }
+
+    /** Asking marker for the presence row ("ask:<time>:<profile id>", 3 minutes), when this TV is not hosting. */
+    val askTag: String get() = if (askAt > 0L && System.currentTimeMillis() - askAt < 180_000 && askTo.isNotBlank()) "ask:$askAt:$askTo" else ""
+
+    /** The presence row's marker: an invitation from this TV's party, otherwise a request to join someone. */
+    val presenceTag: String get() = inviteTag.ifBlank { askTag }
+
+    /** Recently asked [profileId] to watch together, so its invitation is joined without a question. */
+    fun askedRecently(profileId: String): Boolean = asked[profileId]?.let { System.currentTimeMillis() - it < 180_000 } == true
 
     /** Invitation marker for the presence row: "invite:<time>:<ids or *>" while this TV hosts a party it invited to. */
     val inviteTag: String get() = if (state?.host == true && inviteAt > 0L && inviteTo.isNotEmpty()) "invite:$inviteAt:" + synchronized(inviteTo) { inviteTo.joinToString(",") } else ""
@@ -385,10 +419,20 @@ object WatchParty {
             s.playing && player.isPlaying && System.currentTimeMillis() - receivedAt < 12_000
         if (s == null || !follow) {
             if (s?.host != true && player.playbackParameters.speed != baseSpeed) runCatching { player.setPlaybackSpeed(baseSpeed) }
+            if (s != null && !s.host) syncStatus = when {
+                reconnecting || !connected -> "Reconnecting …"
+                countdown > 0 -> "Starting together"
+                !s.playing -> "Paused together"
+                !player.isPlaying -> "Loading …"
+                else -> syncStatus.ifBlank { "In sync" }
+            }
             return
         }
         val gap = hostNow(s) - player.currentPosition
+        syncStatus = if (reconnecting || !connected) "Reconnecting …" else if (kotlin.math.abs(gap) <= 400) "In sync" else "Catching up"
         if (kotlin.math.abs(gap) > 2_000) {
+            app?.let { AutoReport.issue(it, "watch party", "guest drifted more than 2 s",
+                "gap=" + gap + "ms age=" + (System.currentTimeMillis() - receivedAt) + "ms v=" + BuildConfig.VERSION_NAME) }
             applyingUntil = System.currentTimeMillis() + 1_500
             player.setPlaybackSpeed(baseSpeed)
             player.seekTo(hostNow(s))
@@ -402,6 +446,7 @@ object WatchParty {
     fun tick(c: Context, player: Player, itemId: String, season: Int, ep: Int) {
         val s = state ?: return
         if (owns(itemId, season, ep)) saveTogether(c, player, s)
+        if (s.host) syncStatus = if (reconnecting || !connected) "Reconnecting …" else if (waitingFor.isNotEmpty()) "Waiting for " + waitingFor.joinToString(", ") else "In sync"
         if (s.host && owns(itemId, season, ep)) {
             if (player.isPlaying && System.currentTimeMillis() - lastPush > (if (s.live) 10_000 else 5_000)) push(c, true, posOf(player, s.live), true)
             remember(c, s.code, inPlayer = true)
@@ -410,7 +455,7 @@ object WatchParty {
         // as dead (it can close without an error, e.g. when its sign-in pass expires): read again, reconnect
         if (!s.host && !s.live && owns(itemId, season, ep) && System.currentTimeMillis() - lastUpdate > (if (s.playing) 15_000L else 60_000L)) {
             lastUpdate = System.currentTimeMillis()
-            reconnect(c, s.code)
+            reconnect(c, s.code, "no update for 15 s")
         }
     }
 
@@ -525,6 +570,7 @@ object WatchParty {
                 waitingFor = (0 until (a?.length() ?: 0)).map { a!!.optString(it) }.filter { it.isNotBlank() && it != me() }
             }
             "cd" -> if (!s.host && !s.live) { readyAsk = false; runCountdown(m.optLong("pos")) }
+            "hi", "hi2" -> onHello(c, from, name, m)
             "rq" -> if (!s.host) readyAsk = true
             "rqx" -> if (!s.host) readyAsk = false
             "rdy" -> if (s.host) onReady(c, from)
@@ -608,15 +654,39 @@ object WatchParty {
 
     // ---------------------------------------------------------------- realtime
 
+    /** The realtime channel is joined. */
+    @Volatile private var connected = false
+    /** Other TVs' versions (device to name and version code), from their hello. */
+    private val peers = java.util.concurrent.ConcurrentHashMap<String, Pair<String, Long>>()
+
+    private fun hello(code: String, answer: Boolean) {
+        cast(code, JSONObject().put("t", if (answer) "hi2" else "hi").put("v", BuildConfig.VERSION_CODE.toLong()).put("vn", BuildConfig.VERSION_NAME))
+    }
+
+    private fun onHello(c: Context, from: String, name: String, m: JSONObject) {
+        val v = m.optLong("v")
+        peers[from] = name to v
+        if (m.optString("t") == "hi") state?.let { hello(it.code, answer = true) }
+        val mine = BuildConfig.VERSION_CODE.toLong()
+        outdated = peers.values.filter { it.second in 1 until mine }.map { it.first.ifBlank { "another TV" } }.distinct()
+        if (v > mine) {
+            note("Your TV has an older Fof TV – updating")
+            scope.launch { runCatching { AppUpdate.check(c) } }
+        }
+        if (v in 1 until mine) AutoReport.issue(c, "watch party", "party with an older version", "mine=" + BuildConfig.VERSION_NAME + " theirs=" + m.optString("vn"))
+    }
+
     /** Last time the party's state arrived (live update or read). */
     @Volatile private var lastUpdate = 0L
     @Volatile private var reconnecting = false
     @Volatile private var lastReconnect = 0L
 
     /** Reads the party again (a guest follows it, using the real age of the host's position) and reopens the connection. */
-    private fun reconnect(c: Context, code: String) {
+    private fun reconnect(c: Context, code: String, why: String = "") {
         if (reconnecting) return
         reconnecting = true
+        connected = false
+        if (why.isNotBlank()) AutoReport.issue(c, "watch party", "reconnect: $why", "v=" + BuildConfig.VERSION_NAME)
         scope.launch {
             try {
                 // At most one reconnect every 5 s, so a channel the server keeps refusing cannot loop
@@ -653,6 +723,7 @@ object WatchParty {
         runCatching { ws?.close(1000, null) }
         val token = FofAccount.tokenFor(c) ?: return
         lastUpdate = System.currentTimeMillis()
+        connected = false
         val url = FofAccount.URL.replace("https://", "wss://") + "/realtime/v1/websocket?apikey=" + FofAccount.publicKey + "&vsn=1.0.0"
         ws = http.newWebSocket(Request.Builder().url(url).build(), object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
@@ -687,8 +758,14 @@ object WatchParty {
                 // The server closed our channel (e.g. expired pass) while the socket stays open: read again, rejoin
                 if (o.optString("topic") == "realtime:party-$code" && (event == "phx_close" || event == "phx_error" ||
                         (event == "system" && o.optJSONObject("payload")?.optString("status") == "error"))) {
-                    reconnect(c, code)
+                    reconnect(c, code, if (event == "system") "server: " + o.optJSONObject("payload")?.optString("message").orEmpty().take(80) else event)
                     return
+                }
+                // Our channel is joined: say hello with this TV's version (the others answer with theirs)
+                if (event == "phx_reply" && o.optString("topic") == "realtime:party-$code") {
+                    val ok = o.optJSONObject("payload")?.optString("status") == "ok"
+                    if (ok && !connected) { connected = true; main.postDelayed({ hello(code, answer = false) }, 800) }
+                    if (!ok) AutoReport.issue(c, "watch party", "channel join refused", o.optJSONObject("payload")?.optJSONObject("response")?.toString()?.take(160).orEmpty())
                 }
                 if (event == "broadcast") {
                     val p = o.optJSONObject("payload") ?: return
@@ -716,7 +793,7 @@ object WatchParty {
                 if (ws !== webSocket) return
                 // Reconnect after a pause while the party is on (the state is read again, so nothing is missed)
                 lastReconnect = System.currentTimeMillis()
-                reconnect(c, code)
+                reconnect(c, code, "socket failure: " + t.javaClass.simpleName)
             }
         })
     }
