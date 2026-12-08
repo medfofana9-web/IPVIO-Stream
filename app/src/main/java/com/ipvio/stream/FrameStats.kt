@@ -110,8 +110,10 @@ object FrameStats {
             sampledAt[hot] = now
             val app = c.applicationContext
             MainSampler.sample(8_000) { busy, appTop, appAll, _ ->
-                if (screen() == hot) send(app, listOf("perf: hot " + hot + " · busy " + busy + "% (main thread, 8 s)") +
-                    appTop.take(8).map { "perf: hot " + hot + " top " + it } + appAll.take(8).map { "perf: hot " + hot + " stack " + it })
+                // One report (the busiest code as its details), filed with the screen's slow-screen issue by
+                // tools/auto_reports.py; sent as 17 one-line reports before, which the filter dropped (no "slow N%")
+                if (screen() == hot) send(app, listOf(ReportLogic.join("perf: hot " + hot + " busy " + busy + "%",
+                    (appTop.take(8).map { "top " + it } + appAll.take(8).map { "stack " + it }).joinToString(" · "))))
             }
         }
         val lines = synchronized(agg) {
