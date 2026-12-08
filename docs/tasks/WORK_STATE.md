@@ -1,5 +1,20 @@
 # Work state
 
+## 8 Dec 2026 – daily auto-report run
+- Crash held the 1.3.345 promotion (#119; report not filed yet, read with a dry run of auto-reports.yml): Home crashed at
+  start in `AppNav.homeSignal` ("Reading a state that was created after the snapshot was taken"). `AppNav` is read off
+  the main thread (`FrameStats.screen`, `FreezeWatch`, `SourceCheck`) and was not created in `StateWarmUp`. Now it is;
+  `AppNav` left `tools/compose_state_baseline.txt`. High confidence.
+- #164-#166 (1.3.332, onn, Sports 2.5-7.6 s) with #139: each finished background channel lookup bumped
+  `HubCtx.chanVersion`, rebuilding every visible game row once per game when Sports opens. Bumps within 250 ms are now
+  merged (`SportHub.kt` `redrawRows`), and a first empty result is no change. Medium; issues stay open.
+- #163 merged into #152 (player idle-draw; every report has online English subtitles attached, cause still low).
+  #162 (m3u .mp4 movie start 5-6 s, no failover): provider file + start buffer; a smaller movie start buffer needs Med.
+- Not filed yet (next auto-reports run): addon "111477 stremio" (HTTP 429 / timeouts), sports "no channel ahead"
+  (3 NBA games), perf tab5 and ambient.
+- Ran on fed30f9 (branch auto-fix-reports): pr-quality, playback-test, perf-test all passed (gfx_home median 85 ms,
+  slow 52 %; last 6 main runs 73-101 ms, 45-55 %). check_compose_state.py passes locally. Not run: any TV.
+
 ## 7 Dec 2026 (evening) – website plays through the Mac (branch claude/web-relay)
 - Med asked to make FOF TV work online like trybox.app; picked option A (relay on his Mac + free Cloudflare tunnel).
 - New `desktop/relay.js` (routes /ping, /s pass-through + HLS rewrite, /probe, /mkv remux), started in `main.js`
