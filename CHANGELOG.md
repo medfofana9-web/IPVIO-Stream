@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased – Watch Together stays connected (7 Dec 2026)
+
+- TV: a guest's TV no longer stops following the host partway through a movie. The party's live connection used the
+  sign-in pass from when it opened and was closed by the server once that pass expired (within an hour), with no
+  error, so pauses and seeks stopped arriving. The TV now hands the connection its renewed pass, rejoins when the
+  server closes the channel, and as a safety net reads the party again when a playing host has sent nothing for 15 s
+  (60 s while paused). A state read again is followed at its real age, so the guest does not jump back a few seconds.
+  Reconnects are limited to one every 5 s.
+
 ## Unreleased – HdHub and Pengu removed (7 Dec 2026)
 
 - TV, Mac, iPhone and website: the HdHub and Pengu addons are removed for good. Each TV drops them from its addon list
