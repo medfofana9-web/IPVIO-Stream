@@ -18,4 +18,20 @@ object SportEvidence {
 
     /** Play and failover order: hand pick, event feed naming both teams, guide match, listed network, learned, team, guess. */
     fun prio(why: Int) = when (why) { 0 -> 0; 2 -> 1; 1 -> 2; 3 -> 3; 5 -> 4; 4 -> 5; else -> 6 }
+
+    /** National networks that carry NBA/WNBA games without the teams' local channels. */
+    private val NATIONAL_ONLY = listOf("ESPN", "ESPN2", "ABC", "NBC", "Peacock", "Prime Video", "TNT", "TBS", "truTV")
+
+    /**
+     * True when every network listed for a basketball game is a national exclusive (an NBA Cup knockout game on Prime Video,
+     * an NBC Tuesday game): the teams' own channels then show something else, so a team channel is not the game.
+     * NBA TV is left out on purpose: its games also air on the teams' local channels.
+     */
+    fun nationalOnly(league: String, nets: List<String>): Boolean {
+        if (league != "NBA" && league != "WNBA") return false
+        val keys = nets.map { SportNet.key(it) }.filter { it.isNotEmpty() }
+        if (keys.isEmpty()) return false
+        val national = NATIONAL_ONLY.mapTo(HashSet()) { SportNet.key(it) }
+        return keys.all { it in national }
+    }
 }

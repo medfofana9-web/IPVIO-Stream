@@ -1,5 +1,14 @@
 # Work state
 
+## 8 Dec 2026 (evening) – team channel aligned to the live game (branch claude/nba-team-align)
+- Med (photo): "US: NBA ATLANTA HAWKS FHD" played Flyers vs Jets during BOS @ ATL (NBA Cup semifinal, Prime Video);
+  Other streams listed only that channel. Cause: opened outside a sports session, the fallback looked the channel up only
+  among auto-eligible hits, and team channels are manual since 28 Nov, so no game was found.
+- `SportWatch.gameForChannel` / `alignedChannels`, `SportEvidence.nationalOnly`, `PlayerScreen` `alignToGame` (auto on
+  channel start, Other streams, Wrong game). Fetches today's league games when Sports has not loaded them.
+- Ran: kotlinc of SportEvidence/SportNet/TextFold with the new checks (pass), check_compose_state.py (pass). CI on the PR.
+  Not run: any TV.
+
 ## 8 Dec 2026 – daily auto-report run
 - Crash held the 1.3.345 promotion (#119; report not filed yet, read with a dry run of auto-reports.yml): Home crashed at
   start in `AppNav.homeSignal` ("Reading a state that was created after the snapshot was taken"). `AppNav` is read off

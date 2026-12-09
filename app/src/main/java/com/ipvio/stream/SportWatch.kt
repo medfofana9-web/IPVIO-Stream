@@ -294,6 +294,37 @@ object SportWatch {
     fun pickerChannels(g: SportData.Game, live: List<Item>): List<Item> =
         resolve(g, live).filter { it.autoEligible || it.why in 4..5 || it.show.endsWith(" feed") || it.show.startsWith("Unconfirmed broadcast") }.map { it.ch }
 
+    /**
+     * The live game a channel opened outside the sports area belongs to (e.g. "US: NBA ATLANTA HAWKS" from the provider's
+     * team section). A sure match (hand pick, guide, event name, listed network) wins; otherwise the channel must be the team
+     * channel of exactly one live game. [sure] is false when the channel is only that team's feed (it may show another
+     * event, e.g. a national-TV exclusive). Null when no live game, or more than one, claims the channel.
+     */
+    class ChannelGame(val game: SportData.Game, val sure: Boolean, val hits: List<Hit>)
+
+    fun gameForChannel(ch: Item, live0: List<Item>, games: Collection<SportData.Game>): ChannelGame? {
+        prewarm(live0)
+        val live = SportFresh.apply(live0)
+        val pr = prepFor(live)
+        val sure = ArrayList<ChannelGame>()
+        val team = ArrayList<ChannelGame>()
+        for (g in games) {
+            if (g.state != 1) continue
+            val hits = resolve(g, live)
+            val hit = hits.firstOrNull { it.ch.id == ch.id }
+            if (hit != null && hit.autoEligible) { sure.add(ChannelGame(g, true, hits)); continue }
+            if (pr != null && teamChannels(g, pr).any { it.first.id == ch.id }) team.add(ChannelGame(g, false, hits))
+        }
+        return sure.singleOrNull() ?: if (sure.isEmpty()) team.singleOrNull() else null
+    }
+
+    /**
+     * Streams for the player's picker once [gameForChannel] found the game: every channel sure to show it first (ranked like
+     * automatic playback), then team feeds and numbered network feeds as manual backups. Never channels of other matches.
+     */
+    fun alignedChannels(g: SportData.Game, hits: List<Hit>): List<Item> =
+        ranked(g, hits.filter { it.autoEligible || it.why in 4..5 || it.show.endsWith(" feed") || it.show.startsWith("Unconfirmed broadcast") }).map { it.ch }
+
     fun resolve(g: SportData.Game, live0: List<Item>): List<Hit> {
         // Today's channel names from the provider (event channels are renamed every day)
         val live = SportFresh.apply(live0)
