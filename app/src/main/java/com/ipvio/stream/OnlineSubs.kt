@@ -195,10 +195,12 @@ object OnlineSubs {
                 val body = r.body ?: return@use null
                 if (!r.isSuccessful) return@use null
                 val bytes = body.boundedBytes() ?: return@use null
-                if (!OnlineSubsLogic.looksLikeSrt(bytes)) return@use null
+                // WebVTT (common for subtitles sent with a stream) is turned into SRT, the format the player and sync use
+                val srt = if (OnlineSubsLogic.looksLikeVtt(bytes)) OnlineSubsLogic.vttToSrt(String(bytes, Charsets.UTF_8)).toByteArray() else bytes
+                if (!OnlineSubsLogic.looksLikeSrt(srt)) return@use null
                 val temp = File.createTempFile("sub", ".part", dir)
                 try {
-                    temp.writeBytes(bytes)
+                    temp.writeBytes(srt)
                     f.takeIf { temp.renameTo(it) || it.isFile }
                 } finally {
                     temp.delete()
@@ -438,8 +440,59 @@ object OnlineSubsLogic {
     }
 
     /** A subtitle file, not an error page: an SRT starts with a cue number (after an optional BOM). */
+    fun looksLikeVtt(bytes: ByteArray): Boolean =
+        String(bytes, 0, minOf(bytes.size, 20), Charsets.UTF_8).trimStart('\uFEFF', ' ', '\r', '\n').startsWith("WEBVTT")
+
+    /** WebVTT to SRT: numbered cues, comma before the milliseconds, hours added where missing, tags and notes dropped. */
+    fun vttToSrt(text: String): String {
+        val out = StringBuilder()
+        var n = 0
+        val time = Regex("""((?:\d+:)?\d{1,2}:\d{2})\.(\d{3})\s*-->\s*((?:\d+:)?\d{1,2}:\d{2})\.(\d{3})""")
+        fun full(t: String) = t.split(':').let { if (it.size == 2) "00:" + it[0].padStart(2, '0') + ":" + it[1] else it[0].padStart(2, '0') + ":" + it[1] + ":" + it[2] }
+        for (block in text.replace("\r", "").split(Regex("\n\\s*\n"))) {
+            val lines = block.trim().lines()
+            val ti = lines.indexOfFirst { "-->" in it }
+            if (ti < 0) continue
+            val m = time.find(lines[ti]) ?: continue
+            val words = lines.drop(ti + 1).map { it.replace(Regex("<(?!/?[ibu]>)[^>]+>"), "") }.filter { it.isNotBlank() }
+            if (words.isEmpty()) continue
+            n++
+            out.append(n).append('\n')
+                .append(full(m.groupValues[1])).append(',').append(m.groupValues[2]).append(" --> ")
+                .append(full(m.groupValues[3])).append(',').append(m.groupValues[4]).append('\n')
+                .append(words.joinToString("\n")).append("\n\n")
+        }
+        return out.toString()
+    }
+
     fun looksLikeSrt(bytes: ByteArray): Boolean {
         val head = String(bytes, 0, minOf(bytes.size, 200), Charsets.UTF_8).trimStart('\uFEFF', ' ', '\r', '\n', '\t')
         return head.isNotEmpty() && head[0].isDigit() && "-->" in String(bytes, 0, minOf(bytes.size, 400), Charsets.UTF_8)
     }
+}
+
+/**
+ * Subtitles an addon sends along with a stream link (Stremio "subtitles" on the stream). They are made for that exact
+ * file, so the player uses them first and never syncs them. Kept per link for this session, like [StreamHeaders].
+ */
+object StreamSubs {
+    private const val MAX = 500
+    private val byUrl = java.util.concurrent.ConcurrentHashMap<String, List<OnlineSubsLogic.Sub>>()
+
+    fun remember(url: String, subs: List<OnlineSubsLogic.Sub>) {
+        if (subs.isEmpty()) return
+        if (byUrl.size > MAX) byUrl.clear()
+        byUrl[url] = subs
+    }
+
+    fun of(vararg urls: String): List<OnlineSubsLogic.Sub> = urls.firstNotNullOfOrNull { byUrl[it] }.orEmpty()
+
+    /** Stremio subtitle entries ({url, lang}) as exact subtitles; entries without an https link or language are skipped. */
+    fun parse(arr: org.json.JSONArray): List<OnlineSubsLogic.Sub> = (0 until arr.length()).mapNotNull { i ->
+        val o = arr.optJSONObject(i) ?: return@mapNotNull null
+        val url = o.optString("url").takeIf { it.startsWith("https://") || it.startsWith("http://") } ?: return@mapNotNull null
+        val lang = TrackLogic.norm(o.optString("lang")) ?: return@mapNotNull null
+        val label = (o.optString("id") + " " + o.optString("label")).lowercase()
+        OnlineSubsLogic.Sub(url, lang, exact = true, forced = "forced" in label)
+    }.distinctBy { it.url }
 }

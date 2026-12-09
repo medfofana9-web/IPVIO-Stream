@@ -1560,18 +1560,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
     // Automatic sync: the subtitle files to check (one per version) and when listening started
     var syncFiles by remember { mutableStateOf<List<Pair<String, java.io.File>>>(emptyList()) }
     var syncStartedAt by remember { mutableLongStateOf(0L) }
-    // Timing taken from this show's last episode (null when none): a quick early check can confirm it
-    var showHintMs by remember { mutableStateOf<Long?>(null) }
     var curHash by remember(subtitleRequest) { mutableStateOf<OnlineSubsLogic.VideoHash?>(null) }
-
-    // Release ("group/source") of each downloaded subtitle file, for the per-show timing
-    val subRelease = remember { HashMap<String, String>() }
-    fun showSyncKey(lang: String, release: String): String? {
-        if (cur.season <= 0 && cur.episode <= 0) return null
-        val host = runCatching { android.net.Uri.parse(resolvedUrl.ifEmpty { cur.url }).host }.getOrNull().orEmpty()
-        if (release.isBlank()) return null
-        return AccountCloudLogic.hash("${cur.itemId}|$host|$release|$lang")
-    }
 
     fun syncKey(lang: String): String {
         val cut = curHash?.let { "${it.hash}:${it.size}" }
@@ -1597,7 +1586,6 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         val lang = config.language ?: return
         val name = config.uri.lastPathSegment ?: return
         SubSyncMemory.put(ctx, syncKey(lang), SubSyncMemory.Match(name, subDelayMs, subScale))
-        subRelease[name]?.let { rel -> showSyncKey(lang, rel)?.let { SubSyncMemory.putShow(ctx, it, SubSyncMemory.Match(name, subDelayMs, subScale)) } }
     }
 
     /**
@@ -1626,7 +1614,6 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                 else -> 2
             }
         }
-        downloaded.forEach { (sub, f) -> OnlineSubsLogic.releaseKey(sub.release).takeIf { it.isNotBlank() }?.let { subRelease[f.name] = it } }
         val files = downloaded.map { it.second }
         val now = player.currentMediaItem
         if (files.isEmpty() || cur.url != forUrl || now == null) return 0
@@ -1656,14 +1643,10 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         // Not a stall: the short buffering of reopening must not count against the source
         lastSeekT = System.currentTimeMillis()
         StreamHeaders.begin(resolvedUrl.ifEmpty { cur.url })
-        // Nothing saved for this video: start from the timing this show needed last time (same host and subtitle
-        // release), so the next episode is right from its first line; the automatic sync below still checks it
-        val showHint = if (saved == null && !exact) subRelease[files.first().name]?.let { rel -> showSyncKey(lang, rel) }
-            ?.let { SubSyncMemory.getShow(ctx, it) } else null
-        subDelayMs = saved?.offsetMs ?: showHint?.offsetMs ?: 0L
-        subScale = saved?.scale ?: showHint?.scale ?: 1.0
-        showHintMs = showHint?.offsetMs
-        if (showHint != null) ReportCtx.crumb("sub timing from show " + showHint.offsetMs)
+        // Timing saved for this exact video (by the sync or by hand, on any TV of this profile), else the file's own.
+        // No timing is carried over from other episodes: 8 Dec 2026 a borrowed timing left every line seconds late.
+        subDelayMs = saved?.offsetMs ?: 0L
+        subScale = saved?.scale ?: 1.0
         if (exact || saved != null) {
             syncFiles = emptyList()
             SpeechTap.stop()
@@ -1676,7 +1659,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
             SyncAudio.wanted = true
             syncFiles = labels.zip(files)
             SpeechTap.begin(at); syncStartedAt = System.currentTimeMillis()
-            syncInfo = if (showHint != null) "Using this show's timing · checking against the voices …" else "Checking against the voices …"
+            syncInfo = "Checking against the voices …"
         }
         player.setMediaItem(item, at)
         player.prepare()
@@ -1819,7 +1802,6 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         if (files.isEmpty()) return@LaunchedEffect
         val forUrl = cur.url
         var triedEarly = false
-        var triedQuick = false
         while (true) {
             delay(2_000)
             if (cur.url != forUrl || syncFiles !== files) return@LaunchedEffect
@@ -1828,39 +1810,12 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                 SpeechTap.stop(); syncInfo = "Seek: checking again …"
                 delay(4_000)
                 val at = player.currentPosition.coerceAtLeast(0L)
-                SpeechTap.begin(at); syncStartedAt = System.currentTimeMillis(); triedEarly = false; triedQuick = false
+                SpeechTap.begin(at); syncStartedAt = System.currentTimeMillis(); triedEarly = false
                 lastSeekT = System.currentTimeMillis() - 1_000
                 player.seekTo(at)
                 continue
             }
             val full = SpeechTap.done
-            // Quick check after 40 s when the show's timing was used: accepted only if it agrees with that timing
-            val hintMs = showHintMs
-            val quick = if (full == null && !triedQuick && hintMs != null) SpeechTap.snapshot(QUICK_SYNC_SECONDS) else null
-            if (quick != null) {
-                triedQuick = true
-                val hint: Long = hintMs ?: 0L
-                val q = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
-                    val speech = SubSyncLogic.speech(quick.second)
-                    files.mapNotNull { (label, f) ->
-                        val spans = runCatching { OnlineSubsLogic.spans(f.readText()) }.getOrDefault(emptyList())
-                        SubSyncLogic.align(spans, speech, quick.first, SpeechTap.WIN_MS)?.let { label to it }
-                    }.filter { SubSyncLogic.clear(it.second) && kotlin.math.abs(it.second.offsetMs - hint) <= 500L }
-                        .maxByOrNull { it.second.clarity }
-                }
-                if (cur.url != forUrl) return@LaunchedEffect
-                if (q != null) {
-                    val (label, fit) = q
-                    subDelayMs = fit.offsetMs; subScale = fit.scale
-                    saveSubtitleMatch(label)
-                    applySubDelay(fit.offsetMs, fit.scale, label)
-                    syncInfo = "In sync with the voices"
-                    ReportCtx.crumb("auto sync " + fit.offsetMs + " x" + fit.scale + " quick")
-                    SpeechTap.stop(); syncFiles = emptyList()
-                    return@LaunchedEffect
-                }
-                continue
-            }
             // Early try after 75 s, used only when already clear; otherwise listening goes on to 150 s
             val early = if (full == null && !triedEarly) SpeechTap.snapshot(SpeechTap.EARLY_SECONDS) else null
             if (full == null && early == null) {
@@ -1888,13 +1843,6 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
             if (full == null && (best == null || !SubSyncLogic.clear(best.second))) continue
             if (best == null || !SubSyncLogic.clear(best.second)) {
                 syncInfo = if (best == null) "Couldn't hear the voices (sound goes straight to the TV)" else "Couldn't match the voices clearly · use Sync to a line"
-                // The timing borrowed from the show's last episode was never confirmed for this one: drop it, so the
-                // subtitles fall back to their own timing instead of staying seconds behind (8 Dec 2026)
-                if (hintMs != null && subDelayMs == hintMs) {
-                    applySubDelay(0L, 1.0)
-                    ReportCtx.crumb("sub show timing dropped " + hintMs)
-                }
-                showHintMs = null
             } else {
                 val (label, fit) = best
                 subDelayMs = fit.offsetMs; subScale = fit.scale
@@ -2008,6 +1956,18 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
             val offerEnglish = fullTracks.none { language(it) == "en" } && (!attach || want != "en")
             val lookForTranslation = enabled && want == "en"
             if (!attach && !offerEnglish && !lookForTranslation) return@runCatching
+            // 1. Subtitles sent with this stream by its addon: made for this exact file, used as they are (no sync)
+            val withStream = StreamSubs.of(cur.url, resolvedUrl).filterNot { it.forced }
+            var attached = false
+            if (attach && want != null && withStream.any { it.lang == want }) {
+                attached = addOnlineSubs(withStream.filter { it.lang == want }.take(3), want, forUrl) > 0
+                if (attached) ReportCtx.crumb("stream subs " + want)
+            }
+            if (offerEnglish && withStream.any { it.lang == "en" }) {
+                onlineEn = withStream.filter { it.lang == "en" }.take(3).filter { OnlineSubs.file(ctx, it) != null }
+            }
+            if (attached && !lookForTranslation && (!offerEnglish || onlineEn.isNotEmpty())) return@runCatching
+            // 2. Online subtitles: "made for this video" (file fingerprint) first, the rest lined up with the voices
             val imdb = imdbOfCur() ?: return@runCatching
             val series = cur.season > 0 || cur.episode > 0
             val hash = OnlineSubs.videoHash(resolvedUrl.ifEmpty { cur.url })
@@ -2033,7 +1993,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                 if (cur == subtitleRequest) foreignCands = found
                 ReportCtx.crumb("foreign subs " + found.count { it.trusted } + "+" + found.count { !it.trusted })
             }
-            if (attach && want != null) {
+            if (attach && !attached && want != null) {
                 val remembered = SubSyncMemory.get(ctx, syncKey(want))
                 val ranked = OnlineSubsLogic.pick(all.filterNot { it.forced }, want, Int.MAX_VALUE, hint)
                 val candidates = ranked.sortedBy { sub ->
@@ -2048,7 +2008,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                 }
                 if (n > 0) notice = "${OnlineSubsLogic.langName(want)} subtitles ready"
             }
-            if (offerEnglish) {
+            if (offerEnglish && onlineEn.isEmpty()) {
                 onlineEn = OnlineSubsLogic.pick(all.filterNot { it.forced }, "en", 3, hint).filter { OnlineSubs.file(ctx, it) != null }
             }
 
@@ -2078,8 +2038,10 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         scope.launch {
             val imdb = runCatching { imdbOfCur() }.getOrNull() ?: return@launch
             val series = cur.season > 0 || cur.episode > 0
-            val available = OnlineSubs.all(ctx, imdb, series, cur.season, cur.episode, curHash)
-            val n = addOnlineSubs(OnlineSubsLogic.pick(available, lang, 3, subHint()), lang, forUrl)
+            // Sent with the stream first (made for this file), else the best online ones
+            val fromStream = StreamSubs.of(cur.url, resolvedUrl).filter { it.lang == lang && !it.forced }.take(3)
+            val n = if (fromStream.isNotEmpty() && addOnlineSubs(fromStream, lang, forUrl) > 0) fromStream.size
+                else addOnlineSubs(OnlineSubsLogic.pick(OnlineSubs.all(ctx, imdb, series, cur.season, cur.episode, curHash), lang, 3, subHint()), lang, forUrl)
             onlineMsg = null
             if (n > 0) {
                 notice = OnlineSubsLogic.langName(lang) + " subtitles on"
@@ -3586,6 +3548,3 @@ private fun StillWatching(title: String, next: Episode, onContinue: () -> Unit, 
         }
     }
 }
-
-/** Quick confirmation of a show's remembered subtitle timing after this many seconds of sound (see the automatic sync). */
-private const val QUICK_SYNC_SECONDS = 40
