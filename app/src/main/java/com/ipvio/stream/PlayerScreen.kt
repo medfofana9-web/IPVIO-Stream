@@ -1888,6 +1888,13 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
             if (full == null && (best == null || !SubSyncLogic.clear(best.second))) continue
             if (best == null || !SubSyncLogic.clear(best.second)) {
                 syncInfo = if (best == null) "Couldn't hear the voices (sound goes straight to the TV)" else "Couldn't match the voices clearly · use Sync to a line"
+                // The timing borrowed from the show's last episode was never confirmed for this one: drop it, so the
+                // subtitles fall back to their own timing instead of staying seconds behind (8 Dec 2026)
+                if (hintMs != null && subDelayMs == hintMs) {
+                    applySubDelay(0L, 1.0)
+                    ReportCtx.crumb("sub show timing dropped " + hintMs)
+                }
+                showHintMs = null
             } else {
                 val (label, fit) = best
                 subDelayMs = fit.offsetMs; subScale = fit.scale
