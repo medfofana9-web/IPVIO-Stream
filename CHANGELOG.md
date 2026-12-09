@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased – subtitles no longer stuck behind (8 Dec 2026)
+
+- Fixed: when the automatic sync couldn't match the voices, an episode kept the subtitle timing borrowed from the show's
+  last episode, so every line could come seconds late. Unconfirmed show timing is now dropped and the subtitles fall
+  back to their own timing; "Sync to a line" still sets it exactly.
+
 ## Unreleased – NBA team channels tied to the real game (8 Dec 2026)
 
 - Fixed: opening a team channel from the provider's team section (e.g. "US: NBA ATLANTA HAWKS FHD") during that team's
