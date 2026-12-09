@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased – NBA team channels tied to the real game (8 Dec 2026)
+
+- Fixed: opening a team channel from the provider's team section (e.g. "US: NBA ATLANTA HAWKS FHD") during that team's
+  live game left the player with only that one channel under "Other streams", even when the channel was showing another
+  broadcast (Flyers hockey during the Celtics at Hawks NBA Cup semifinal on Prime Video). The player now ties the channel
+  to the team's live game (`SportWatch.gameForChannel`): the picker shows the game's name and every stream of the game,
+  sure matches first, and "Wrong game?" works.
+- When the channel's own name or guide says it carries something else, or the game airs only on national networks
+  (`SportEvidence.nationalOnly`: Prime Video, NBC, ESPN/ABC, TNT; not NBA TV), the player moves to a feed sure to show the
+  game by itself and says so. Team channels alone still never auto-play a game.
+
 ## Unreleased – start crash fix, smoother Sports opening (8 Dec 2026)
 
 - Fixed: the app could close right at start on Home ("Reading a state that was created after the snapshot was taken" in

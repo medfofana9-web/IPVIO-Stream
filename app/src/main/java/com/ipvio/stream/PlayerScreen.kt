@@ -126,6 +126,9 @@ private enum class Panel { NONE, TRACKS, SUBSTYLE, ONLINESUBS, SUBSYNC, QUALITY,
 
 private class Flash(val icon: PIcon?, val text: String?)
 
+/** A channel tied to its live game: the game, its streams (sure ones first), the sure ids, and whether the channel shows something else. */
+private data class AlignedGame(val game: SportData.Game, val streams: List<Item>, val sure: Set<String>, val contradicted: Boolean)
+
 private class MenuEntry(val id: Int, val label: String, val trailing: String?, val chevron: Boolean)
 
 private val SPEEDS = listOf(0.5f, 0.75f, 1f, 1.25f, 1.5f, 2f)
@@ -1482,6 +1485,51 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
             if (!openStream(player, playUrl, if (cur.startMs > 0) cur.startMs else 0L)) { msg = PlayerLogic.MSG_FORMAT; buffering = false }
         }
     }
+    /**
+     * The live game [here] belongs to ([SportWatch.gameForChannel]), with every stream of that game (sure ones first),
+     * the ids of the sure ones, and whether [here]'s own name or guide says it is showing something else right now.
+     * Fetches today's games of the channel's league first when the sports pages have not loaded them yet.
+     */
+    suspend fun alignToGame(here: Item): AlignedGame? {
+        val t = " " + SportNet.norm(here.title) + " " + SportNet.norm(here.group) + " "
+        val leagues = SportData.LEAGUES.filter { l -> l.kind == SportData.KIND_TEAM && SportNet.leagueTags(l.name).any { t.contains(" $it ") } }
+        if (leagues.isNotEmpty() && SportFeed.latest.values.none { it.state == 1 && it.league in leagues.map { l -> l.name } }) {
+            val fresh = leagues.take(3).flatMap { l -> runCatching { SportData.fetch(l, SportData.ymd(0, General.zone()), 20_000) }.getOrDefault(emptyList()) }
+            if (fresh.isNotEmpty()) withContext(Dispatchers.Main) { SportFeed.put(fresh) }
+        }
+        if (SportFresh.stale()) kotlinx.coroutines.withTimeoutOrNull(4_000L) { SportFresh.refresh() }
+        val games = withContext(Dispatchers.Main) { SportFeed.latest.values.toList() }
+        return withContext(Dispatchers.Default) {
+            runCatching {
+                val cg = SportWatch.gameForChannel(here, liveAll, games) ?: return@runCatching null
+                val own = cg.hits.firstOrNull { it.ch.id == here.id }
+                AlignedGame(cg.game, SportWatch.alignedChannels(cg.game, cg.hits),
+                    cg.hits.filter { it.autoEligible }.mapTo(HashSet()) { it.ch.id }, !cg.sure && (own?.why == 6 || SportEvidence.nationalOnly(cg.game.league, cg.game.nets)))
+            }.getOrNull()
+        }
+    }
+    // A team channel opened outside the sports area (provider's "NBA ATLANTA HAWKS") while that team plays: tie it to the
+    // live game so Other streams and Wrong game work, and when the channel is shown to carry something else (a national-TV
+    // exclusive leaves the team feed on another broadcast), move to a feed sure to show the game.
+    LaunchedEffect(cur.url) {
+        if (!cur.live || cur.archive != null || SportSession.owns(cur.itemId)) return@LaunchedEffect
+        val here = curItem ?: return@LaunchedEffect
+        val request = cur
+        delay(1200)
+        val found = kotlinx.coroutines.withTimeoutOrNull(12_000) { alignToGame(here) } ?: return@LaunchedEffect
+        if (cur != request || SportSession.owns(cur.itemId)) return@LaunchedEffect
+        val (g, list, sure, contradicted) = found
+        val name = if (g.solo || g.away.name.isBlank()) g.title else g.away.name + " vs " + g.home.name
+        val best = list.firstOrNull { it.id != here.id && it.id in sure }
+        if (contradicted && best != null) {
+            SportSession.start(g, listOf(best) + list.filter { it.id != best.id } + here, liveAll)
+            notice = "${here.title} isn't showing $name. Switched to the game."
+            switchTo(best, SportSession.zapList())
+        } else {
+            SportSession.start(g, listOf(here) + list.filter { it.id != here.id }, liveAll)
+            if (contradicted) notice = "${here.title} may not be showing $name. Other streams lists the game's feeds."
+        }
+    }
     // Online subtitles: once per stream, shortly after it plays, when subtitles are wanted and the stream has none in
     // the wanted language. Found by IMDb id on OpenSubtitles (OnlineSubs); added as up to 3 local files, listed in
     // Audio & Subtitles as "Online 1–3". The stream is opened again at the same spot (a moment of buffering).
@@ -2342,9 +2390,27 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         }, onWrongGame = {
             streamPick = null
             val next = SportSession.next(cur.itemId)
+            val here = curItem
             if (next != null) {
                 notice = "Wrong game reported. Trying another matchup source."
                 switchTo(next, SportSession.zapList())
+            } else if (SportSession.game(cur.itemId) == null && here != null && cur.live) {
+                // Not tied to a game yet: find this channel's live game and go to a feed sure to show it
+                notice = "Wrong game reported. Finding the game…"
+                val request = cur
+                scope.launch {
+                    val found = kotlinx.coroutines.withTimeoutOrNull(15_000) { alignToGame(here) }
+                    if (cur != request) return@launch
+                    val best = found?.streams?.firstOrNull { it.id != here.id && it.id in found.sure }
+                    if (found != null && best != null) {
+                        SportSession.start(found.game, listOf(best) + found.streams.filter { it.id != best.id }, liveAll)
+                        notice = "Switched to a feed of the game."
+                        switchTo(best, SportSession.zapList())
+                    } else {
+                        controls = true
+                        notice = "No other matched streams for this game."
+                    }
+                }
             } else {
                 player.pause()
                 controls = true
@@ -2944,24 +3010,18 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                                 streamLoading = true
                                 scope.launch {
                                     kotlinx.coroutines.withTimeoutOrNull(20_000) {
-                                        if (SportFresh.stale()) kotlinx.coroutines.withTimeoutOrNull(4_000L) { SportFresh.refresh() }
                                         if (g == null && !SportSession.owns(cur.itemId) && here != null) {
-                                            // Not started from a game: find the live game this channel is showing
-                                            val found = withContext(Dispatchers.Default) {
-                                                runCatching {
-                                                    SportWatch.prewarm(liveAll)
-                                                    SportFeed.latest.values.asSequence().filter { it.state == 1 }.mapNotNull { lg ->
-                                                        SportWatch.channels(lg, liveAll).takeIf { cs -> cs.any { it.id == here.id } }?.let { lg to it }
-                                                    }.take(2).toList().singleOrNull()
-                                                }.getOrNull()
-                                            }
+                                            // Not started from a game (e.g. the provider's team channel): find the live game this
+                                            // channel belongs to by its team, then list every stream of that game, sure ones first
+                                            val found = alignToGame(here)
                                             if (found != null) {
-                                                g = found.first
-                                                list = (listOf(here) + found.second).distinctBy { it.id }
-                                                SportSession.start(found.first, list, liveAll)
+                                                g = found.game
+                                                list = found.streams.filter { it.id in found.sure } + here + found.streams.filter { it.id !in found.sure }
+                                                list = list.distinctBy { it.id }
+                                                SportSession.start(found.game, listOf(here) + list.filter { it.id != here.id }, liveAll)
                                                 if (streamPick != null) streamPick = nameOf(g) to list
                                             }
-                                        }
+                                        } else if (SportFresh.stale()) kotlinx.coroutines.withTimeoutOrNull(4_000L) { SportFresh.refresh() }
                                         // Every channel carrying the game, like the Mac app: the sure matches first, then team channels and networks
                                         g?.let { gg ->
                                             val all = withContext(Dispatchers.Default) { runCatching { SportWatch.prewarm(liveAll); SportWatch.pickerChannels(gg, liveAll) }.getOrDefault(emptyList()) }

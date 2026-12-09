@@ -25,4 +25,16 @@ class SportEvidenceTest {
         assertTrue(SportEvidence.prio(1) < SportEvidence.prio(3))
         assertTrue(SportEvidence.prio(3) < SportEvidence.prio(4))
     }
+
+    @Test
+    fun nationalExclusiveMeansTeamChannelIsNotTheGame() {
+        // NBA Cup semifinal on Prime Video only: the Hawks' own channel shows something else
+        assertTrue(SportEvidence.nationalOnly("NBA", listOf("Prime Video")))
+        assertTrue(SportEvidence.nationalOnly("NBA", listOf("NBC", "Peacock")))
+        // A local channel listed too, NBA TV, no networks, or another league: no conclusion
+        assertFalse(SportEvidence.nationalOnly("NBA", listOf("ESPN", "FanDuel SN Southeast")))
+        assertFalse(SportEvidence.nationalOnly("NBA", listOf("NBA TV")))
+        assertFalse(SportEvidence.nationalOnly("NBA", emptyList()))
+        assertFalse(SportEvidence.nationalOnly("NFL", listOf("Prime Video")))
+    }
 }
