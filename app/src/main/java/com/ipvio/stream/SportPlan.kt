@@ -72,6 +72,14 @@ object SportPlan {
             .sortedBy { it.start }
         val missing = ArrayList<SportData.Game>()
         for (g in upcoming) if (SportWatch.channels(g, chans).isEmpty()) missing.add(g)
+        // Providers name their event channels ("NBA 01: Celtics vs. Hawks") only hours before the game, and only the
+        // Sports screens refreshed those names: with the TV elsewhere the plan matched yesterday's names and reported
+        // games as missing that the playlist carried (#196, #185-#187). Today's names first when a game within 3 hours
+        // has no channel (at most every 10 minutes).
+        if (missing.any { it.state == 1 || it.start - now <= 3 * 3600 } && SportFresh.stale()) {
+            withTimeoutOrNull(8_000L) { SportFresh.awaitRefresh() }
+            missing.removeAll { SportWatch.channels(it, chans).isNotEmpty() }
+        }
         // Addons for the games that are close and still have no channel (a few per round, each with a time limit)
         for (g in missing.filter { it.state == 1 || it.start - now <= 3 * 3600 }.take(12)) {
             withTimeoutOrNull(5_000L) { SportAddons.find(c, g) }

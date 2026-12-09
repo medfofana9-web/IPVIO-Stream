@@ -12,6 +12,8 @@ One HTTP server on port 8002 plays the parts of real sources that went wrong on 
                        4K file mid-show)
   /live/good.ts        a live channel (srv/live.ts)
   /live/drop.ts        a live channel whose connection ends after about 15 s every time (the player must reconnect)
+  /live/refuse.ts      a live channel that plays about 15 s, drops, answers the next request once with HTTP 403, then
+                       plays again (#192: an event feed refused a reconnect after 28 min of play and the game ended)
 Scenarios (movie ids) and what each addon returns are in SCEN (SEEK: keys pressed after the picture, then checked); fixture.json lists them for the checker. Needs
 srv/movie.mp4 (made by the workflow with ffmpeg). No real provider, addon or credentials.
 """
@@ -71,14 +73,18 @@ INTRO = {"tt9100002:1:1": [20, "adb exec-out screencap -p > p_tt9100002_intro.pn
          "tt9100003:1:3": [23]}
 # Live channels in srv/test.m3u (name, path) and the live scenarios: play, a connection that keeps dropping, zapping
 CHANNELS = [("Fixture Live A", "good"), ("Fixture Live B", "good"), ("Fixture Live C", "good"), ("Fixture Live Drop", "drop"),
-            ("Fixture Live Dead", "dead")]
+            ("Fixture Live Dead", "dead"), ("Fixture Live Refuse", "refuse")]
 LIVE_SCEN = [
     {"id": "live-a", "kind": "live", "channel": "Fixture Live A", "wait": 30},
     {"id": "live-drop", "kind": "live", "channel": "Fixture Live Drop", "wait": 70},
     {"id": "zap", "kind": "zap", "channel": "Fixture Live B", "wait": 30, "keys": [19, 19, 20, 19, 20, 20]},
     # A channel that answers but never sends a picture: the app must say so within about 8 s (27 Nov 2026)
     {"id": "live-dead", "kind": "dead", "channel": "Fixture Live Dead", "wait": 14},
+    # A feed that played, dropped and then refused the reconnect once (HTTP 403): the app must reconnect, not give up (#192)
+    {"id": "live-refuse", "kind": "live", "channel": "Fixture Live Refuse", "wait": 60},
 ]
+# State of the "refuse" channel: dropped once after real playback, then refused once
+REFUSE = {"dropped": False, "refused": False}
 HOST = "http://10.0.2.2:8002"
 
 
@@ -145,11 +151,15 @@ class H(BaseHTTPRequestHandler):
                 pass
             self.close_connection = True
             return
+        if kind == "refuse" and REFUSE["dropped"] and not REFUSE["refused"]:
+            REFUSE["refused"] = True
+            self.send_response(403); self.send_header("Content-Length", "0"); self.end_headers()
+            return
         size = os.path.getsize(LIVE)
         # Live: no length, sent at about real speed; "drop" ends the connection after about 15 s
         self.send_response(200); self.send_header("Content-Type", "video/mp2t"); self.send_header("Connection", "close"); self.end_headers()
         rate = max(size // 180, 50_000)
-        limit = rate * 15 if kind == "drop" else size
+        limit = rate * 15 if kind == "drop" or (kind == "refuse" and not REFUSE["dropped"]) else size
         sent = 0
         try:
             with open(LIVE, "rb") as f:
@@ -163,6 +173,9 @@ class H(BaseHTTPRequestHandler):
                         time.sleep(len(chunk) / rate)
         except (BrokenPipeError, ConnectionResetError):
             pass
+        # Only a connection that really played to the cut counts as the drop (not a short source check)
+        if kind == "refuse" and sent >= limit and limit < size:
+            REFUSE["dropped"] = True
         self.close_connection = True
 
     def cutoff(self, sid):

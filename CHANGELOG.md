@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased – daily auto-report fixes (9 Dec 2026)
+
+- Fixed: a live game or channel that had been playing ended on "Could not play this game" when the provider refused one
+  reconnect (HTTP 403/404 after 28 min of an NBA event feed, #192). A feed that already played now gets the same few
+  reconnect tries as any other dropped connection before the next feed or the message; a channel that never started still
+  fails at once. New playback scenario `live-refuse`.
+- Fixed: the background game plan reported NBA games as "no channel ahead" while the playlist had their event channels
+  (#196, #185-#187): it matched yesterday's channel names unless Sports was open. It now loads today's names first when a
+  game within 3 hours has no channel.
+- Release gate: builds merged from a pull request were held with "tests not run" because the gate looked for the checks on
+  the branch commit instead of main's merge commit with the same app (#119). No visible change.
+
 ## Unreleased – subtitles no longer stuck behind (8 Dec 2026)
 
 - Fixed: when the automatic sync couldn't match the voices, an episode kept the subtitle timing borrowed from the show's

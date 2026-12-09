@@ -21,6 +21,16 @@ class PlayerRecoveryLogicTest {
         assertFalse(PlayerRecoveryLogic.isNetwork(PlaybackException.ERROR_CODE_DECODING_FAILED, 0))
     }
 
+    @Test fun aLiveFeedThatPlayedIsReconnectedAfterARefusal() {
+        // #192: an event feed answered HTTP 403/404 after 28 min of play; the game ended instead of reconnecting
+        assertTrue(PlayerRecoveryLogic.reconnectLive(403, decoder = false, playedBefore = true))
+        assertTrue(PlayerRecoveryLogic.reconnectLive(404, decoder = false, playedBefore = true))
+        // Before the first picture a refusal still means the channel is gone (next feed or a clear message at once)
+        assertFalse(PlayerRecoveryLogic.reconnectLive(403, decoder = false, playedBefore = false))
+        assertTrue(PlayerRecoveryLogic.reconnectLive(503, decoder = false, playedBefore = false))
+        assertFalse(PlayerRecoveryLogic.reconnectLive(0, decoder = true, playedBefore = true))
+    }
+
     @Test fun backoffIsBounded() {
         assertEquals(listOf(1000L, 2000L, 4000L, 8000L, 15000L, 15000L), (1..6).map { PlayerRecoveryLogic.backoffMs(it) })
     }

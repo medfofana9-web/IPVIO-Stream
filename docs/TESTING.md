@@ -93,7 +93,8 @@ Four layers, so a source problem is caught before a viewer meets it:
 Added in T-012 (1.3.283):
 
 5. **Episodes and live TV** in the playback scenarios: two episodes resumed with a failing first source, a live
-   channel, a live connection that drops every 15 s, and quick Up/Down zapping (`playback_fixture.py` `LIVE_SCEN`).
+   channel, a live connection that drops every 15 s, quick Up/Down zapping, and a live feed that plays, drops and
+   refuses the first reconnect with HTTP 403 (`live-refuse`, #192) (`playback_fixture.py` `LIVE_SCEN`).
 6. **Soak test** – `.github/workflows/soak-test.yml`: about an hour of normal use (tabs, a live channel, a resumed movie,
    the screensaver) with memory measured after every round; fails when the app closes or memory keeps growing
    (`soak_steps.sh`, `soak_check.py`). Test builds also log Compose state written off the main thread (`FofState`).

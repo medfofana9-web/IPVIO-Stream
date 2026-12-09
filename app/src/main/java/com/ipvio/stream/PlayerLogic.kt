@@ -291,6 +291,15 @@ object PlayerRecoveryLogic {
      */
     fun askInternet(netTries: Int, online: Boolean, live: Boolean): Boolean = !live && online && netTries > ONLINE_TRIES
 
+    /**
+     * A live feed that failed is reconnected (a few tries, [LiveRecoveryBudget]) instead of given up at once. A refusal
+     * (401/403/404/410/451) before the first picture means the channel is gone; once the feed has played it is mostly the
+     * provider's connection check or a short gap in an event feed (#192: an NBA event channel answered a reconnect with an
+     * HTTP error after 28 min of play and the game ended on "Could not play this game"). Decoder errors never reconnect.
+     */
+    fun reconnectLive(status: Int, decoder: Boolean, playedBefore: Boolean): Boolean =
+        !decoder && (playedBefore || !isPermanentHttp(status))
+
     /** Pause before network try [n] (1-based): 1, 2, 4, 8 s, then 15 s. */
     fun backoffMs(n: Int): Long = minOf(1000L shl (n - 1).coerceIn(0, 4), 15_000L)
 }

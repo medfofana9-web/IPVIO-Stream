@@ -1266,7 +1266,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                     return
                 }
                 if (liveNow && !readyOnce && DeviceCaps.online(ctx) && sportFailover()) return
-                if (liveNow && !isPermanentHttp(status) && !decoder) {
+                if (liveNow && PlayerRecoveryLogic.reconnectLive(status, decoder, readyOnce)) {
                     recoverLive { stillFailed() }
                 } else if (retries < 3 && !liveNow && !isPermanentHttp(status) && !decoder) {
                     retries++

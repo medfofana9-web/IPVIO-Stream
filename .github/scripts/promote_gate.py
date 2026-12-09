@@ -46,10 +46,31 @@ sha = json.loads(gh("api", f"repos/{REPO}/commits/{TAG}").stdout or "{}").get("s
 # same TV app, so the last commit at or before the release that touched app/ is the one that must have passed
 hist = json.loads(gh("api", f"repos/{REPO}/commits?sha={sha}&path=app&per_page=1").stdout or "[]")
 app_sha = hist[0]["sha"] if hist else sha
+
+
+def app_tree(c):
+    """Tree id of app/ at commit [c] (None when unknown)."""
+    tree = json.loads(gh("api", f"repos/{REPO}/git/commits/{c}").stdout or "{}").get("tree", {}).get("sha")
+    if not tree:
+        return None
+    entries = json.loads(gh("api", f"repos/{REPO}/git/trees/{tree}").stdout or "{}").get("tree", [])
+    return next((e["sha"] for e in entries if e.get("path") == "app"), None)
+
+
+# A pull request's last app commit lives on its branch; the checks ran on main's merge commit, which builds the same
+# app/ tree (1.3.346, 1.3.349 and every merged release were held with "not run" for that reason). Any commit up to the
+# release whose app/ is identical to [app_sha]'s counts.
+same_app = [app_sha]
+if app_sha != sha:
+    want = app_tree(app_sha)
+    later = json.loads(gh("api", f"repos/{REPO}/compare/{app_sha}...{sha}").stdout or "{}").get("commits", [])
+    if want:
+        same_app += [c["sha"] for c in later[-20:] if app_tree(c["sha"]) == want]
 CHECKS = [("playback-test.yml", "playback scenarios"), ("soak-test.yml", "one-hour soak test (app stays open, memory stable)"),
           ("perf-test.yml", "performance test (Home not slower)")]
 for wf, what in CHECKS:
-    runs = json.loads(gh("api", f"repos/{REPO}/actions/workflows/{wf}/runs?head_sha={app_sha}&per_page=10").stdout or "{}").get("workflow_runs", [])
+    runs = [r for c in same_app for r in
+            json.loads(gh("api", f"repos/{REPO}/actions/workflows/{wf}/runs?head_sha={c}&per_page=10").stdout or "{}").get("workflow_runs", [])]
     if not any(r.get("conclusion") == "success" for r in runs):
         state = ", ".join(sorted({(r.get("conclusion") or r.get("status") or "?") for r in runs})) or "not run"
         reasons.append(f"{what} has not passed on {app_sha[:7]} ({state})")
