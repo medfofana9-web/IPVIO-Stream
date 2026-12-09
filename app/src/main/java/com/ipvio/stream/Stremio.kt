@@ -480,6 +480,8 @@ object Stremio {
                 for (n in h.keys()) { val v = h.optString(n); if (StreamHeaders.allowed(n) && v.isNotBlank()) m[n] = v }
                 if (url.startsWith("http")) StreamHeaders.remember(url, m)
             }
+            // Subtitles the addon sends with this link: made for this exact file, so they need no syncing
+            if (url.startsWith("http")) s.optJSONArray("subtitles")?.let { StreamSubs.remember(url, StreamSubs.parse(it)) }
             val title = s.optString("title").ifBlank { s.optString("description") }
             val name = s.optString("name").ifBlank { addon }
             if (StremioLogic.retired(addon) || StremioLogic.retired(name)) continue

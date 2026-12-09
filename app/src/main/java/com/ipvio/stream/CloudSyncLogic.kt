@@ -23,6 +23,7 @@ object SyncLogic {
         "ipvio_sportfavs",    // favorite teams
         "ipvio_sportleagues", // leagues on/off
         "ipvio_tracks",       // audio and subtitle language chosen per title
+        "fof_subsync_v2",     // subtitle file and timing confirmed per video (set once, right on every TV)
         "fof_intro_marks_v1", // exact episode intro/recap markers
         "fof_sport",          // pinned channels on Sports, hide scores
         "ipvio_sportalerts",  // sports alerts and the score window

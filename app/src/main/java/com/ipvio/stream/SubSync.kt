@@ -239,7 +239,9 @@ object SubSyncMemory {
     private const val PREFS = "fof_subsync_v2"
     data class Match(val file: String, val offsetMs: Long, val scale: Double)
 
-    private fun sp(c: Context) = c.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    // Per profile and synced with the account (SyncLogic.STORES): a timing set once is right on every TV of the profile.
+    // Profile 0 keeps the original file name, so timings saved before stay.
+    private fun sp(c: Context) = Profiles.sp(c, PREFS)
 
     fun get(c: Context, key: String): Match? {
         val fields = sp(c).getString(key, null)?.split('|') ?: return null
@@ -248,14 +250,6 @@ object SubSyncMemory {
         val scale = fields.getOrNull(2)?.toDoubleOrNull()?.takeIf { it.isFinite() && it > 0 } ?: return null
         return Match(file, delay, scale)
     }
-
-    /**
-     * Timing per show (6 Dec 2026): the next episode of a show, from the same stream host with subtitles of the same
-     * release, almost always needs the same correction. Saved whenever a timing is confirmed (automatic sync or by
-     * hand) and used as the starting timing for the next episode, which the automatic sync then checks.
-     */
-    fun getShow(c: Context, showKey: String): Match? = get(c, "show|" + showKey)
-    fun putShow(c: Context, showKey: String, match: Match) = put(c, "show|" + showKey, match)
 
     fun put(c: Context, key: String, match: Match) {
         val prefs = sp(c)

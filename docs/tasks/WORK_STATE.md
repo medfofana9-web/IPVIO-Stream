@@ -1,5 +1,13 @@
 # Work state
 
+## 9 Dec 2026 – subtitles "fixed forever" (branch claude/subs-exact-first)
+- Med chose: exact subtitles first, no cross-episode timing, account-wide saved timing.
+- `StreamSubs` (OnlineSubs.kt) + Stremio.parse reads stream `subtitles`; `OnlineSubsLogic.vttToSrt`; PlayerScreen subtitle
+  flow and pickOnlineSubs use stream subs first; show memory removed (PlayerScreen, SubSyncMemory);
+  SubSyncMemory now `Profiles.sp`, added to `SyncLogic.STORES` and `Profiles.SCOPED`.
+- Ran: kotlinc check of vttToSrt/looksLikeVtt/cues (pass), check_compose_state.py (pass). CI on the PR. Not run: TV.
+- Open: unknown whether DragonStreams sends stream subtitles; desktop (Mac) app subtitle code not changed.
+
 ## 9 Dec 2026 – daily auto-report run
 - #192 (1.3.356, Fire TV): NBA event feed played 28 min, then a reconnect got a refusal (IO_BAD_HTTP_STATUS, only
   401/403/404/410/451 lead to `giveUp`) and the game ended on "Could not play this game" with no other feed. New

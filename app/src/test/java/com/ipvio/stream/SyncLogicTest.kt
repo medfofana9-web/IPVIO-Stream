@@ -14,6 +14,7 @@ class SyncLogicTest {
 
     @Test fun introAndRecapMarksFollowProfileBetweenTvs() {
         assertTrue(SyncLogic.STORES.contains("fof_intro_marks_v1"))
+        assertTrue(SyncLogic.STORES.contains("fof_subsync_v2"))
         val local = JSONObject().put("fof_intro_marks_v1",
             SyncLogic.encode(mapOf("episode_a_s1_e1_start" to 1000L, "episode_a_s1_e1_end" to 7000L)))
         val cloud = JSONObject().put("fof_intro_marks_v1",

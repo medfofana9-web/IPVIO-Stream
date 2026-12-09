@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased – subtitles: exact first, nothing guessed across episodes (9 Dec 2026)
+
+- New: subtitles an addon sends with a stream (Stremio `subtitles` on the stream) are used first, as they are, with no
+  syncing (they are made for that file). WebVTT files are converted to SRT.
+- Order is now: the stream's own tracks, then subtitles sent with the stream, then online subtitles "made for this
+  video" (file fingerprint), and only then other online subtitles checked against the voices.
+- Removed: the per-show timing memory (6 Dec 2026). Each episode starts from its own timing; a borrowed timing left
+  lines seconds late (8 Dec 2026).
+- Timing saved for a video (automatic sync, "Sync to a line" or by hand) is now per profile and synced with the account
+  (`fof_subsync_v2` in `SyncLogic.STORES`), so it is right on every TV of the profile. Profile 0 keeps its saved timings.
+
 ## Unreleased – daily auto-report fixes (9 Dec 2026)
 
 - Fixed: a live game or channel that had been playing ended on "Could not play this game" when the provider refused one
