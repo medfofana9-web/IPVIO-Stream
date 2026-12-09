@@ -1,5 +1,24 @@
 # Work state
 
+## 9 Dec 2026 – daily auto-report run
+- #192 (1.3.356, Fire TV): NBA event feed played 28 min, then a reconnect got a refusal (IO_BAD_HTTP_STATUS, only
+  401/403/404/410/451 lead to `giveUp`) and the game ended on "Could not play this game" with no other feed. New
+  `PlayerRecoveryLogic.reconnectLive`: a live feed that already played gets the bounded live reconnect (3 tries) first;
+  a channel that never started still fails at once. Fixture scenario `live-refuse`. Medium; issue stays open.
+- #196, #185-#187 "no channel ahead" (NBA): `SportPlan.round` matched with stale channel names (`SportFresh` was only
+  refreshed by the Sports screens), while the provider names event channels hours before the game. The plan now
+  refreshes names first when a game within 3 h has no channel. Medium; #196 stays open, #185-#187 merged into it.
+- #119: `promote_gate.py` looked for checks on a PR's branch commit (last commit touching app/), never run on main, so
+  every merged release was held "not run". Now any commit up to the release with the same app/ tree counts (dry run:
+  1.3.357/1.3.358 pass, 1.3.349 held only for its failed soak). High.
+- Closed: #183 (fixed in 1.3.356), #182 (addon server), #180 (dup of #162), #184 (negligible), #179/#181/#191/#193
+  (merged into #152; #193 shows the player idle-draw also happens without subtitles).
+- Left open with cause comments: #194/#195 (display waking after the screensaver, framework; medium-low), #178 (Settings
+  perf, low-medium), #152, #162, #139-#142, #164-#166, #49, #50, #56, #91, #95, #110, #119.
+- Ran: kotlinc 2.2.10 standalone check of `reconnectLive` cases (pass; the JUnit test needs Media3, CI only), compile
+  scan of changed Kotlin files (no syntax errors), local fixture run of /live/refuse.ts (200 → 15 s drop → 403 once →
+  200), promote_gate dry run, check_compose_state.py (pass). CI on auto-fix-reports. Not run: any TV.
+
 ## 8 Dec 2026 (evening) – team channel aligned to the live game (branch claude/nba-team-align)
 - Med (photo): "US: NBA ATLANTA HAWKS FHD" played Flyers vs Jets during BOS @ ATL (NBA Cup semifinal, Prime Video);
   Other streams listed only that channel. Cause: opened outside a sports session, the fallback looked the channel up only
