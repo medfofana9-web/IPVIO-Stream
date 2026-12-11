@@ -451,7 +451,9 @@ object PlaylistStore {
     // ------------------------------------------------------------------ files per playlist
 
     private fun key(url: String) = url.trim().hashCode()
-    private fun cacheFile(c: Context, url: String) = File(c.filesDir, "pl_" + key(url) + ".bin")
+    private fun legacyCacheFile(c: Context, url: String) = File(c.filesDir, "pl_" + key(url) + ".bin")
+    // Reparse previously filtered playlists once to restore newly allowed event groups.
+    private fun cacheFile(c: Context, url: String) = File(c.filesDir, "pl_" + key(url) + ".events1.bin")
 
     /**
      * "My categories" changed in the account: the read list of this playlist is dropped, so the next start reads the
@@ -469,7 +471,7 @@ object PlaylistStore {
 
     private fun deleteFiles(c: Context, url: String) {
         if (url.startsWith("file://")) runCatching { File(java.net.URI(url)).takeIf { it.path.contains("/imports/") }?.delete() }
-        val main = listOf(cacheFile(c, url), gzFile(c, url), rawFile(c, url), partFile(c, url), infoFile(c, url), Catchup.file(c, url))
+        val main = listOf(cacheFile(c, url), legacyCacheFile(c, url), gzFile(c, url), rawFile(c, url), partFile(c, url), infoFile(c, url), Catchup.file(c, url))
         (main + main.map { tmp(it) }).forEach { runCatching { it.delete() } }
     }
 
@@ -482,7 +484,7 @@ object PlaylistStore {
             val t = tmp(f)
             BufferedOutputStream(FileOutputStream(t), 1 shl 16).use { PlaylistCacheIO.write(it, url, list, epg, order, counts, bytes, hidden) }
             f.delete()
-            t.renameTo(f)
+            if (t.renameTo(f)) runCatching { legacyCacheFile(c, url).delete() }
         } catch (e: Exception) {
         }
     }
