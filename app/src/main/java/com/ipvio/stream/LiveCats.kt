@@ -25,6 +25,11 @@ object LiveCats {
         return true
     }
 
-    /** Live channels outside the chosen categories are left out (movies and series are not affected). */
-    fun keep(kind: Kind, group: String, cats: Set<String>): Boolean = cats.isEmpty() || kind != Kind.LIVE || group in cats
+    // Keep newly available event categories even if the account saved a narrower list.
+    private val eventCategory = Regex("""\bppv\b|\bpay[\s._-]*per[\s._-]*view\b|\bpayperview\b|\bboxing\b|\bufc\b|\bmma\b|\bwwe\b|\bwrestling\b|\b(?:live|special|main)[\s._-]+events?\b""", RegexOption.IGNORE_CASE)
+
+    fun isEvent(group: String): Boolean = eventCategory.containsMatchIn(group)
+
+    /** Other live categories remain filtered; movies and series are not affected. */
+    fun keep(kind: Kind, group: String, cats: Set<String>): Boolean = cats.isEmpty() || kind != Kind.LIVE || group in cats || isEvent(group)
 }
