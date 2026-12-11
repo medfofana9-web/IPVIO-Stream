@@ -326,6 +326,7 @@ object AccountCloud {
     private fun settings(c: Context) {
         val o = JSONArray(ok(req(c, "GET", "/rest/v1/fof_account_config?select=settings"))).optJSONObject(0)?.optJSONObject("settings")
         pinAlways = o?.optBoolean("pin_always") ?: false
+        SportData.boxingFeedUrl = o?.optString("boxing_feed_url").orEmpty().trim().takeIf { it.startsWith("https://") }.orEmpty()
         // "My categories": read again from the server when the choice changed (next start or playlist load)
         val arr = o?.optJSONArray("live_cats")
         val cats = if (arr == null) emptySet() else (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }.toSet()
