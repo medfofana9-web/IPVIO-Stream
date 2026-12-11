@@ -10,7 +10,8 @@ object LiveGenre {
     private fun rx(p: String) = Regex(p, RegexOption.IGNORE_CASE)
 
     val ALL = listOf(
-        Genre("GEN:sport", "Sport", null),   // sport is detected by SportLogic
+        Genre("GEN:sport", "Sport", null),
+        Genre("GEN:ppv", "Pay Per View (PPV)", rx("""\bppv\b|\bpay[\s._-]*per[\s._-]*view\b|\bpayperview\b""")),   // sport is detected by SportLogic
         Genre("GEN:movies", "Filme", rx("""\b(films?|movies?|cinema\w*|kino|cine\w*|sinema\w*|filmovi|premiere|cinemax|hbo|serien|series|serije|dizi)\b""")),
         Genre("GEN:doku", "Dokumentationen", rx("""documentar\w*|\bdoku\w*|discovery|nat\s?geo|national\s?geographic|\bhistory\b|animal\s?planet|\bdmax\b|nautilus|explore|\bscience\b|dokumentar\w*""")),
         Genre("GEN:kids", "Kinder", rx("""\bkids?\b|kinder|children|cartoon\w*|\bnick\w*|disney|junior|\bbaby\w*|toon\w*|boomerang|ragazzi|çocuk|djeca|dječji|\bkika\b|jetix|\bpogo\b""")),
@@ -23,7 +24,7 @@ object LiveGenre {
     fun isGenreKey(k: String) = k.startsWith("GEN:")
 
     fun matches(g: Genre, i: Item): Boolean =
-        if (g.re == null) SportLogic.isSportChannel(i) else g.re.containsMatchIn(i.group) || g.re.containsMatchIn(i.title)
+        if (g.re == null) SportLogic.isSportChannel(i) else if (g.key == "GEN:ppv") g.re.containsMatchIn(i.group) else g.re.containsMatchIn(i.group) || g.re.containsMatchIn(i.title)
 
     /** Channels per genre; empty genres are missing. */
     fun split(live: List<Item>): LinkedHashMap<String, List<Item>> {

@@ -451,16 +451,62 @@ object PlaylistStore {
     // ------------------------------------------------------------------ files per playlist
 
     private fun key(url: String) = url.trim().hashCode()
-    private fun cacheFile(c: Context, url: String) = File(c.filesDir, "pl_" + key(url) + ".bin")
+    private fun legacyCacheFile(c: Context, url: String) = File(c.filesDir, "pl_" + key(url) + ".bin")
+    // Reparse previously filtered playlists once to restore newly allowed event groups.
+    private fun cacheFile(c: Context, url: String) = File(c.filesDir, "pl_" + key(url) + ".events1.bin")
 
     /**
      * "My categories" changed in the account: the read list of this playlist is dropped, so the next start reads the
      * already downloaded playlist again with the new choice (no new download).
      */
     fun categoriesChanged(c: Context) {
-        val u = primaryUrl ?: return
-        runCatching { cacheFile(c, u).delete() }
+        (lists.map { it.url } + listOfNotNull(primaryUrl, savedUrl(c))).distinct().forEach { u ->
+            runCatching { cacheFile(c, u).delete() }
+        }
     }
+
+    /** Read the original compressed playlist on demand; no channel objects are retained. */
+    suspend fun availableLiveCategories(c: Context): Set<String>? = withContext(Dispatchers.IO) {
+        val u = savedUrl(c) ?: return@withContext null
+        val src = gzFile(c, u)
+        if (!src.exists()) return@withContext null
+        val scanJob = currentCoroutineContext()[Job]
+        try {
+            GZIPInputStream(BufferedInputStream(FileInputStream(src), 1 shl 16), 1 shl 16)
+                .reader(Charsets.UTF_8).use { reader ->
+                    M3uParser.liveGroupNames(reader) {
+                        if (scanJob?.isActive == false) throw CancellationException("Category scan cancelled")
+                    }
+                }
+        } catch (e: CancellationException) { throw e }
+        catch (e: Exception) { null }
+    }
+
+    /** Apply a category choice from disk first, without downloading the playlist again. */
+    suspend fun reapplyCategories(c: Context): Boolean {
+        val u = savedUrl(c) ?: return false
+        if (!loadLock.tryLock()) return false
+        try {
+            job = currentCoroutineContext()[Job]
+            loading = true; error = null; heavy = false
+            phase = "Applying categories…"; bytesRead = 0L; totalBytes = -1L; downloadDone = false
+            categoriesChanged(c)
+            if (Mem.heapTight(0.45)) setItems(emptyList())
+            return when (withContext(Dispatchers.IO) { fromLocal(c, u, allowGz = true, ask = false) }) {
+                Local.OK -> {
+                    extras.clear()
+                    withContext(Dispatchers.IO) { loadExtras(c, network = false) }
+                    true
+                }
+                Local.NONE -> loadInner(c, u, false, false, false, false)
+                Local.FAILED -> false
+            }
+        } finally {
+            loading = false; heavy = false; loadStarted = 0L; askRequested = false; job = null
+            loadLock.unlock()
+        }
+    }
+
     private fun gzFile(c: Context, url: String) = File(c.filesDir, "pl_" + key(url) + ".m3u.gz")
     private fun rawFile(c: Context, url: String) = File(c.filesDir, "pl_" + key(url) + ".m3u")
     private fun partFile(c: Context, url: String) = File(c.filesDir, "pl_" + key(url) + ".part")
@@ -469,7 +515,7 @@ object PlaylistStore {
 
     private fun deleteFiles(c: Context, url: String) {
         if (url.startsWith("file://")) runCatching { File(java.net.URI(url)).takeIf { it.path.contains("/imports/") }?.delete() }
-        val main = listOf(cacheFile(c, url), gzFile(c, url), rawFile(c, url), partFile(c, url), infoFile(c, url), Catchup.file(c, url))
+        val main = listOf(cacheFile(c, url), legacyCacheFile(c, url), gzFile(c, url), rawFile(c, url), partFile(c, url), infoFile(c, url), Catchup.file(c, url))
         (main + main.map { tmp(it) }).forEach { runCatching { it.delete() } }
     }
 
@@ -482,7 +528,7 @@ object PlaylistStore {
             val t = tmp(f)
             BufferedOutputStream(FileOutputStream(t), 1 shl 16).use { PlaylistCacheIO.write(it, url, list, epg, order, counts, bytes, hidden) }
             f.delete()
-            t.renameTo(f)
+            if (t.renameTo(f)) runCatching { legacyCacheFile(c, url).delete() }
         } catch (e: Exception) {
         }
     }

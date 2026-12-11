@@ -79,6 +79,7 @@ fun LiveTab(liveAll: List<Item>, groupsAll: Map<String, List<Item>>, favsAll: Li
     val ctx = LocalContext.current
     // Several playlists: switch source with one press (All → Playlist 1 → Playlist 2 → …)
     val srcNames = PlaylistStore.sourceNames
+    var manageCategories by remember { mutableStateOf(false) }
     var plOpen by remember { mutableStateOf(false) }
     var plBack by remember { mutableStateOf(false) }
     val plFocus = remember { FocusRequester() }
@@ -120,10 +121,10 @@ fun LiveTab(liveAll: List<Item>, groupsAll: Map<String, List<Item>>, favsAll: Li
     // Order: favorites, own channel lists, "New channel list", all channels, categories
     // Recordings (round 20): own category as soon as there are any
     val recs = remember(Recorder.active.size, sel == "REC") { Recorder.list(ctx).map { Recorder.itemOf(it) } }
-    val names = (if (PlaylistStore.lists.size > 1) listOf("PL") else emptyList()) + listOf("HOME", "GUIDE", "SEARCH", "MULTI", FAV_CAT) +
+    val names = (if (PlaylistStore.lists.size > 1) listOf("PL") else emptyList()) + listOf("HOME", "MANAGE_CATS", "GUIDE", "SEARCH", "MULTI", FAV_CAT) +
         // Sports right under the favorites (what this app is used for most), the other genres after "All channels"
-        genres.keys.filter { it == "GEN:sport" } +
-        (if (recs.isNotEmpty()) listOf("REC") else emptyList()) + myLists.map { ChannelListLogic.key(it) } + listOf("NEW", "ALL") + genres.keys.filter { it != "GEN:sport" } + favCats + groups.keys.filter { it !in favCats && it !in HiddenCats.list } + (if (HiddenCats.list.any { it in groups }) listOf("HIDDEN") else emptyList())
+        genres.keys.filter { it == "GEN:sport" || it == "GEN:ppv" } +
+        (if (recs.isNotEmpty()) listOf("REC") else emptyList()) + myLists.map { ChannelListLogic.key(it) } + listOf("NEW", "ALL") + genres.keys.filter { it != "GEN:sport" && it != "GEN:ppv" } + favCats + groups.keys.filter { it !in favCats && it !in HiddenCats.list } + (if (HiddenCats.list.any { it in groups }) listOf("HIDDEN") else emptyList())
     val curList = ChannelLists.byKey(sel)
     // Own list currently being filled (OK on a channel adds it); declared early because bundling depends on it
     var addTo by remember { mutableStateOf<Int?>(null) }
@@ -210,6 +211,11 @@ fun LiveTab(liveAll: List<Item>, groupsAll: Map<String, List<Item>>, favsAll: Li
             ) {
                 itemsIndexed(names) { _, n ->
                     val ml = ChannelLists.byKey(n)
+                    if (n == "MANAGE_CATS") {
+                        CatRow("My Categories", -1, false, Modifier, onFocus = {}, onRight = { manageCategories = true },
+                            onFav = {}, icon = AIcon.Sliders, raw = true) { manageCategories = true }
+                        return@itemsIndexed
+                    }
                     if (n == "GUIDE") {
                         // TV guide as in the design: starts the last watched (otherwise first) channel of the selection and opens the guide
                         CatRow("TV-Guide", -1, false, Modifier, onFocus = {}, onRight = { runCatching { firstChan.requestFocus() } }, onFav = {}, icon = AIcon.Grid) {
@@ -448,7 +454,87 @@ fun LiveTab(liveAll: List<Item>, groupsAll: Map<String, List<Item>>, favsAll: Li
             }
                     }
 }
+        if (manageCategories) ManageLiveCategories { manageCategories = false; sel = "ALL" }
         ask?.let { a -> NameDialog(a.title, a.initial, onDismiss = { ask = null }) { a.onSave(it); ask = null } }
+    }
+}
+
+/** Account-wide category picker, with a D-pad friendly list and explicit save. */
+@Composable
+private fun ManageLiveCategories(onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val first = remember { FocusRequester() }
+    var available by remember { mutableStateOf<Set<String>?>(null) }
+    var chosen by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var original by remember { mutableStateOf<Set<String>>(emptySet()) }
+    var query by remember { mutableStateOf("") }
+    var scanning by remember { mutableStateOf(true) }
+    var saving by remember { mutableStateOf(false) }
+    var error by remember { mutableStateOf("") }
+    var savedToAccount by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) {
+        val all = PlaylistStore.availableLiveCategories(ctx)
+        available = all
+        original = LiveCats.get(ctx)
+        chosen = if (original.isEmpty()) all.orEmpty() else original
+        scanning = false
+        if (all.isNullOrEmpty()) error = "Full category list unavailable. Refresh your playlist and try again."
+    }
+    val all = available.orEmpty()
+    val shown = remember(all, query) { all.filter { it.contains(query.trim(), ignoreCase = true) }.sortedWith(String.CASE_INSENSITIVE_ORDER) }
+    androidx.compose.ui.window.Dialog(onDismissRequest = { if (!saving) onDismiss() },
+        properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = false, dismissOnBackPress = !saving, dismissOnClickOutside = false)) {
+        Column(Modifier.fillMaxWidth(0.72f).fillMaxHeight(0.88f)
+            .background(Color(0xFF151515), RoundedCornerShape(20.dp)).padding(24.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Text("My Categories", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+            Text("Press OK to show or hide a category. Save to sync with your Mac and phone.", color = Muted, fontSize = 16.sp)
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                PillButton("Show all", Modifier.focusRequester(first)) { if (!saving && !scanning) { chosen = all; savedToAccount = false; error = "" } }
+                PillButton("Suggested") {
+                    if (!saving && !scanning) { savedToAccount = false; error = ""; chosen = all.filter { LiveCats.isEvent(it) ||
+                        (Regex("sport|espn|nba|wnba|nfl|ncaa|college|premier|epl|bundesliga|champions|uefa|la ?liga|serie a|ligue 1|mls|soccer|news", RegexOption.IGNORE_CASE).containsMatchIn(it)
+                        && !Regex("local|backup|multi|replay|radio", RegexOption.IGNORE_CASE).containsMatchIn(it)) }.toSet() }
+                }
+                Text("${chosen.intersect(all).size} of ${all.size} shown", color = Muted, fontSize = 15.sp)
+            }
+            Field(query, { query = it.take(80) }, "Find a category")
+            if (scanning) Text("Reading provider categories…", color = Color.White)
+            if (error.isNotBlank()) Text(error, color = Color(0xFFFFB4AB), fontSize = 15.sp)
+            LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                itemsIndexed(shown, key = { _, name -> name }) { _, name ->
+                    val visible = name in chosen
+                    CatRow((if (visible) "Shown  ·  " else "Hidden  ·  ") + name, -1, visible, Modifier,
+                        onFocus = {}, onRight = {}, onFav = {}, raw = true) {
+                        if (!saving) { chosen = if (visible) chosen - name else chosen + name; savedToAccount = false; error = "" }
+                    }
+                }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                PillButton(if (saving) "Saving…" else if (savedToAccount) "Retry applying" else "Save", light = true) {
+                    if (!saving && !scanning && all.isNotEmpty()) {
+                        if (chosen.intersect(all).isEmpty()) { error = "Keep at least one category visible."; return@PillButton }
+                        saving = true; error = ""
+                        scope.launch {
+                            try {
+                                val settings = if (chosen.containsAll(all)) emptySet() else chosen
+                                val failure = if (savedToAccount) null else AccountCloud.setLiveCategories(ctx, settings)
+                                if (failure != null) error = failure
+                                else {
+                                    savedToAccount = true
+                                    HiddenCats.list.toList().filter { it in chosen }.forEach { HiddenCats.show(ctx, it) }
+                                    if (PlaylistStore.reapplyCategories(ctx)) onDismiss()
+                                    else error = "Saved to your account. Could not refresh this TV. Retry or reopen FOF TV."
+                                }
+                            } finally { saving = false }
+                        }
+                    }
+                }
+                PillButton("Cancel") { if (!saving) onDismiss() }
+            }
+        }
+        LaunchedEffect(Unit) { kotlinx.coroutines.delay(150); runCatching { first.requestFocus() } }
     }
 }
 

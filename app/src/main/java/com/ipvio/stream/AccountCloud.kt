@@ -341,6 +341,23 @@ object AccountCloud {
         }.getOrElse { "No connection to the account." }
     }
 
+    /** Save the same household category selection used by the Mac and phone. */
+    suspend fun setLiveCategories(c: Context, cats: Set<String>): String? = withContext(Dispatchers.IO) {
+        if (!FofAccount.signedIn) return@withContext "Sign in to save categories across your devices."
+        runCatching {
+            lock.withLock {
+                val cur = JSONArray(ok(req(c, "GET", "/rest/v1/fof_account_config?select=settings")))
+                    .optJSONObject(0)?.optJSONObject("settings") ?: JSONObject()
+                val body = JSONObject().put("settings", cur.put("live_cats", JSONArray(cats.sorted()))).toString()
+                val r = req(c, "POST", "/rest/v1/fof_account_config?on_conflict=account_id", body, "resolution=merge-duplicates,return=minimal")
+                if (r.first in 200..299) {
+                    if (LiveCats.set(c, cats)) PlaylistStore.categoriesChanged(c)
+                    null
+                } else "Not saved (${r.first})."
+            }
+        }.getOrElse { "No connection to the account." }
+    }
+
     // ---------------------------------------------------------------- devices
 
     class Device(val id: String, val name: String, val kind: String, val version: String, val lastSeen: String, val revoked: Boolean)

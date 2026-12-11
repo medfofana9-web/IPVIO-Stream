@@ -1120,6 +1120,9 @@ function xtreamOf(u) {
     if (user && pass) return { base: x.origin, user, pass }; } catch (e) {}
   return null;
 }
+const PPV_CATEGORY = /\bppv\b|\bpay[\s._-]*per[\s._-]*view\b|\bpayperview\b/i;
+const EVENT_CATEGORY = /\bppv\b|\bpay[\s._-]*per[\s._-]*view\b|\bpayperview\b|\bboxing\b|\bufc\b|\bmma\b|\bwwe\b|\bwrestling\b|\b(?:live|special|main)[\s._-]+events?\b/i;
+const EVENT_PPV_ID = '__fof_pay_per_view__';
 async function loadLive() {
   if (live.loaded || !acct.playlist) return;
   const xt = xtreamOf(acct.playlist); live.xt = xt;
@@ -1131,6 +1134,7 @@ async function loadLive() {
   } else {
     const txt = await fetch(acct.playlist, { referrerPolicy: 'no-referrer' }).then(r => r.text());
     const lines = txt.split(/\r?\n/); const cats = new Map();
+    live.chans = [];
     for (let i = 0; i < lines.length; i++) {
       const l = lines[i]; if (!l.startsWith('#EXTINF')) continue;
       const url = (lines[i + 1] || '').trim(); if (!url || url.startsWith('#')) continue;
@@ -1148,41 +1152,45 @@ async function loadLive() {
   // "My categories" (account setting, also used by every TV): only those show here
   live.catsAll = live.cats;
   try { const r = await sb('/rest/v1/fof_account_config?select=settings'); live.keep = ((r && r[0] && r[0].settings && r[0].settings.live_cats) || []).filter(Boolean); } catch (e) { live.keep = []; }
-  if (live.keep.length) { const k = new Set(live.keep); const f = live.cats.filter(c => k.has(c.name)); if (f.length) live.cats = f; }
+  if (live.keep.length) { const k = new Set(live.keep); live.cats = live.cats.filter(c => k.has(c.name)); }
+  // Aggregate only actual provider PPV groups; retain original group IDs and channels.
+  live.ppvIds = new Set(live.cats.filter(c => PPV_CATEGORY.test(c.name)).map(c => c.id));
   live.loaded = true;
 }
 // "My categories": pick the provider categories this household uses. Saved in the account, so every TV reads only
 // these (small TVs cannot hold a full provider list) and the Live TV list here shows only these.
 function myCategories(pg) {
-  const all = live.catsAll || live.cats, chosen = new Set(live.keep || []);
+  const all = live.catsAll || live.cats, chosen = new Set(live.keep?.length ? live.keep : all.map(c => c.name));
   // Suggested: sports and news only (local stations and entertainment made the list long and the TVs slow)
   const SUGGEST = /sport|espn|nba|wnba|nfl|ncaa|college|premier|epl|bundesliga|champions|uefa|la ?liga|serie a|ligue 1|mls|soccer|\bnews\b/i;
   const bg = document.createElement('div'); bg.className = 'sheet-bg'; bg.style.zIndex = 95;
   const draw = f => {
     const list = all.filter(c => !f || foldName(c.name).includes(foldName(f)));
     $('#mcl', bg).innerHTML = list.map(c => `<label class="mcrow" style="display:flex;align-items:center;gap:12px;padding:10px 4px;border-bottom:1px solid #1f1f1f;cursor:pointer"><input type="checkbox" data-n="${esc(c.name)}" ${chosen.has(c.name) ? 'checked' : ''} style="width:20px;height:20px;accent-color:#E50914"><span style="flex:1">${esc(c.name)}</span><small style="color:#888">${c.n || ''}</small></label>`).join('');
-    bg.querySelectorAll('#mcl input').forEach(i => i.onchange = () => { if (i.checked) chosen.add(i.dataset.n); else chosen.delete(i.dataset.n); $('#mcn', bg).textContent = chosen.size ? chosen.size + ' chosen' : 'All categories'; });
+    bg.querySelectorAll('#mcl input').forEach(i => i.onchange = () => { if (i.checked) chosen.add(i.dataset.n); else chosen.delete(i.dataset.n); $('#mcn', bg).textContent = chosen.size + ' chosen'; });
   };
   bg.innerHTML = `<div class="sheet" style="display:flex;flex-direction:column"><button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">Live TV</small><h2>My categories</h2>
-    <div class="sub">Every TV on your account loads only these, so it starts fast and fits small TVs. Nothing chosen = all.</div>
+    <div class="sub">Choose which provider categories are shown across your devices.</div>
     <div style="display:flex;gap:8px;margin:10px 0"><input id="mcf" placeholder="Find a category" style="flex:1;height:38px;background:#1a1a1a;border:1px solid #333;border-radius:6px;color:#fff;padding:0 12px">
-    <button class="btn" id="mcs" style="height:38px;padding:0 12px;font-size:14px">Suggested</button><button class="btn" id="mcc" style="height:38px;padding:0 12px;font-size:14px">Clear</button></div>
+    <button class="btn" id="mcs" style="height:38px;padding:0 12px;font-size:14px">Suggested</button><button class="btn" id="mcc" style="height:38px;padding:0 12px;font-size:14px">Show all</button></div>
     <div id="mcl" style="flex:1;overflow-y:auto;min-height:200px"></div>
-    <div style="display:flex;align-items:center;gap:12px;padding-top:12px"><span id="mcn" style="flex:1;color:#aaa">${chosen.size ? chosen.size + ' chosen' : 'All categories'}</span><button class="btn primary" id="mcsave" style="height:42px;padding:0 20px">Save</button></div></div>`;
+    <div style="display:flex;align-items:center;gap:12px;padding-top:12px"><span id="mcn" style="flex:1;color:#aaa">${chosen.size + ' chosen'}</span><button class="btn primary" id="mcsave" style="height:42px;padding:0 20px">Save</button></div></div>`;
   document.body.appendChild(bg); requestAnimationFrame(() => bg.classList.add('on'));
   bg.onclick = e => { if (e.target === bg || e.target.closest('.sx')) bg.remove(); };
   draw('');
   $('#mcf', bg).oninput = e => draw(e.target.value);
-  $('#mcs', bg).onclick = () => { chosen.clear(); all.forEach(c => { if (SUGGEST.test(c.name) && !/local|backup|multi|replay|ppv|radio/i.test(c.name)) chosen.add(c.name); }); draw($('#mcf', bg).value); $('#mcn', bg).textContent = chosen.size + ' chosen'; };
-  $('#mcc', bg).onclick = () => { chosen.clear(); draw($('#mcf', bg).value); $('#mcn', bg).textContent = 'All categories'; };
+  $('#mcs', bg).onclick = () => { chosen.clear(); all.forEach(c => { if (EVENT_CATEGORY.test(c.name) || (SUGGEST.test(c.name) && !/local|backup|multi|replay|radio/i.test(c.name))) chosen.add(c.name); }); draw($('#mcf', bg).value); $('#mcn', bg).textContent = chosen.size + ' chosen'; };
+  $('#mcc', bg).onclick = () => { all.forEach(c => chosen.add(c.name)); draw($('#mcf', bg).value); $('#mcn', bg).textContent = 'All categories'; };
   $('#mcsave', bg).onclick = async () => {
+    if (!all.some(c => chosen.has(c.name))) { toast('Keep at least one category visible.', 3500); return; }
+    const selected = all.every(c => chosen.has(c.name)) ? [] : [...chosen].sort();
     const b = $('#mcsave', bg); b.disabled = true; b.textContent = 'Saving…';
     try {
       const r = await sb('/rest/v1/fof_account_config?select=settings');
-      const settings = Object.assign({}, (r && r[0] && r[0].settings) || {}, { live_cats: [...chosen].sort() });
+      const settings = Object.assign({}, (r && r[0] && r[0].settings) || {}, { live_cats: selected });
       await sb('/rest/v1/fof_account_config?on_conflict=account_id', { method: 'POST', body: { settings }, headers: { Prefer: 'resolution=merge-duplicates,return=minimal' } });
-      live.keep = [...chosen]; live.loaded = false; bg.remove();
-      toast(chosen.size ? 'Saved. Your TVs load only these ' + chosen.size + ' categories from their next start.' : 'Saved. Your TVs load all categories again.', 5000);
+      live.keep = selected; live.loaded = false; bg.remove();
+      toast(selected.length ? 'Saved. Your TVs load only these ' + selected.length + ' categories from their next start.' : 'Saved. Your TVs load all categories again.', 5000);
       renderLive(pg);
     } catch (e) { b.disabled = false; b.textContent = 'Save'; toast('Not saved: ' + String(e.message || e).slice(0, 80), 5000); }
   };
@@ -1227,17 +1235,19 @@ async function renderLive(pg) {
     pg.innerHTML = `<div class="empty">${why}</div>`; return;
   }
   if (current !== 'live') return;
-  if (!live.cat) live.cat = (live.cats.find(c => /sport/i.test(c.name)) || live.cats[0] || {}).id;
+  const ppvIds = live.ppvIds || new Set();
+  const displayCats = ppvIds.size ? [{ id: EVENT_PPV_ID, name: 'Pay Per View (PPV)', n: live.cats.filter(c => ppvIds.has(c.id)).reduce((n, c) => n + c.n, 0) }, ...live.cats] : live.cats;
+  if (!displayCats.some(c => c.id === live.cat)) live.cat = (displayCats.find(c => /sport/i.test(c.name)) || displayCats[0] || {}).id;
   pg.innerHTML = `<div class="livepage"><div class="cats"><input id="lf" placeholder="Find a category"><div class="viewsw"><button id="vg" class="${store.get('liveView', 'grid') === 'grid' ? 'on' : ''}">Channels</button><button id="vl" class="${store.get('liveView', 'grid') === 'guide' ? 'on' : ''}">Guide</button></div><button id="mycats" class="mycats" title="Choose which categories your TVs load">My categories${live.keep && live.keep.length ? ' (' + live.keep.length + ')' : ''}</button><div id="cl"></div></div><div class="chgrid ${store.get('liveView', 'grid') === 'guide' ? 'guide' : ''}" id="cg"></div></div>`;
   $('#vg').onclick = () => { store.set('liveView', 'grid'); renderLive(pg); };
   $('#mycats').onclick = () => myCategories(pg);
   $('#vl').onclick = () => { store.set('liveView', 'guide'); renderLive(pg); };
   const drawCats = f => {
-    $('#cl').innerHTML = live.cats.filter(c => !f || foldName(c.name).includes(foldName(f))).map(c => `<button data-c="${esc(c.id)}" class="${c.id === live.cat ? 'on' : ''}">${esc(noEmoji(c.name))}<span>${c.n}</span></button>`).join('');
+    $('#cl').innerHTML = displayCats.filter(c => !f || foldName(c.name).includes(foldName(f))).map(c => `<button data-c="${esc(c.id)}" class="${c.id === live.cat ? 'on' : ''}">${esc(noEmoji(c.name))}<span>${c.n}</span></button>`).join('');
     document.querySelectorAll('#cl button').forEach(b => b.onclick = () => { live.cat = b.dataset.c; drawCats(f); drawChans(); });
   };
   const drawChans = () => {
-    const l = live.chans.filter(c => c.cat === live.cat).slice(0, 600);
+    const l = live.chans.filter(c => live.cat === EVENT_PPV_ID ? ppvIds.has(c.cat) : c.cat === live.cat).slice(0, 600);
     if (store.get('liveView', 'grid') === 'grid') return drawSplit(l);
     $('#cg').classList.remove('lvsplit');
     $('#cg').innerHTML = l.map((c, i) => `<div class="ch" data-i="${i}"><div class="live">LIVE</div><div class="lg">${c.logo ? `<img loading="lazy" src="${esc(c.logo)}" onerror="this.outerHTML='<b>${esc(chMark(c.name)).replace(/'/g, '&#39;')}</b>'">` : `<b>${esc(chMark(c.name))}</b>`}</div><div class="nm">${esc(c.name)}</div><div class="epg"></div></div>`).join('');
