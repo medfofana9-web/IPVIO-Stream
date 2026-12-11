@@ -123,8 +123,8 @@ fun LiveTab(liveAll: List<Item>, groupsAll: Map<String, List<Item>>, favsAll: Li
     val recs = remember(Recorder.active.size, sel == "REC") { Recorder.list(ctx).map { Recorder.itemOf(it) } }
     val names = (if (PlaylistStore.lists.size > 1) listOf("PL") else emptyList()) + listOf("HOME", "MANAGE_CATS", "GUIDE", "SEARCH", "MULTI", FAV_CAT) +
         // Sports right under the favorites (what this app is used for most), the other genres after "All channels"
-        genres.keys.filter { it == "GEN:sport" } +
-        (if (recs.isNotEmpty()) listOf("REC") else emptyList()) + myLists.map { ChannelListLogic.key(it) } + listOf("NEW", "ALL") + genres.keys.filter { it != "GEN:sport" } + favCats + groups.keys.filter { it !in favCats && it !in HiddenCats.list } + (if (HiddenCats.list.any { it in groups }) listOf("HIDDEN") else emptyList())
+        genres.keys.filter { it == "GEN:sport" || it == "GEN:ppv" } +
+        (if (recs.isNotEmpty()) listOf("REC") else emptyList()) + myLists.map { ChannelListLogic.key(it) } + listOf("NEW", "ALL") + genres.keys.filter { it != "GEN:sport" && it != "GEN:ppv" } + favCats + groups.keys.filter { it !in favCats && it !in HiddenCats.list } + (if (HiddenCats.list.any { it in groups }) listOf("HIDDEN") else emptyList())
     val curList = ChannelLists.byKey(sel)
     // Own list currently being filled (OK on a channel adds it); declared early because bundling depends on it
     var addTo by remember { mutableStateOf<Int?>(null) }
@@ -491,11 +491,11 @@ private fun ManageLiveCategories(onDismiss: () -> Unit) {
             Text("My Categories", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
             Text("Press OK to show or hide a category. Save to sync with your Mac and phone.", color = Muted, fontSize = 16.sp)
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                PillButton("Show all", Modifier.focusRequester(first)) { if (!saving && !scanning) chosen = all }
+                PillButton("Show all", Modifier.focusRequester(first)) { if (!saving && !scanning) { chosen = all; savedToAccount = false; error = "" } }
                 PillButton("Suggested") {
-                    if (!saving && !scanning) chosen = all.filter { LiveCats.isEvent(it) ||
+                    if (!saving && !scanning) { savedToAccount = false; error = ""; chosen = all.filter { LiveCats.isEvent(it) ||
                         (Regex("sport|espn|nba|wnba|nfl|ncaa|college|premier|epl|bundesliga|champions|uefa|la ?liga|serie a|ligue 1|mls|soccer|news", RegexOption.IGNORE_CASE).containsMatchIn(it)
-                        && !Regex("local|backup|multi|replay|radio", RegexOption.IGNORE_CASE).containsMatchIn(it)) }.toSet()
+                        && !Regex("local|backup|multi|replay|radio", RegexOption.IGNORE_CASE).containsMatchIn(it)) }.toSet() }
                 }
                 Text("${chosen.intersect(all).size} of ${all.size} shown", color = Muted, fontSize = 15.sp)
             }
@@ -523,6 +523,7 @@ private fun ManageLiveCategories(onDismiss: () -> Unit) {
                                 if (failure != null) error = failure
                                 else {
                                     savedToAccount = true
+                                    HiddenCats.list.toList().filter { it in chosen }.forEach { HiddenCats.show(ctx, it) }
                                     if (PlaylistStore.reapplyCategories(ctx)) onDismiss()
                                     else error = "Saved to your account. Could not refresh this TV. Retry or reopen FOF TV."
                                 }
