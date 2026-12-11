@@ -46,6 +46,7 @@ object SportAddons {
 
     /** Share an in-flight lookup between prefetch, Play and the source picker. */
     suspend fun find(c: Context, g: SportData.Game, refresh: Boolean = false): List<Item> {
+        if (g.league == "Boxing") return emptyList() // Use the verified account guide or named bout channels only.
         val task = synchronized(pending) {
             pending[g.key]?.let { return@synchronized it }
             if (!refresh) cache[g.key]?.let {
