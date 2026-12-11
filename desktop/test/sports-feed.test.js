@@ -54,7 +54,7 @@ const tabCode = grab(/const LEAGUES = \[[\s\S]*?\n\];\n/) +
   grab(/const SPORT_TABS = [^\n]+\n/) + grab(/const sportForLeague = [^\n]+\n/) +
   grab(/const leaguesForSport = [^\n]+\n/) + grab(/const normalizeSportPick = [^\n]+\n/);
 vm.runInContext(tabCode + '\nthis.tabs = SPORT_TABS; this.leaguesForSport = leaguesForSport; this.normalizeSportPick = normalizeSportPick;', ctx);
-assert.strictEqual(JSON.stringify(ctx.tabs.map(t => t[1])), JSON.stringify(['All', 'Basketball', 'Soccer', 'NFL']));
+assert.strictEqual(JSON.stringify(ctx.tabs.map(t => t[1])), JSON.stringify(['All', 'Basketball', 'Soccer', 'NFL', 'Boxing']));
 assert.strictEqual(JSON.stringify(ctx.leaguesForSport('nfl').map(l => l[2])), JSON.stringify(['football/nfl']));
 assert.ok(ctx.leaguesForSport('basketball').every(l => l[2].startsWith('basketball/')));
 assert.ok(ctx.leaguesForSport('soccer').every(l => l[2].startsWith('soccer/')));
@@ -121,3 +121,15 @@ const soccer = { id:'s1', lk:'epl', nets:[], date:g.date, home:team('Arsenal','A
 ctx.live.chans = [{name:'EPL: Arsenal vs Chelsea',url:'good'}, {name:'EPL: Arsenal vs Chelsea Replay',url:'replay'}, {name:'EPL: Arsenal at Liverpool',url:'wrong'}];
 assert.strictEqual(JSON.stringify(ctx.gameChannels(soccer).map(c=>c.url)), JSON.stringify(['good']));
 console.log('all-sport wrong-game protections: all checks passed');
+
+assert.strictEqual(JSON.stringify(ctx.leaguesForSport('boxing').map(l=>l[2])), JSON.stringify(['boxing/4445']));
+const boxingCode = grab(/function parseBoxingCards\(payload\) \{[\s\S]*?\n\}\n/);
+vm.runInContext(boxingCode + '\nthis.parseBoxingCards = parseBoxingCards;', ctx);
+const bout = {idEvent:'42',strEvent:'Tyson Fury vs Anthony Joshua',strTimestamp:'2026-12-11T23:00:00',strStatus:'Scheduled'};
+const cards = ctx.parseBoxingCards({events:[bout,{...bout,idEvent:'43',strStatus:'Live'},{...bout,idEvent:'44',strStatus:'Cancelled'},{...bout,idEvent:'45',strTimestamp:'unknown'}]});
+assert.strictEqual(cards.length,2);
+assert.strictEqual(cards[0].state,'pre');
+assert.strictEqual(cards[1].state,'in');
+ctx.live.chans = [{name:'PPV: Fury vs Joshua',url:'fight'},{name:'PPV: Fury vs Joshua Replay',url:'replay'},{name:'PPV: Fury vs Usyk',url:'wrong'},{name:'PPV 1',url:'generic'},{name:'Tyson Fury',url:'single'}];
+assert.strictEqual(JSON.stringify(ctx.gameChannels(cards[0]).map(c=>c.url)),JSON.stringify(['fight']));
+console.log('boxing schedule and wrong-bout protections: all checks passed');
