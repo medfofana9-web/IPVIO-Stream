@@ -53,6 +53,7 @@ object SportData {
     const val KIND_FIGHT = 3
     const val KIND_GOLF = 4
     const val KIND_CRICKET = 5
+    const val KIND_BOXING = 6
 
     /** [sport] = key of [SPORTS]; [kind] decides how the scoreboard is read. */
     class League(val name: String, val path: String, val catName: String, val sport: String = "soccer", val kind: Int = KIND_TEAM)
@@ -61,14 +62,14 @@ object SportData {
     class Sport(val key: String, val label: String)
 
     val SPORTS = listOf(
-        Sport("basketball", "Basketball"), Sport("soccer", "Soccer"), Sport("nfl", "NFL")
+        Sport("basketball", "Basketball"), Sport("soccer", "Soccer"), Sport("nfl", "NFL"), Sport("boxing", "Boxing")
     )
 
     /**
      * Fof TV follows three sports only: soccer (all top leagues and cups), basketball (NBA, WNBA, college) and football
      * (NFL, college). Fewer leagues = fewer requests, so the sports area loads fast. The other definitions stay for later.
      */
-    private val FOLLOW = setOf("soccer", "basketball", "nfl")
+    private val FOLLOW = setOf("soccer", "basketball", "nfl", "boxing")
     val LEAGUES get() = ALL_LEAGUES_F
 
     private val ALL_LEAGUES = listOf(
@@ -120,6 +121,7 @@ object SportData {
         League("WTA", "tennis/wta", "Tennis", "tennis", KIND_TENNIS),
         League("Formel 1", "racing/f1", "Motorsport", "f1", KIND_RACE),
         League("UFC", "mma/ufc", "Kampfsport", "ufc", KIND_FIGHT),
+        League("Boxing", "boxing/4445", "Boxing", "boxing", KIND_BOXING),
         League("PGA Tour", "golf/pga", "Golf", "golf", KIND_GOLF),
         League("Cricket", "cricket", "Rugby & Cricket", "cricket", KIND_CRICKET)
     )
@@ -152,7 +154,7 @@ object SportData {
 
     /** Last saved answer of [l] for [ymd] (at most 12 hours old), parsed; it counts as stale, so the next fetch replaces it. */
     fun peekDisk(l: League, ymd: String): List<Game>? = runCatching {
-        val dayParam = l.kind == KIND_TEAM
+        val dayParam = l.kind == KIND_TEAM || l.kind == KIND_BOXING
         val key = l.path + "|" + (if (dayParam) ymd else "now")
         val f = diskFile(key)?.takeIf { it.exists() && System.currentTimeMillis() - it.lastModified() < 12 * 3600_000L } ?: return null
         val g = parse(f.readText(), l)
@@ -248,6 +250,7 @@ object SportData {
             KIND_TENNIS -> parseTennis(o, l)
             KIND_RACE -> parseRace(o, l)
             KIND_FIGHT -> parseFight(o, l)
+            KIND_BOXING -> parseBoxing(o, l)
             KIND_GOLF -> parseGolf(o, l)
             KIND_CRICKET -> parseCricket(o, l)
             else -> parseTeams(o, l)
@@ -452,7 +455,33 @@ object SportData {
         return out
     }
 
+    /** TheSportsDB boxing cards: use the event title, not weight-class pseudo-teams.
+     * Never infer LIVE from the scheduled start; require an explicit provider status.
+     * Development endpoint only until a licensed production feed is configured. */
+    private fun parseBoxing(o: JSONObject, l: League): List<Game> {
+        val split = Regex("""\s+(?:vs\.?|v\.)\s+""", RegexOption.IGNORE_CASE)
+        return objs(o.optJSONArray("events")).mapNotNull { e ->
+            val id = e.optString("idEvent").takeUnless { it.isBlank() || it == "null" } ?: return@mapNotNull null
+            val title = e.optString("strEvent")
+            val names = title.split(split, limit = 2)
+            if (names.size != 2 || names.any { it.isBlank() }) return@mapNotNull null
+            val stamp = e.optString("strTimestamp").takeUnless { it.isBlank() || it == "null" }
+                ?: (e.optString("dateEvent") + "T" + e.optString("strTime"))
+            val start = parseDate(stamp.replace(" ", "T").removeSuffix("+00:00").let { if (it.endsWith("Z")) it else it + "Z" })
+            if (start <= 0L) return@mapNotNull null
+            val status = e.optString("strStatus").trim().lowercase(Locale.US)
+            if (status in setOf("cancelled", "canceled", "postponed", "abandoned")) return@mapNotNull null
+            val state = when (status) { "live", "in progress", "inprogress" -> 1; "finished", "final", "completed", "match finished", "ft" -> 2; else -> 0 }
+            fun fighter(n: String) = Team(n.trim(), n.trim(), "", null, null, false)
+            Game("boxing:$id", l.name, l.catName, start, state, if (state == 1) "Live" else if (state == 2) "Final" else "",
+                fighter(names[1]), fighter(names[0]), venue = e.optString("strVenue").takeUnless { it == "null" }.orEmpty(),
+                note = "Fight card", group = "Boxing", title = title)
+        }.distinctBy { it.id }
+    }
+
     private fun urlFor(l: League, ymd: String?): String = when (l.kind) {
+        KIND_BOXING -> "https://www.thesportsdb.com/api/v1/json/123/eventsday.php?l=4445&d=" +
+            (ymd ?: ymd(0, General.zone())).let { it.substring(0, 4) + "-" + it.substring(4, 6) + "-" + it.substring(6, 8) }
         KIND_CRICKET -> "https://site.web.api.espn.com/apis/v2/scoreboard/header?sport=cricket"
         // The changing last parameter (10-second step) gets a fresh answer past ESPN's edge cache, so live scores never lag
         KIND_TEAM -> "https://site.api.espn.com/apis/site/v2/sports/${l.path}/scoreboard?dates=$ymd&_=" + System.currentTimeMillis() / 2_000
@@ -472,7 +501,7 @@ object SportData {
      * Event sports (tennis, F1, UFC, golf, cricket) have no day parameter: their current events are filtered by day.
      */
     suspend fun fetch(l: League, ymd: String, maxAgeMs: Long = 40_000): List<Game> = withContext(Dispatchers.IO) {
-        val dayParam = l.kind == KIND_TEAM
+        val dayParam = l.kind == KIND_TEAM || l.kind == KIND_BOXING
         val key = l.path + "|" + (if (dayParam) ymd else "now")
         val all = load(l, key, if (dayParam) ymd else null, maxAgeMs)
         if (dayParam) all else all.filter { onDay(it, ymd, General.zone()) }
@@ -480,7 +509,7 @@ object SportData {
 
     /** Last loaded games of [l] for [ymd] regardless of their age (null = never loaded): shown at once while fresh data loads. */
     fun peek(l: League, ymd: String): List<Game>? {
-        val dayParam = l.kind == KIND_TEAM
+        val dayParam = l.kind == KIND_TEAM || l.kind == KIND_BOXING
         val key = l.path + "|" + (if (dayParam) ymd else "now")
         val all = synchronized(cache) { cache[key] }?.second ?: return null
         return if (dayParam) all else all.filter { onDay(it, ymd, General.zone()) }
@@ -495,7 +524,8 @@ object SportData {
     private fun load(l: League, key: String, ymd: String?, maxAgeMs: Long): List<Game> {
         val now = System.currentTimeMillis()
         val hit = synchronized(cache) { cache[key] }
-        if (hit != null && now - hit.first < maxAgeMs) return hit.second
+        val age = if (l.kind == KIND_BOXING) maxOf(maxAgeMs, 120_000L) else maxAgeMs
+        if (hit != null && now - hit.first < age) return hit.second
         return try {
             val req = Request.Builder().url(urlFor(l, ymd)).header("User-Agent", "IPVIO-Stream").build()
             Net.withTimeouts(8, 12).newCall(req).execute().use { r ->
@@ -518,7 +548,7 @@ object SportData {
     }
 
     /** Was there ever an answer for this league and day? (Distinguishes "no games" from "not reachable".) */
-    fun hasData(l: League, ymd: String): Boolean = synchronized(cache) { cache.containsKey(l.path + "|" + (if (l.kind == KIND_TEAM) ymd else "now")) }
+    fun hasData(l: League, ymd: String): Boolean = synchronized(cache) { cache.containsKey(l.path + "|" + (if (l.kind == KIND_TEAM || l.kind == KIND_BOXING) ymd else "now")) }
 
     // ───────── Matching to your channels ─────────
 
