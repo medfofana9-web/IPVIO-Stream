@@ -303,6 +303,20 @@ object M3uParser {
             PlaylistScan(st.counts(), st.bytes, n)
         }
 
+    /** Read only provider live group names, including groups excluded from the current playlist cache. */
+    fun liveGroupNames(reader: java.io.Reader, check: (() -> Unit)? = null): Set<String> =
+        LinePump(reader).use { pump ->
+            val groups = linkedSetOf<String>()
+            val langOf = LangOf(StringPool())
+            entries(pump.lines(), check) { e ->
+                if (!isSeparator(e.name) && !e.url.contains("/series/") && !e.url.contains("/movie/") &&
+                    !isVideoFile(e.url) && !langOf.vod(e.group) && !(mayBeEpisode(e.name) && SE.containsMatchIn(e.name))) {
+                    groups.add(e.group)
+                }
+            }
+            groups
+        }
+
     /** An entry of the list: the #EXTINF line is only split further on demand (logo, tvg-id). */
     private class Entry(val info: String, val name: String, val group: String, val url: String)
 
