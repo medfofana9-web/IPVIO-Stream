@@ -1328,15 +1328,81 @@ const LEAGUES = [
   ['nba', 'NBA', 'basketball/nba'], ['wnba', 'WNBA', 'basketball/wnba'], ['nfl', 'NFL', 'football/nfl'],
   ['epl', 'Premier League', 'soccer/eng.1'], ['ucl', 'Champions League', 'soccer/uefa.champions'], ['laliga', 'La Liga', 'soccer/esp.1'],
   ['bund', 'Bundesliga', 'soccer/ger.1'], ['seriea', 'Serie A', 'soccer/ita.1'], ['ligue1', 'Ligue 1', 'soccer/fra.1'],
-  ['uel', 'Europa League', 'soccer/uefa.europa'], ['mls', 'MLS', 'soccer/usa.1']
+  ['uel', 'Europa League', 'soccer/uefa.europa'], ['mls', 'MLS', 'soccer/usa.1'], ['boxing', 'Boxing', 'boxing/feed']
 ];
-const SPORT_TABS = [['all', 'All'], ['basketball', 'Basketball'], ['soccer', 'Soccer'], ['nfl', 'NFL']];
-const sportForLeague = l => l[2].startsWith('basketball/') ? 'basketball' : l[2].startsWith('soccer/') ? 'soccer' : l[2] === 'football/nfl' ? 'nfl' : '';
+const SPORT_TABS = [['all', 'All'], ['basketball', 'Basketball'], ['soccer', 'Soccer'], ['nfl', 'NFL'], ['boxing', 'Boxing']];
+const sportForLeague = l => l[2].startsWith('basketball/') ? 'basketball' : l[2].startsWith('soccer/') ? 'soccer' : l[2] === 'football/nfl' ? 'nfl' : l[2] === 'boxing/feed' ? 'boxing' : '';
 const leaguesForSport = sport => LEAGUES.filter(l => sport === 'all' || sportForLeague(l) === sport);
 const normalizeSportPick = pick => SPORT_TABS.some(([k]) => k === pick) ? pick : sportForLeague(LEAGUES.find(l => l[0] === pick) || ['', '', '']) || (pick === 'ncaaf' ? 'nfl' : 'all');
 let sportPick = normalizeSportPick(store.get('sport', 'all'));
 
+// Boxing: authorized account guide plus optional normalized HTTPS schedule endpoint.
+// Never include provider credentials in the feed URL; keep any API key on the feed server.
+const BOXING_TAG = /\b(boxing|boxen|pugilism)\b/i;
+const NOT_BOXING = /\b(ufc|mma|wwe|wrestling|kickboxing|replay|highlights|recap|classic|encore|tba|tbd)\b/i;
+const boxingPairKey = (a,b) => [foldName(a),foldName(b)].sort().join('|');
+function boxingFighter(x) {
+  const name = String(x && x.name || '').trim();
+  return {name, short:name, nick:name, city:'', abbr:'', logo:/^https:\/\//.test(x && x.photo || '') ? x.photo : '', color:'', record:''};
+}
+function parseBoxingFeed(payload, now = Date.now()) {
+  const events = payload && Array.isArray(payload.events) ? payload.events : [];
+  return events.flatMap(e => {
+    if (!e || !e.a || !e.b) return [];
+    const id = String(e.id || ''), away = boxingFighter(e.a), home = boxingFighter(e.b);
+    const start = Date.parse(e.start), state = {scheduled:'pre',live:'in',final:'post'}[String(e.status || '').toLowerCase()];
+    if (!id || !away.name || !home.name || away.name === home.name || !state || !Number.isFinite(start) || start < now-86400000 || start > now+30*86400000) return [];
+    return [{id:'boxing:'+id, name:away.name+' vs '+home.name,date:new Date(start).toISOString(),state,detail:state==='in'?'Live':state==='post'?'Final':'Scheduled',home,away,nets:[],path:'boxing/feed',lk:'boxing',league:'Boxing',card:String(e.card || '')}];
+  });
+}
+function parseBoxingGuide(title, scope, start, end, now = Date.now()/1000) {
+  const label = String(title || '').trim(), text = label+' '+scope;
+  if (!Number.isFinite(start) || !Number.isFinite(end) || end<=now || start>now+48*3600 || !BOXING_TAG.test(text) || NOT_BOXING.test(text)) return null;
+  const names = label.replace(/^.*?\bboxing\s*[:|-]\s*/i,'').split(/\s+(?:vs\.?|v\.)\s+/i).map(s=>s.trim());
+  if (names.length!==2 || names.some(n=>n.length<3||n.length>70||!/\p{L}/u.test(n)) || names[0]===names[1]) return null;
+  const [a,b]=names;
+  return {id:'guide:'+boxingPairKey(a,b)+'|'+Math.floor(start/3600),name:a+' vs '+b,date:new Date(start*1000).toISOString(),state:start<=now?'in':'pre',detail:start<=now?'On now · TV guide':'Scheduled · TV guide',away:boxingFighter({name:a}),home:boxingFighter({name:b}),nets:[],path:'boxing/feed',lk:'boxing',league:'Boxing',guideStart:start,guideEnd:end,guideUrls:[]};
+}
+function safeBoxingUrl(s) {
+  if (!String(s || '').trim()) return '';
+  try { const u=new URL(String(s).trim()); return u.protocol==='https:' && !u.username && !u.password && !u.search && !u.hash ? u.href : ''; } catch(e) {return '';}
+}
+let boxingMemo = {url:null, at:0, games:[]}, boxingFlight = null;
+async function boxingSchedule() {
+  if (boxingFlight) return boxingFlight;
+  boxingFlight = (async () => {
+    let url = '';
+    try { const rows=await sb('/rest/v1/fof_account_config?select=settings'); url=safeBoxingUrl(rows?.[0]?.settings?.boxing_feed_url); } catch(e) {}
+    if (boxingMemo.url===url && Date.now()-boxingMemo.at<120000) return boxingMemo.games;
+    let listed=[];
+    if (url) {
+      try { const ctl=new AbortController(), timer=setTimeout(()=>ctl.abort(),8000); const j=await fetch(url,{signal:ctl.signal,credentials:'omit',referrerPolicy:'no-referrer'}).then(r=>{if(!r.ok)throw Error('schedule unavailable');return r.json()}).finally(()=>clearTimeout(timer)); listed=parseBoxingFeed(j); } catch(e) { if(boxingMemo.url===url) listed=boxingMemo.games.filter(g=>g.id.startsWith('boxing:')&&g.state!=='in'); }
+    }
+    const guide=[];
+    try {
+      await loadLive();
+      const cats=new Map((live.catsAll||live.cats||[]).map(c=>[String(c.id),c.name]));
+      const candidate=(live.chans||[]).map(c=>({c,scope:c.name+' '+(cats.get(String(c.cat))||'')})).filter(x=>x.c.sid && (BOXING_TAG.test(x.scope)||/\bppv\b|pay[\s-]*per[\s-]*view/i.test(x.scope))&&!NOT_BOXING.test(x.scope)).sort((a,b)=>Number(BOXING_TAG.test(b.scope))-Number(BOXING_TAG.test(a.scope))).slice(0,24);
+      const workers=Array.from({length:4},async()=>{while(candidate.length){const {c,scope}=candidate.shift();const p=await epgOf(c);for(const e of [p?.now,p?.next]){if(!e)continue;const g=parseBoxingGuide(e.title,scope,e.start,e.end);if(g){g.guideUrls=[c.url];guide.push(g);}}}});
+      await Promise.all(workers);
+    } catch(e) {}
+    const byId=new Map();
+    for(const g of guide){const old=byId.get(g.id);if(old){old.guideUrls=[...new Set([...old.guideUrls,...g.guideUrls])];}else byId.set(g.id,g);}
+    for(const g of listed){const k=boxingPairKey(g.away.name,g.home.name), match=[...byId.values()].find(x=>boxingPairKey(x.away.name,x.home.name)===k&&Math.abs(Date.parse(x.date)-Date.parse(g.date))<8*3600000);if(match){g.guideUrls=match.guideUrls;g.guideStart=match.guideStart;g.guideEnd=match.guideEnd;byId.delete(match.id);}byId.set(g.id,g);}
+    const games=[...byId.values()].sort((a,b)=>Date.parse(a.date)-Date.parse(b.date));
+    boxingMemo={url,at:Date.now(),games};return games;
+  })().finally(()=>{boxingFlight=null;});
+  return boxingFlight;
+}
+async function boxingFeedSettings(pg) {
+  let old='';try{const r=await sb('/rest/v1/fof_account_config?select=settings');old=safeBoxingUrl(r?.[0]?.settings?.boxing_feed_url);}catch(e){}
+  const bg=document.createElement('div');bg.className='sheet-bg';bg.innerHTML='<div class="sheet"><button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">Sports</small><h2>Boxing schedule</h2><div class="sub">Your TV guide is checked automatically. Optionally connect your authorized HTTPS JSON schedule endpoint for more fights. Keep provider API keys on your server.</div><input id="boxfeed" type="url" placeholder="https://your-server.example/boxing.json" style="width:100%;padding:12px;margin:12px 0"><div id="boxerr" class="sub"></div><button id="boxsave" class="btn primary">Save</button></div>';
+  document.body.appendChild(bg);requestAnimationFrame(()=>bg.classList.add('on'));$('#boxfeed',bg).value=old;
+  bg.onclick=e=>{if(e.target===bg||e.target.closest('.sx'))bg.remove();};
+  $('#boxsave',bg).onclick=async()=>{const raw=$('#boxfeed',bg).value.trim(),url=safeBoxingUrl(raw);if(raw&&!url){$('#boxerr',bg).textContent='Use an HTTPS URL without credentials, query or fragment.';return;}const b=$('#boxsave',bg);b.disabled=true;try{const r=await sb('/rest/v1/fof_account_config?select=settings');const settings=Object.assign({},r?.[0]?.settings||{},{boxing_feed_url:url});await sb('/rest/v1/fof_account_config?on_conflict=account_id',{method:'POST',body:{settings},headers:{Prefer:'resolution=merge-duplicates,return=minimal'}});boxingMemo={url:null,at:0,games:[]};bg.remove();if(current==='sports')renderSports(pg);}catch(e){$('#boxerr',bg).textContent='Could not save the schedule URL.';b.disabled=false;}};
+}
 async function scoreboard(path, live) {
+  if (path === 'boxing/feed') return boxingSchedule();
   // live: a fresh answer past ESPN's edge cache (2-second step), for the score loop while games are on
   const u = `https://site.api.espn.com/apis/site/v2/sports/${path}/scoreboard`;
   // Live answers are not kept in the page cache (a new address every 2 s would pile up in memory)
@@ -1365,7 +1431,7 @@ const teamCol = c => c ? '#' + String(c).replace('#', '') : '#2a3142';
 function spCard(g, i) {
   const live = g.state === 'in', post = g.state === 'post';
   const when = live ? g.detail : post ? 'Final' : new Date(g.date).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
-  const row = t => `<div class="spt" style="background:linear-gradient(90deg,${teamCol(t.color)}dd,${teamCol(t.color)}77)">${t.logo ? `<img src="${esc(t.logo)}" onerror="this.style.visibility='hidden'">` : '<span class="nolg"></span>'}<span class="tn">${esc(t.short || t.name)}<small>${esc(t.record || '')}</small></span>${g.state !== 'pre' ? `<b>${esc(t.score || '0')}</b>` : ''}</div>`;
+  const row = t => `<div class="spt" style="background:linear-gradient(90deg,${teamCol(t.color)}dd,${teamCol(t.color)}77)">${t.logo ? `<img src="${esc(t.logo)}" onerror="this.style.visibility='hidden'">` : '<span class="nolg"></span>'}<span class="tn">${esc(t.short || t.name)}<small>${esc(t.record || '')}</small></span>${g.lk !== 'boxing' && g.lk !== 'boxing' && g.state !== 'pre' ? `<b>${esc(t.score || '0')}</b>` : ''}</div>`;
   return `<div class="spc" data-g="${i}" tabindex="0"><div class="spl">${esc(g.league || '')}</div><div class="spteams">${row(g.away)}${row(g.home)}</div><div class="sps">${live ? '<span class="live">LIVE</span>' : ''}<b>${esc(when)}</b><small>${esc(g.nets.join(' · '))}</small></div></div>`;
 }
 function spPanel(g) {
@@ -1374,7 +1440,7 @@ function spPanel(g) {
   const live = g.state === 'in';
   p.innerHTML = `<div class="spbig"><div class="spbg"><div style="background:linear-gradient(180deg,${teamCol(g.away.color)},#0c1018)">${g.away.logo ? `<img src="${esc(g.away.logo)}">` : ''}</div><div style="background:linear-gradient(180deg,${teamCol(g.home.color)},#0c1018)">${g.home.logo ? `<img src="${esc(g.home.logo)}">` : ''}</div></div><div class="lg" id="spv"></div>
     <div class="spsc"><div>${[g.away, g.home].map(t => `<div class="spr">${esc(t.short || t.name)}${g.state !== 'pre' ? `<b>${esc(t.score || '0')}</b>` : ''}</div>`).join('')}</div><div class="spw">${live ? '<span class="live">LIVE</span>' : ''}<b>${esc(live ? g.detail : g.state === 'post' ? 'Final' : new Date(g.date).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}</b></div></div></div>
-    <div class="spinfo"><div><small>Game</small>${esc([g.league, g.away.name + ' at ' + g.home.name].filter(Boolean).join(' · '))}</div><div><small>Watching on</small><span id="spch">${esc(g.nets.join(' · ') || '—')}</span></div><button class="btn primary" id="spwatch"><i class=ic-play></i>${live ? 'Watch' : 'Game options'}</button></div>`;
+    <div class="spinfo"><div><small>Game</small>${esc([g.league, g.away.name + (g.lk === 'boxing' ? ' vs ' : ' at ') + g.home.name].filter(Boolean).join(' · '))}</div><div><small>Watching on</small><span id="spch">${esc(g.nets.join(' · ') || '—')}</span></div><button class="btn primary" id="spwatch"><i class=ic-play></i>${live ? 'Watch' : 'Game options'}</button></div>`;
   $('#spwatch').onclick = () => { stopPreview(); quickGame(g); };
   // A live game plays muted in the big picture after a moment (Mac only; the phone keeps its data)
   if (live && HOVER && !WEB) setTimeout(async () => {
@@ -1497,7 +1563,8 @@ function sportsGroups(all, isFollowed) {
 
 async function renderSports(pg) {
   if (acct.playlist) loadLive().catch(() => {});
-  pg.innerHTML = `<div class="sports"><h1>Sports</h1><div class="chips">${SPORT_TABS.map(([k, l]) => `<button data-k="${k}" class="${k === sportPick ? 'on' : ''}">${l}</button>`).join('')}</div><div id="sg"><div class="spin"></div></div></div>`;
+  pg.innerHTML = `<div class="sports"><h1>Sports</h1><div class="chips">${SPORT_TABS.map(([k, l]) => `<button data-k="${k}" class="${k === sportPick ? 'on' : ''}">${l}</button>`).join('')}</div>${sportPick === "boxing" ? '<button class="btn" id="boxsettings">Boxing schedule settings</button>' : ""}<div id="sg"><div class="spin"></div></div></div>`;
+  if ($('#boxsettings',pg)) $('#boxsettings',pg).onclick=()=>boxingFeedSettings(pg);
   pg.querySelectorAll('.chips button').forEach(b => b.onclick = () => { sportPick = b.dataset.k; store.set('sport', sportPick); renderSports(pg); });
   const selectedSport = sportPick;
   const ls = leaguesForSport(selectedSport);
@@ -1510,7 +1577,8 @@ async function renderSports(pg) {
   if (!live.loaded && acct.playlist && !renderSports.wait) { renderSports.wait = 1; loadLive().then(() => { renderSports.wait = 0; if (current === 'sports') renderSports(pg); }).catch(() => { renderSports.wait = 0; }); }
   const pins = pinList().map(p => ({ p, c: pinResolve(p) }));
   const pinHtml = `<h3 class="spsec">Your Channels</h3>${pins.map((x, i) => `<div class="pinc" data-p="${i}" tabindex="0"><span class="pinlg" style="background:${pinCol(x.c ? x.c.name : x.p)}">${x.c && x.c.logo ? `<img src="${esc(x.c.logo)}" onerror="this.remove()">` : ''}<b>${esc(pinLabel(x.p, x.c))}</b></span><div class="pinnm"><b>${esc(pinLabel(x.p, x.c))}</b><small>${x.c ? esc(x.c.name) : live.loaded ? 'Not in your playlist' : 'Finding channel…'}</small></div><button class="pinx" title="Unpin"><i class=ic-x></i></button></div>`).join('')}<button class="pinadd">+ Pin a channel</button>`;
-  const listHtml = groups.filter(([, l]) => l.length).map(([h, l]) => `<h3 class="spsec">${h === 'Live Now' ? '<i></i>' : ''}${h}<small>${l.length} ${l.length === 1 ? 'game' : 'games'}</small></h3>${l.map(g => { idx.push(g); return spCard(g, n++); }).join('')}`).join('') + pinHtml;
+  const emptyBoxing = selectedSport === 'boxing' && !all.length ? '<div class="fof-state"><h2>No boxing matches found</h2><p>Refresh your TV guide or configure a boxing schedule feed.</p></div>' : '';
+  const listHtml = emptyBoxing + groups.filter(([, l]) => l.length).map(([h, l]) => `<h3 class="spsec">${h === 'Live Now' ? '<i></i>' : ''}${h}<small>${l.length} ${l.length === 1 ? 'game' : 'games'}</small></h3>${l.map(g => { idx.push(g); return spCard(g, n++); }).join('')}`).join('') + pinHtml;
   if (!listHtml) { $('#sg').innerHTML = '<div class="fof-state"><h2>No games today</h2><p>Choose another league to see more upcoming games.</p></div>'; return; }
   // Split view (same as the TV): games on the left, the selected one large on the right
   const keep = renderSports.sel;
@@ -1630,6 +1698,7 @@ function gameChannels(g) {
     || own[t === g.home ? 'home' : 'away'].some(w => n.includes(' ' + w + ' '));
   live.chans.forEach(c => {
     if (sportRejected(g, c.name)) return;
+    if (g.lk === 'boxing' && /\b(ufc|mma|wwe|wrestling|kickboxing)\b/i.test(c.name)) return;
     const n = norm(c.name); let sc = 0;
     const lower = String(c.name || '').toLowerCase();
     const dm = lower.match(/\b(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/) || lower.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{1,2})\b/);
@@ -1641,6 +1710,10 @@ function gameChannels(g) {
       }
       if (g.lk === 'nfl' ? !nflMatch(g, c.name) : !(teamHit(n, g.home) && teamHit(n, g.away))) return;
       sc = 12;
+    } else if (g.lk === 'boxing') {
+      const guide = (g.guideUrls || []).includes(c.url) && Number(g.guideEnd) > Date.now()/1000;
+      if (!guide && !(teamHit(n, g.home) && teamHit(n, g.away))) return;
+      sc = 12;
     } else if (g.lk === 'nfl') {
       if (nflRejected(c.name)) return;
       if (nflMatch(g, c.name)) sc = 12;
@@ -1651,6 +1724,7 @@ function gameChannels(g) {
       if (has(n, t.nick) && (!league || n.includes(' ' + league + ' ') || t.nick.split(' ').length > 1)) sc = Math.max(sc, 10);
       else if (has(n, t.name)) sc = Math.max(sc, 9);
     }
+    if (g.lk === 'boxing' && sc !== 12) return;
     if (!sc && nets.some(w => n.includes(' ' + w + ' ')) && /\b(us|usa)\b/.test(n)) sc = 5;
     if (!sc) return;
     const exact = sc === 12;
@@ -1684,11 +1758,11 @@ const sameGameFeed = c => !!c && c.exact === true;
 const GAME_TRIES = 3;   // at most this many same-game feeds are tried automatically per start
 function playGame(g, list, i, o = {}) {
   const c = list[i];
-  play(Object.assign({ url: c.url, title: `${g.away.short} at ${g.home.short}`, sub: chShort(c.name) + (g.detail ? ' · ' + g.detail : ''), live: true, zap: list, zi: i, game: g, tried: [c.url] }, o));
+  play(Object.assign({ url: c.url, title: `${g.away.short}${g.lk === 'boxing' ? ' vs ' : ' at '}${g.home.short}`, sub: chShort(c.name) + (g.detail ? ' · ' + g.detail : ''), live: true, zap: list, zi: i, game: g, tried: [c.url] }, o));
 }
 async function watchGame(g) {
   const bg = document.createElement('div'); bg.className = 'sheet-bg';
-  const head = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">${esc(g.league || 'Watch')}</small><h2>${esc(g.away.short)} at ${esc(g.home.short)}</h2>`;
+  const head = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">${esc(g.league || 'Watch')}</small><h2>${esc(g.away.short)}${g.lk === 'boxing' ? ' vs ' : ' at '}${esc(g.home.short)}</h2>`;
   bg.innerHTML = `<div class="sheet">${head}<div class="sub">Finding channels…</div>${'<div class="skel"></div>'.repeat(5)}</div>`;
   document.body.appendChild(bg);
   const close = () => { bg.remove(); document.removeEventListener('keydown', esck); };
