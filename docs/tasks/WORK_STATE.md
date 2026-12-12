@@ -1,5 +1,8 @@
 # Work state
 
+## T-213 Sports recovery
+See T-213-sports-recovery.md for implementation, tests, limitations and pending device checks.
+
 ## 9 Dec 2026 – subtitles "fixed forever" (branch claude/subs-exact-first)
 - Med chose: exact subtitles first, no cross-episode timing, account-wide saved timing.
 - `StreamSubs` (OnlineSubs.kt) + Stremio.parse reads stream `subtitles`; `OnlineSubsLogic.vttToSrt`; PlayerScreen subtitle

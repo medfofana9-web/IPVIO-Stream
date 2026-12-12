@@ -488,7 +488,11 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         firstFrameLogged[0] = false
     }
     fun sportFailover(midGame: Boolean = false): Boolean {
-        FeedScore.failed(ctx, cur.itemId)
+        if (!SportSession.owns(cur.itemId) || !DeviceCaps.online(ctx)) return false
+        if (SportSession.markFailure(cur.itemId)) {
+            SportHealth.note(ctx, cur.itemId, -6)
+            FeedScore.failed(ctx, cur.itemId)
+        }
         val n = SportSession.next(cur.itemId) ?: return false
         sportT[0] = System.currentTimeMillis()
         StartTrace.failover()
@@ -1312,7 +1316,11 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                             ).joinToString(" · "))
                         }.onFailure { FrameStats.incident(ctx, FrameStats.Incident.SLOW_START) }
                         readyOnce = true; DeadLinks.ok(ctx, cur.url); SportSession.started(ctx, cur.itemId); revertTo = null
-                        if (cur.live && cur.archive == null) { FeedScore.started(ctx, cur.itemId, System.currentTimeMillis() - feedStartT[0]); FeedScore.height(ctx, cur.itemId, player.videoSize.height) }
+                        if (cur.live && cur.archive == null) {
+                            SportHealth.note(ctx, cur.itemId, if (startMs in 1L..3000L) 3 else 1)
+                            FeedScore.started(ctx, cur.itemId, startMs)
+                            FeedScore.height(ctx, cur.itemId, player.videoSize.height)
+                        }
                         // Remember the source that played this title/episode (preferred next time)
                         if (NowSources.owns(cur.itemId, cur.season, cur.episode)) NowSources.currentKey?.let { SourceMemory.played(ctx, NowSources.contentId, it); SourceHealth.ok(ctx, NowSources.contentId, it) }
                         if (BuildConfig.VERSION_NAME.endsWith("-test")) android.util.Log.i("FofPlay", "ready stream at " + player.currentPosition / 1000 + "s")
@@ -1323,7 +1331,11 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                     System.currentTimeMillis() - lastSeekT > 4000
                 ) {
                     val now = System.currentTimeMillis()
-                    if (cur.live) FeedScore.stalled(ctx, cur.itemId)
+                    if (cur.live) {
+                        FeedScore.stalled(ctx, cur.itemId)
+                        if (cur.archive == null && SportSession.owns(cur.itemId) && DeviceCaps.online(ctx))
+                            SportHealth.note(ctx, cur.itemId, -2)
+                    }
                     stalls = StallLogic.add(stalls, now)
                     // Wait for more picture before playing on, from this stall on (not only the next time the player opens)
                     val boost = BufferLogic.stallBoostMs(stalls.size, cur.live && cur.archive == null, AppSettings.bufferMode)

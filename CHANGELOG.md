@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased – sports recovery
+
+- Rank matched sports feeds using recent league playback history. Try a same-game backup sooner after a freeze on Mac and iPhone. Count TV retries only when switching.
+
 ## Unreleased – subtitles: exact first, nothing guessed across episodes (9 Dec 2026)
 
 - New: subtitles an addon sends with a stream (Stremio `subtitles` on the stream) are used first, as they are, with no
