@@ -38,6 +38,13 @@ fun WatchPartyPanel(modifier: Modifier, title: String, start: suspend () -> Stri
     var busy by remember { mutableStateOf(false) }
     var chat by remember { mutableStateOf(false) }
     var showCode by remember { mutableStateOf(false) }
+    var enterCode by remember { mutableStateOf(false) }
+    var joinError by remember { mutableStateOf<String?>(null) }
+    if (enterCode) {
+        androidx.activity.compose.BackHandler { enterCode = false }
+        JoinPartyDialog { enterCode = false; if (WatchParty.state != null) onClose() }
+        return
+    }
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { Presence.refresh(ctx); delay(120); runCatching { first.requestFocus() } }
     LaunchedEffect(Unit) { while (true) { delay(5_000); Presence.refresh(ctx) } }
@@ -77,6 +84,7 @@ fun WatchPartyPanel(modifier: Modifier, title: String, start: suspend () -> Stri
             inParty.isEmpty() -> "waiting for your guest"
             else -> "watching with " + inParty.joinToString(", ")
         }, color = Color(0x99FFFFFF), fontSize = 15.sp, raw = true)
+        joinError?.let { Text(it, color = DS.Gold, fontSize = 14.sp, raw = true) }
         WatchParty.error?.let { Text(it, color = DS.Gold, fontSize = 14.sp, raw = true) }
         if (WatchParty.waitingFor.isNotEmpty()) Text("Waiting for " + WatchParty.waitingFor.joinToString(", ") + " to load", color = DS.Gold, fontSize = 14.sp, raw = true)
         if (WatchParty.outdated.isNotEmpty()) Text(WatchParty.outdated.joinToString(", ") + "'s TV has an older Fof TV. Update it from the bell for the best sync.", color = DS.Gold, fontSize = 14.sp, raw = true)
@@ -101,7 +109,7 @@ fun WatchPartyPanel(modifier: Modifier, title: String, start: suspend () -> Stri
             }
             val action: (() -> Unit)? = when {
                 joined -> null
-                w.invite.isNotBlank() -> ({ busy = true; scope.launch { WatchParty.join(ctx, w.party); busy = false; onClose() } })
+                w.invite.isNotBlank() -> ({ if (!busy) { busy = true; scope.launch { joinError = WatchParty.join(ctx, w.party); busy = false; if (joinError == null) onClose() } } })
                 s != null && !s.host -> null
                 else -> ({ invite(w.profileId) })
             }
@@ -135,17 +143,18 @@ fun WatchPartyPanel(modifier: Modifier, title: String, start: suspend () -> Stri
         val ctlFirst = if (!firstSet) { firstSet = true; Modifier.focusRequester(first) } else Modifier
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (s == null) {
-                SheetButton("Invite another account", modifier = ctlFirst) { if (!busy) { busy = true; scope.launch { start(); busy = false; showCode = true } } }
+                SheetButton("Join by code", modifier = ctlFirst) { enterCode = true }
+                SheetButton("Host") { if (!busy) { busy = true; scope.launch { start(); busy = false; showCode = true } } }
                 SheetButton("Close") { onClose() }
             } else {
                 if (s.host) {
-                    SheetButton("Ready check", modifier = ctlFirst) { askReady(); onClose() }
+                    SheetButton("Ready", modifier = ctlFirst) { askReady(); onClose() }
                     SheetButton("3 · 2 · 1") { startTogether(); onClose() }
                 }
-                SheetButton("Back 10 s", modifier = if (!s.host) ctlFirst else Modifier) { rewind(); onClose() }
+                SheetButton("−10s", modifier = if (!s.host) ctlFirst else Modifier) { rewind(); onClose() }
                 SheetButton(if (chat) "Hide chat" else "Chat") { chat = !chat }
                 if (s.host && WatchParty.canHandOver(ctx)) SheetButton("Leave") { WatchParty.leave(ctx); onClose() }
-                SheetButton(if (s.host) "End for all" else "Leave") { WatchParty.leave(ctx, endForAll = s.host); onClose() }
+                SheetButton(if (s.host) "End" else "Leave") { WatchParty.leave(ctx, endForAll = s.host); onClose() }
             }
         }
         if (s != null && chat) {
@@ -164,7 +173,7 @@ fun WatchPartyPanel(modifier: Modifier, title: String, start: suspend () -> Stri
             Spacer(Modifier.height(6.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
                 SheetButton(if (WatchParty.shared) "Everyone controls playback" else "Only you control playback", quiet = true) { WatchParty.setEveryoneControls(!WatchParty.shared) }
-                SheetButton(if (showCode) "Code " + s.code.chunked(3).joinToString(" ") else "Invite another account", quiet = true) { showCode = !showCode }
+                Text("Code  " + s.code.chunked(3).joinToString(" "), color = Color.White, fontSize = 16.sp, raw = true)
             }
         } else if (s == null && showCode) Text("Starting …", color = Color(0x99FFFFFF), fontSize = 14.sp, raw = true)
     }
@@ -321,9 +330,10 @@ fun WatchPartyReady(modifier: Modifier) {
 /** In the player, while watching something else: another profile's invitation (open Watch together to join). */
 @Composable
 fun WatchPartyInviteToast(modifier: Modifier) {
+    val ctx = LocalContext.current
     if (WatchParty.state != null) return
     val w = Presence.others.firstOrNull { it.invite.isNotBlank() && it.invite !in WatchPartyInvites.dismissed } ?: return
-    LaunchedEffect(w.invite) { Presence.acknowledge(w) }
+    LaunchedEffect(w.invite) { Presence.acknowledge(ctx, w) }
     Box(modifier.padding(28.dp).clip(RoundedCornerShape(50)).background(Color(0xE6111218)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(50))
         .padding(horizontal = 20.dp, vertical = 12.dp)) {
         Text(w.name + " invited you to watch " + w.title + "  ·  open Watch together to join", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, raw = true)
@@ -346,7 +356,7 @@ fun WatchPartyInvitePopup() {
     var err by remember(w.invite) { mutableStateOf<String?>(null) }
     val first = remember { FocusRequester() }
     LaunchedEffect(w.invite) {
-        Presence.acknowledge(w)
+        Presence.acknowledge(ctx, w)
         // This TV asked them to watch together: their invitation is the answer, join without asking again
         if (WatchParty.askedRecently(w.profileId)) {
             busy = true
@@ -356,7 +366,7 @@ fun WatchPartyInvitePopup() {
         }
         delay(120); runCatching { first.requestFocus() }
     }
-    androidx.activity.compose.BackHandler { Presence.acknowledge(w, true); WatchPartyInvites.dismissed.add(w.invite) }
+    androidx.activity.compose.BackHandler { Presence.acknowledge(ctx, w, true); WatchPartyInvites.dismissed.add(w.invite) }
     Box(Modifier.fillMaxSize().background(Color(0x99000000)), contentAlignment = Alignment.Center) {
         Column(Modifier.width(560.dp).glass(RoundedCornerShape(DS.RadiusL), 2).padding(32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(w.name + " invited you", color = Color(0xB3FFFFFF), fontSize = 17.sp, raw = true)
@@ -373,7 +383,7 @@ fun WatchPartyInvitePopup() {
                         if (e == null) WatchPartyInvites.dismissed.add(w.invite) else err = e
                     }
                 }
-                PillButton("Not now", raw = true) { Presence.acknowledge(w, true); WatchPartyInvites.dismissed.add(w.invite) }
+                PillButton("Not now", raw = true) { Presence.acknowledge(ctx, w, true); WatchPartyInvites.dismissed.add(w.invite) }
             }
         }
     }
