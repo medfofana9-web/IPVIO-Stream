@@ -1,5 +1,16 @@
 # Work state
 
+## 12 Dec 2026 – Lemovie look and a faster Home (branch claude/lemovie-look-perf, PR #227)
+- Med picked Option B (lemovie.site look, FOF layout kept) and asked for the fastest possible app, above all on his onn 4K.
+- Evidence: emulator perf test (new phase breakdown) Home: input 0, anim 0.5, record 0.3, GPU 43.7 ms median; main thread
+  idle in 91 % of busy samples (waiting on drawing). onn reports: about half of each slow frame is GPU.
+- TV: `LmLook.ON` turns off the billboard behind the rows and the glow (`MainActivity`), shows the scrolling big picture
+  (`Hero`) in the clean look, posters instead of wide cards (`CardRow`), slanted `HeroButton`, red `Kicker`, slash in
+  `RowTitle`, type tag and rating on `RowPosterCard`, no surface fill under a loaded poster.
+- Mac/iPhone: `desktop/renderer/look.css` (new, loaded last) and `app.js` (home, cards, rows, category pages, title page;
+  `setGlow` / `glowArt` are no-ops). Checked with mocked Playwright screenshots at 1440x900 and 430x932.
+- Open: TV Home not yet seen on the onn; the "perf: hot" sample runs after the screen was left, so it shows idle time.
+
 ## T-213 Sports recovery
 See T-213-sports-recovery.md for implementation, tests, limitations and pending device checks.
 
