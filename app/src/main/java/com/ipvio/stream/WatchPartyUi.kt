@@ -81,10 +81,14 @@ fun WatchPartyPanel(modifier: Modifier, title: String, start: suspend () -> Stri
         online.forEach { w ->
             val joined = w.name in inParty
             val invitedAt = WatchParty.invited[w.profileId]
+            val receiptKey = WatchParty.inviteTag.split(':').getOrNull(1).orEmpty() + ":" + Presence.myId
             val status = when {
-                joined -> "Watching with you"
+                joined -> "Accepted · watching with you"
                 w.invite.isNotBlank() -> "Invited you to " + PresenceLogic.cleanTitle(w.title).ifBlank { "watch" }
-                invitedAt != null && System.currentTimeMillis() - invitedAt < 120_000 -> "Invited · waiting for " + w.name
+                invitedAt != null && w.avatar == "declined:$receiptKey" -> "Declined · invite again"
+                invitedAt != null && w.avatar == "seen:$receiptKey" -> "Delivered · waiting for " + w.name
+                invitedAt != null && Presence.publishedTag == WatchParty.inviteTag && Presence.publishedTag.isNotEmpty() -> "Sent · delivery unconfirmed"
+                invitedAt != null -> "Sending · awaiting server"
                 !w.watching -> "Online" + (if (w.device.isNotBlank()) " · " + w.device else "")
                 else -> "Watching " + PresenceLogic.cleanTitle(w.title) + (if (w.season > 0 || w.ep > 0) " S" + w.season + " E" + w.ep else "")
             }
@@ -107,7 +111,7 @@ fun WatchPartyPanel(modifier: Modifier, title: String, start: suspend () -> Stri
         offline.forEach { (n, cid) ->
             val invitedAt = cid?.let { WatchParty.invited[it] }
             val canInvite = cid != null && (s == null || s.host)
-            PersonRow(n, if (invitedAt != null) "Invited · sees it when Fof TV opens" else "Not online · Fof TV closed or not updated yet", dot = null, dim = invitedAt == null) {
+            PersonRow(n, if (invitedAt != null) "Offline · delivery unconfirmed" else "Not online · Fof TV closed or not updated yet", dot = null, dim = invitedAt == null) {
                 if (canInvite) {
                     val fm = if (!firstSet) { firstSet = true; Modifier.focusRequester(first) } else Modifier
                     SheetButton(if (invitedAt != null) "Invite again" else "Invite", primary = true, modifier = fm) { invite(cid!!) }
@@ -312,9 +316,7 @@ fun WatchPartyReady(modifier: Modifier) {
 fun WatchPartyInviteToast(modifier: Modifier) {
     if (WatchParty.state != null) return
     val w = Presence.others.firstOrNull { it.invite.isNotBlank() && it.invite !in WatchPartyInvites.dismissed } ?: return
-    var shownFor by remember { mutableStateOf("") }
-    LaunchedEffect(w.invite) { shownFor = w.invite; delay(12_000); WatchPartyInvites.dismissed.add(w.invite) }
-    if (shownFor != w.invite) return
+    LaunchedEffect(w.invite) { Presence.acknowledge(w) }
     Box(modifier.padding(28.dp).clip(RoundedCornerShape(50)).background(Color(0xE6111218)).border(1.dp, Color(0x33FFFFFF), RoundedCornerShape(50))
         .padding(horizontal = 20.dp, vertical = 12.dp)) {
         Text(w.name + " invited you to watch " + w.title + "  ·  open Watch together to join", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold, raw = true)
@@ -322,7 +324,7 @@ fun WatchPartyInviteToast(modifier: Modifier) {
 }
 
 object WatchPartyInvites {
-    /** Invitations closed with "Not now" (or shown in the player) on this TV, by party and invite time. */
+    /** Invitations closed with "Not now" (or accepted) on this TV, by party and invite time. */
     val dismissed = mutableStateListOf<String>()
 }
 
@@ -337,6 +339,7 @@ fun WatchPartyInvitePopup() {
     var err by remember(w.invite) { mutableStateOf<String?>(null) }
     val first = remember { FocusRequester() }
     LaunchedEffect(w.invite) {
+        Presence.acknowledge(w)
         // This TV asked them to watch together: their invitation is the answer, join without asking again
         if (WatchParty.askedRecently(w.profileId)) {
             busy = true
@@ -346,7 +349,7 @@ fun WatchPartyInvitePopup() {
         }
         delay(120); runCatching { first.requestFocus() }
     }
-    androidx.activity.compose.BackHandler { WatchPartyInvites.dismissed.add(w.invite) }
+    androidx.activity.compose.BackHandler { Presence.acknowledge(w, true); WatchPartyInvites.dismissed.add(w.invite) }
     Box(Modifier.fillMaxSize().background(Color(0x99000000)), contentAlignment = Alignment.Center) {
         Column(Modifier.width(560.dp).glass(RoundedCornerShape(DS.RadiusL), 2).padding(32.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text(w.name + " invited you", color = Color(0xB3FFFFFF), fontSize = 17.sp, raw = true)
@@ -363,7 +366,7 @@ fun WatchPartyInvitePopup() {
                         if (e == null) WatchPartyInvites.dismissed.add(w.invite) else err = e
                     }
                 }
-                PillButton("Not now", raw = true) { WatchPartyInvites.dismissed.add(w.invite) }
+                PillButton("Not now", raw = true) { Presence.acknowledge(w, true); WatchPartyInvites.dismissed.add(w.invite) }
             }
         }
     }

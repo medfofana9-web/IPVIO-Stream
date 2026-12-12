@@ -43,8 +43,17 @@ object Presence {
     var lastRows by mutableStateOf<List<Now>>(emptyList())
         private set
     @Volatile private var signal = ""
+    var publishedTag by mutableStateOf("")
+        private set
+    @Volatile private var receipt = ""
+    fun acknowledge(w: Now, declined: Boolean = false) {
+        val stamp = w.avatar.split(':').getOrNull(1)?.toLongOrNull() ?: return
+        if (w.invite.isBlank()) return
+        receipt = "${if (declined) "declined" else "seen"}:$stamp:${w.profileId}"
+        soon()
+    }
     private fun marker(): String = WatchParty.presenceTag.ifBlank {
-        signal.takeIf { PresenceLogic.signalKind(it, it.substringAfterLast(':'), System.currentTimeMillis()).isNotEmpty() }.orEmpty()
+        signal.takeIf { PresenceLogic.signalKind(it, it.substringAfterLast(':'), System.currentTimeMillis()).isNotEmpty() }.orEmpty().ifBlank { receipt }
     }
 
     // A targeted invitation while browsing. Do not replace a synchronized party.
@@ -157,7 +166,9 @@ object Presence {
             val (code, res) = FofAccount.call("GET", "/rest/v1/fof_presence?select=*&order=updated_at.desc", null, t)
             if (code !in 200..299) error("Presence unavailable")
             val a = JSONArray(res)
-            val rows = (0 until a.length()).mapNotNull { a.optJSONObject(it) }.filter { it.optString("profile_id") != mine }.map { o ->
+            val allRows = (0 until a.length()).mapNotNull { a.optJSONObject(it) }
+            publishedTag = allRows.firstOrNull { it.optString("profile_id") == mine }?.optString("avatar").orEmpty()
+            val rows = allRows.filter { it.optString("profile_id") != mine }.map { o ->
                 Now(o.optString("profile_id"), o.optString("name"), o.optString("avatar"), o.optString("item_id"), o.optString("title"),
                     o.optInt("season"), o.optInt("ep"), o.optLong("pos_ms"), o.optLong("dur_ms"), o.optString("img"), o.optString("device"), runCatching { java.time.Instant.parse(o.getString("updated_at")).toEpochMilli() }.getOrDefault(0L), o.optString("party"))
             }
