@@ -170,7 +170,7 @@ object Presence {
             publishedTag = allRows.firstOrNull { it.optString("profile_id") == mine }?.optString("avatar").orEmpty()
             val rows = allRows.filter { it.optString("profile_id") != mine }.map { o ->
                 Now(o.optString("profile_id"), o.optString("name"), o.optString("avatar"), o.optString("item_id"), o.optString("title"),
-                    o.optInt("season"), o.optInt("ep"), o.optLong("pos_ms"), o.optLong("dur_ms"), o.optString("img"), o.optString("device"), runCatching { java.time.Instant.parse(o.getString("updated_at")).toEpochMilli() }.getOrDefault(0L), o.optString("party"))
+                    o.optInt("season"), o.optInt("ep"), o.optLong("pos_ms"), o.optLong("dur_ms"), o.optString("img"), o.optString("device"), PresenceLogic.timestamp(o.optString("updated_at")), o.optString("party"))
             }
             lastRows = rows
             others = rows.filter { System.currentTimeMillis() - it.at in -75000L until 75000L }
@@ -179,6 +179,24 @@ object Presence {
 }
 
 object PresenceLogic {
+    // PostgREST returns timestamptz with a numeric offset. Older Android Instant
+    // parsers only accept Z. Keep the offset and any fractional seconds.
+    fun timestamp(raw: String): Long = runCatching {
+        java.time.OffsetDateTime.parse(raw.trim().replaceFirst(' ', 'T')).toInstant().toEpochMilli()
+    }.getOrDefault(0L)
+
+    fun lastSeen(at: Long, now: Long): String {
+        if (at <= 0 || at > now) return "Offline"
+        val minutes = (now - at) / 60000L
+        return when {
+            minutes < 1 -> "Seen just now"
+            minutes < 60 -> "Seen " + minutes + "m ago"
+            minutes < 1440 -> "Seen " + minutes / 60 + "h ago"
+            minutes < 43200 -> "Seen " + minutes / 1440 + "d ago"
+            else -> "Offline"
+        }
+    }
+
     fun signalKind(tag: String, mine: String?, now: Long): String {
         val parts = tag.split(':')
         if (parts.size != 3 || parts[2] != mine || parts[0] !in listOf("together", "ready")) return ""
