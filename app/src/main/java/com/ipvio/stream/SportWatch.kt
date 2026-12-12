@@ -205,7 +205,6 @@ object SportWatch {
         val tags = SportNet.leagueTags(g.league).map { " $it " }
         if (tags.isEmpty()) return emptyList()
         val soccer = SportData.isSoccer(g)
-        val boxing = g.league == "Boxing"
         // Soccer (like the Mac app): only a club's full or short name, never a city word ("Manchester"), and only a channel
         // that is just the team ("Napoli TV"), never an event channel of another match ("Porto - Napoli", "AEK - Real Madrid")
         val hk = (if (soccer) SportData.soccerTeamKeys(g.home) else SportData.keysCached(g.home)).filter { it.length >= 3 }.map { " $it " }
@@ -346,6 +345,7 @@ object SportWatch {
         val out = ArrayList<Hit>()
         if (fixed != null) live.firstOrNull { it.id == fixed }?.let { out.add(Hit(it, 0, "")) }
         val soccer = SportData.isSoccer(g)
+        val boxing = g.league == "Boxing"
         learned.forEach { id -> live.firstOrNull { it.id == id }?.let { ch ->
             // Soccer: a channel picked for another match (one network, many games at once) is no proof for this one
             val sure = (!soccer && !boxing) || SportData.matches(g, ch.title) ||
