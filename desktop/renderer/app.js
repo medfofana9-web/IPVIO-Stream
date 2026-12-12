@@ -705,16 +705,28 @@ document.body.appendChild(pin);
 const pinStyle = document.createElement('style');
 pinStyle.textContent = `
 #presence-pin{position:fixed;right:68px;top:calc(12px + env(safe-area-inset-top));z-index:51;-webkit-app-region:no-drag;
- display:flex;align-items:center;gap:9px;min-height:38px;max-width:calc(100vw - 148px);background:rgba(20,20,26,.94);border:1px solid #ffffff26;
- box-shadow:0 4px 16px #0003;border-radius:28px;color:white;padding:6px 13px;font:600 13px/1.25 system-ui;cursor:pointer}
+ display:flex;align-items:center;gap:10px;height:40px;max-width:calc(100vw - 148px);padding:0 16px 0 5px;border:0;border-radius:999px;
+ background:rgba(20,20,24,.9);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.16),0 8px 28px rgba(0,0,0,.35);color:#fff;
+ font:500 13px/1.2 -apple-system,system-ui,sans-serif;text-align:left;cursor:pointer;
+ transition:height .3s cubic-bezier(.2,.8,.2,1),padding .3s cubic-bezier(.2,.8,.2,1),top .3s cubic-bezier(.2,.8,.2,1)}
+#presence-pin.big{height:52px;padding-right:8px}
+@media(min-width:701px){#presence-pin{top:76px;right:16px}}
 #presence-pin[hidden],body:has(#player:not(.hidden):not(.mini)) #presence-pin{display:none}
-#presence-pin:disabled{cursor:default;color:#c6c6ce}
-#presence-pin i{flex:none;width:8px;height:8px;border-radius:50%;background:#91919c}
-#presence-pin.online i{background:#54e3a0;box-shadow:0 0 0 3px #54e3a01c}
-#presence-pin span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#presence-pin b{background:white;color:#18181c;border-radius:20px;padding:6px 11px;font-weight:700}
-#presence-pin:focus-visible{outline:2px solid white;outline-offset:3px}
-@media(max-width:600px){#presence-pin{font-size:12px;gap:6px;padding:5px 9px}#presence-pin b{padding:5px 8px}}
+#presence-pin:disabled{cursor:default}
+#presence-pin .pp-av{position:relative;flex:none;width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+ font:600 13px/1 -apple-system,system-ui,sans-serif;color:#fff;transition:width .3s,height .3s}
+#presence-pin.big .pp-av{width:40px;height:40px;font-size:17px}
+#presence-pin .pp-av i{position:absolute;right:-1px;bottom:-1px;width:10px;height:10px;border-radius:50%;background:#30D158;box-shadow:0 0 0 2px #141418}
+#presence-pin:disabled .pp-av{opacity:.45}#presence-pin:disabled .pp-tx{opacity:.6}
+#presence-pin .pp-tx{display:flex;flex-direction:column;min-width:0}
+#presence-pin .pp-tx b{font-weight:600;font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#presence-pin .pp-tx small{font-size:11.5px;color:rgba(255,255,255,.65);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#presence-pin.big .pp-tx b{font-size:15px}#presence-pin.big .pp-tx small{font-size:12.5px}
+#presence-pin .pp-act{flex:none;margin-left:6px;background:#fff;color:#18181c;border-radius:999px;padding:7px 13px;font-weight:600;font-size:13px}
+#presence-pin:focus-visible{outline:2px solid #fff;outline-offset:3px}
+@media(max-width:700px){#presence-pin{height:34px;padding-right:12px;gap:8px}#presence-pin.big{height:44px;padding-right:6px}
+ #presence-pin .pp-av{width:26px;height:26px;font-size:12px}#presence-pin.big .pp-av{width:34px;height:34px;font-size:15px}
+ #presence-pin .pp-tx b{font-size:13px}#presence-pin .pp-tx small{font-size:11px}#presence-pin .pp-act{padding:6px 10px;font-size:12px}}
 `;
 document.head.appendChild(pinStyle);
 function resetPin(profile) {
@@ -736,15 +748,34 @@ async function idleBeat() {
     body:{profile_id:pinOwner.id,name:String(pinOwner.name || '').slice(0,40),avatar:activeSignal(),party:'',
       item_id:'',title:'',img:'',season:0,ep:0,pos_ms:0,dur_ms:0,device:NATIVE?'iPhone':'Mac',updated_at:new Date().toISOString()}});
 }
+// Safari reads at most 3 decimals of Supabase's timestamps
+const pinAt = r => { const t = Date.parse(String(r && r.updated_at || '').replace(/(\.\d{3})\d+/, '$1')); return Number.isFinite(t) ? t : NaN; };
+// The same colour for a name as on the TV (Java's String.hashCode)
+function pinColor(name) {
+  const C = ['#D0527A', '#2563EB', '#2E9D5B', '#F08C2B', '#7C4DFF', '#00A3A3'];
+  let h = 0; const n = String(name || '').toLowerCase();
+  for (let i = 0; i < n.length; i++) h = (Math.imul(h, 31) + n.charCodeAt(i)) | 0;
+  return C[(h & 0x7fffffff) % C.length];
+}
+// "Last online 9:14 PM", "Last online yesterday 9:14 PM", "Last online Tue 9:14 PM", "Last online Dec 3"
+function pinLast(age, now) {
+  if (!Number.isFinite(age) || age < 0) return 'Offline';
+  const d = new Date(now - age), day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime();
+  const days = Math.round((day(new Date(now)) - day(d)) / 864e5), time = d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
+  if (days <= 0) return 'Last online ' + time;
+  if (days === 1) return 'Last online yesterday ' + time;
+  if (days < 7) return 'Last online ' + d.toLocaleDateString('en-US', { weekday: 'short' }) + ' ' + time;
+  return 'Last online ' + d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+}
 let pinExpanded = false, pinOnline = false;
 function drawPin() {
   const me = pinOwner, now = Date.now();
   if (!me || me !== acct.profile) { pin.hidden = true; return; }
-  const incoming = pinRows.find(r => Math.abs(now - Date.parse(r.updated_at)) < 75000 && signalFor(r.avatar,me.id,now) && r.avatar !== pinSeen);
+  const incoming = pinRows.find(r => Math.abs(now - pinAt(r)) < 75000 && signalFor(r.avatar,me.id,now) && r.avatar !== pinSeen);
   const target = acct.profiles.find(p => p.id !== me.id && /^naya$/i.test(String(p.name).trim()));
   const row = incoming || (target && pinRows.find(r => r.profile_id === target.id));
   if (!incoming && (!target || acct.profiles[0]?.id !== me.id)) { pin.hidden = true; return; }
-  const age = row ? now - Date.parse(row.updated_at) : Infinity;
+  const age = row ? now - pinAt(row) : Infinity;
   const online = age >= -75000 && age < 75000;
   const kind = online && incoming ? signalFor(row.avatar,me.id,now) : '';
   const name = String(incoming ? row.name : target?.name || '').slice(0,40);
@@ -754,16 +785,19 @@ function drawPin() {
     pinTimer = setTimeout(() => { pinExpanded = false; drawPin(); },8000);
   }
   pinOnline = online;
-  const mins = Math.floor(age/60000);
-  const last = !Number.isFinite(age) || mins<0 ? 'Offline' : 'Seen ' + (mins<60 ? mins+'m' : mins<1440 ? Math.floor(mins/60)+'h' : Math.floor(mins/1440)+'d') + ' ago';
-  const status = kind === 'ready' ? 'is ready' : kind ? 'invited you' : online ? (pinExpanded && innerWidth>600 ? 'just came online' : 'Online') : last;
+  const status = kind === 'ready' ? 'Is ready to watch' : kind ? 'Invited you to watch' : online ? 'Online' + (row.device ? ' · ' + row.device : '') : pinLast(age, now);
   const action = kind === 'ready' ? 'OK' : kind ? 'Accept' : 'Invite';
-  pin.hidden = false; pin.disabled = !online; pin.className = online ? 'online' : '';
+  const big = online && (pinExpanded || !!kind);
+  pin.hidden = false; pin.disabled = !online; pin.className = (online ? 'online' : '') + (big ? ' big' : '');
   pin.title = online ? action + ' · ' + name : name + ' · ' + status;
-  pin.innerHTML = '<i></i><span>'+esc(name)+(kind || status.startsWith('just')?' ':' · ')+status+'</span>' +
-    (online && (kind || pinExpanded) ? '<b>'+action+'</b>' : '');
+  const arrived = online && pinExpanded && !kind, narrow = innerWidth <= 700;
+  const head = arrived && !narrow ? name + ' just came online' : name;
+  const sub = arrived ? (narrow ? 'Just came online' : row.device ? 'On ' + row.device : 'Online now') : status;
+  pin.innerHTML = '<span class="pp-av" style="background:' + pinColor(name) + '">' + esc(name.slice(0, 1).toUpperCase()) + (online ? '<i></i>' : '') + '</span>' +
+    '<span class="pp-tx"><b>' + esc(head) + '</b><small>' + esc(sub) + '</small></span>' +
+    (online && (kind || pinExpanded) ? '<b class="pp-act">' + action + '</b>' : '');
   pin.onclick = async () => {
-    if (!online || pinOwner !== me || Date.now()-Date.parse(row.updated_at)>=75000) return;
+    if (!online || pinOwner !== me || Date.now()-pinAt(row)>=75000) return;
     if (kind === 'ready') { pinSeen = row.avatar; drawPin(); return; }
     if (!sharing()) return toast('Turn on Sharing to send an invitation');
     if (cur) return toast('Close the mini player to invite while browsing');
@@ -797,7 +831,7 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) poll
 
 function drawWatchNow() {
   const box = $('#watchnow'); if (!box) return;
-  const w = pinRows.find(r => r.item_id && Date.now()-Date.parse(r.updated_at)<75000);
+  const w = pinRows.find(r => r.item_id && Date.now()-pinAt(r)<75000);
   if (!$('#watchnow')) return;
   if (!w) { box.innerHTML = ''; return; }
   const tt = ttOf(w.item_id), img = w.img || (tt ? bgOf(tt) : '');

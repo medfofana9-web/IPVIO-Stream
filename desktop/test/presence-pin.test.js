@@ -29,7 +29,7 @@ run(logic+';pinOwner=acct.profile;');
   assert.match(button.innerHTML,/Online/);
   rows[0].updated_at=new Date(Date.now()-120000).toISOString();
   await run('pollPin()');
-  assert.match(button.innerHTML,/Seen 2m/);
+  assert.match(button.innerHTML,/Last online/);
   assert.ok(button.disabled);
   ctx.acct.profile=other;
   rows.splice(0,1,{profile_id:'a',name:'Owner',avatar:signal,updated_at:new Date().toISOString()});

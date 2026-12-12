@@ -32,6 +32,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -58,8 +60,11 @@ fun PlaylistLoadingOverlay() {
     PlaylistStore.langAsk?.let { LangPicker(it); return }
     val moving = Look.motion > 0
     val t = rememberInfiniteTransition(label = "load")
-    val breathe by t.animateFloat(0.78f, 1f, infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breathe")
-    val sweep by t.animateFloat(-0.3f, 1.05f, infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "sweep")
+    // Both are read only in layer lambdas (graphicsLayer), never in composition: reading them here recomposed this whole
+    // screen 60 times a second while a playlist loaded (idle-draw reports on onn and Fire TV boxes, 26-30 % main thread
+    // with no key pressed, every frame re-translating its texts). Budget boxes (Lite) keep the logo still.
+    val breathe = t.animateFloat(0.78f, 1f, infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breathe")
+    val sweep = t.animateFloat(-0.3f, 1.05f, infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "sweep")
     val enter = remember { Animatable(0f) }
     LaunchedEffect(Unit) { enter.animateTo(1f, tween(if (moving) 700 else 0)) }
 
@@ -72,7 +77,7 @@ fun PlaylistLoadingOverlay() {
         total > 0 -> (read.toFloat() / total).coerceIn(0f, 0.99f)
         else -> 0f
     }
-    val frac by animateFloatAsState(target, tween(600), label = "frac")
+    val frac = animateFloatAsState(target, tween(600), label = "frac")
     val line = Accent1.copy(alpha = 0.85f)
     val barW = 360.dp
 
@@ -105,10 +110,10 @@ fun PlaylistLoadingOverlay() {
         contentAlignment = Alignment.Center
     ) {
         Column(
-            Modifier.alpha(enter.value).widthIn(max = 760.dp).padding(horizontal = DS.PageX),
+            Modifier.graphicsLayer { alpha = enter.value }.widthIn(max = 760.dp).padding(horizontal = DS.PageX),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            BrandMark(Modifier.size(64.dp).alpha(if (moving) breathe else 1f))
+            BrandMark(Modifier.size(64.dp).then(if (moving && !Lite.on) Modifier.graphicsLayer { alpha = breathe.value } else Modifier))
             Spacer(Modifier.height(40.dp))
             Text("Playlist wird geladen", color = Color.White.copy(alpha = 0.92f), fontSize = 20.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.4.sp)
             Spacer(Modifier.height(8.dp))
@@ -119,12 +124,13 @@ fun PlaylistLoadingOverlay() {
             // thin progress line
             Box(Modifier.width(barW).height(3.dp).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.08f))) {
                 if (known) {
-                    Box(Modifier.fillMaxHeight().fillMaxWidth(frac).clip(RoundedCornerShape(50)).background(line))
+                    Box(Modifier.fillMaxSize().drawWithContent {
+                        drawRoundRect(line, size = size.copy(width = size.width * frac.value), cornerRadius = androidx.compose.ui.geometry.CornerRadius(size.height / 2))
+                    })
                 } else {
                     val seg = barW * 0.28f
-                    val x = if (moving) (barW + seg) * sweep - seg else (barW - seg) / 2
                     Box(
-                        Modifier.offset(x = x).width(seg).fillMaxHeight()
+                        Modifier.graphicsLayer { translationX = (if (moving) (barW + seg) * sweep.value - seg else (barW - seg) / 2).toPx() }.width(seg).fillMaxHeight()
                             .background(Brush.horizontalGradient(listOf(Color.Transparent, line, Color.Transparent)))
                     )
                 }
@@ -132,7 +138,8 @@ fun PlaylistLoadingOverlay() {
             Spacer(Modifier.height(10.dp))
             Row(Modifier.width(barW), horizontalArrangement = Arrangement.SpaceBetween) {
                 Text(if (read > 0) mb(read) else "", color = Muted.copy(alpha = 0.8f), fontSize = 13.sp)
-                Text(if (known) ((frac * 100).toInt()).toString() + " %" else "", color = Muted.copy(alpha = 0.8f), fontSize = 13.sp)
+                // The percent changes at most once per step (not per animation frame)
+                Text(if (known) ((target * 100).toInt()).toString() + " %" else "", color = Muted.copy(alpha = 0.8f), fontSize = 13.sp)
             }
             // From 5 minutes: quotes, from 10 minutes: sayings (deliberately in English)
             if (fun1 != null) {

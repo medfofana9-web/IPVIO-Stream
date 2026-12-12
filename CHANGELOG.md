@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased – name tag for who is online, and a lighter TV while things load (12 Dec 2026)
+
+- Changed: the online pin is now the name tag (option A): a face in the profile's colour with a green dot, the name, and
+  one quiet line ("Online · TV", "Last online 9:14 PM", "Last online yesterday 9:14 PM"). When she comes online it grows
+  to "Naya just came online · On TV" with Invite for 8 s. Invite, Accept and OK work as before. TV, Mac and iPhone.
+- Fixed (Mac): the pin sat over the Sharing button and the profile button. It now sits just under the top bar on the right.
+- Fixed (iPhone): Supabase times with 6 decimals are read safely before the tag decides online or last online.
+- TV smoothness: the playlist loading screen recomposed itself 60 times a second (logo breathing, moving line, percent),
+  re-translating its texts every frame; the TV reported this as drawing at 58-59 fps with no key pressed and 26-30 % of
+  the main thread busy on Home (onn 4K and Fire TV boxes). The animations are now read only while drawing, the logo
+  stays still on budget boxes, and the Home loading skeleton no longer pulses there either.
+
 ## Unreleased – sports recovery
 
 - Rank matched sports feeds using recent league playback history. Try a same-game backup sooner after a freeze on Mac and iPhone. Count TV retries only when switching.

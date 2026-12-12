@@ -18,4 +18,13 @@ class PresenceClockTest {
         assertEquals("Offline", PresenceLogic.lastSeen(0L, now))
         assertEquals("Seen 12m ago", PresenceLogic.lastSeen(now - 720000, now))
     }
+    @Test fun nameTagLastOnline() {
+        val now = 20799L * 86400000L   // 7:00 PM on Fri Dec 11 2026 in Indianapolis
+        val zone = java.util.TimeZone.getTimeZone("America/Indiana/Indianapolis")
+        assertEquals("Last online 6:48 PM", PresenceLogic.lastOnline(now - 720000, now, zone))
+        assertEquals("Last online yesterday 7:00 PM", PresenceLogic.lastOnline(now - 86400000L, now, zone))
+        assertEquals("Last online Tue 7:00 PM", PresenceLogic.lastOnline(now - 3 * 86400000L, now, zone))
+        assertEquals("Last online Dec 1", PresenceLogic.lastOnline(now - 10 * 86400000L, now, zone))
+        assertEquals("Offline", PresenceLogic.lastOnline(0L, now, zone))
+    }
 }
