@@ -164,7 +164,7 @@ jobs:
             adb shell 'for i in $(seq 1 6); do input keyevent 20; sleep 0.4; done'
             adb shell 'for i in $(seq 1 6); do input keyevent 19; sleep 0.4; done'
             adb exec-out screencap -p > p2_home_updown.png
-            adb shell dumpsys gfxinfo com.fof.tv > gfx_home.txt
+            adb shell dumpsys gfxinfo com.fof.tv framestats > gfx_home.txt
             sleep 4
             adb shell dumpsys gfxinfo com.fof.tv reset > /dev/null
             adb shell am broadcast -a com.fof.tv.PROFILE --ei ms 5000 --es tag detail
@@ -180,7 +180,7 @@ jobs:
             adb shell 'input keyevent 4; sleep 2'
             adb exec-out screencap -p > p4_back.png
             adb shell uiautomator dump /sdcard/f.xml >/dev/null 2>&1; adb pull /sdcard/f.xml f.xml >/dev/null 2>&1; python3 .github/scripts/focused.py f.xml home-after-back | tee -a journey.txt
-            adb shell dumpsys gfxinfo com.fof.tv > gfx_detail.txt
+            adb shell dumpsys gfxinfo com.fof.tv framestats > gfx_detail.txt
             adb shell am broadcast -a com.fof.tv.TAB --ei tab 4
             sleep 4
             adb shell am broadcast -a com.fof.tv.TAB --ei tab 4 --es q l
@@ -304,6 +304,8 @@ jobs:
             # The offline test playlist includes ESPN, but has no Denzel/person catalog.
             grep -q 'HAS\[search-espn\] ESPN: yes' journey.txt && echo "CHECK PASS search finds playlist channels" || echo "CHECK FAIL search finds playlist channels"
           } | tee checks.txt
+          python3 .github/scripts/framephases.py gfx_home.txt gfx_detail.txt || true
+          echo "== home and title page main thread samples"; grep -E "\[(home|detail)\]" marks.txt | sed 's/^.*FofProfile: //' | head -160 || true
           echo "== sports and search timings"; grep -E "sports:|search:|first poster|profile picked" marks.txt | sed 's/^.*FofProfile: //' || true
           grep -q RUNNING alive.txt && ! grep -q NOT-RUNNING alive.txt && ! grep -q "CHECK FAIL" checks.txt
       - name: Home not slower than the last passing run
