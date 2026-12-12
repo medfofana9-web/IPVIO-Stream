@@ -86,6 +86,7 @@ object SportSession {
     /** The player had a picture on this channel. */
     fun started(c: Context, chId: String) {
         if (!owns(chId)) return
+        failed.remove(chId)
         val s = ok(c)
         if (s.add(chId)) prefs(c).edit().putStringSet("ids", HashSet(s)).apply()
     }
@@ -203,17 +204,24 @@ object SportSession {
     /** [ch] becomes the game's stream: Up/Down and the ticker come back to it. */
     fun choose(ch: Item) { gameOfCh[ch.id]?.let { k -> pick[k] = ch; failed.remove(ch.id); autoTries.remove(k) } }
 
+    fun markFailure(id: String) = failed.add(id)
+
     /** Next channel for the same game after [chId] did not start; null when none is left. */
     fun next(chId: String): Item? {
         val k = gameOfCh[chId] ?: return null
         failed.add(chId)
         // Only feeds of this same game are ever tried (never another game), and only a few in a row
         if ((autoTries[k] ?: 0) >= MAX_AUTO) return null
-        autoTries[k] = (autoTries[k] ?: 0) + 1
         val failedUrl = cands[k]?.firstOrNull { it.id == chId }?.url
         val g = SportFeed.latest[k] ?: return null
         if (g.state != 1) return null
-        val n = cands[k]?.firstOrNull { ch ->
+        val health = SportHealth.snapshot(app)
+        val now = System.currentTimeMillis()
+        // Preserve the matcher's order within each tier, even for late arrivals.
+        val n = cands[k]?.sortedBy { ch ->
+            val cooling = health[SportHealth.key(g.league, ch.id)]?.cooling(now) == true
+            (if (ch.id.startsWith("addonlive:")) 2 else 0) + (if (cooling) 1 else 0)
+        }?.firstOrNull { ch ->
             if (ch.id in failed || ch.url == failedUrl || DeadLinks.isDead(ch.url)) false
             else {
                 val fresh = SportFresh.apply(listOf(ch)).firstOrNull() ?: ch
@@ -228,6 +236,7 @@ object SportSession {
             }
         }
         if (n == null) return null
+        autoTries[k] = (autoTries[k] ?: 0) + 1
         pick[k] = n
         return n
     }

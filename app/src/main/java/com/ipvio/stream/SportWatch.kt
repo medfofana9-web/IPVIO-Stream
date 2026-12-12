@@ -461,14 +461,19 @@ object SportWatch {
     /** Best source first: working links, guide/event evidence, the game's own network, then how well a feed played before. */
     fun ranked(g: SportData.Game, hits: List<Hit>): List<Hit> {
         val c = SportSession.appCtx()
+        val health = SportHealth.snapshot(c)
+        val now = System.currentTimeMillis()
+        fun history(h: Hit) = health[SportHealth.key(g.league, h.ch.id)]?.takeIf { it.recent(now) }
         return hits.sortedWith(compareBy<Hit>(
             { if (DeadLinks.isDead(it.ch.url)) 1 else 0 },
             { if (it.autoEligible) 0 else 1 },
             { if (it.why == 3) 1 else 0 },
             { if (it.show == "Addon") 1 else 0 },
+            { if (it.why != 0 && history(it)?.cooling(now) == true) 1 else 0 },
             { sectionRank(g, it) },
             { netRank(g, it) },
             { prio(it.why) },
+            { -(history(it)?.quality ?: 0) },
             { if (c != null) -FeedScore.score(c, it.ch.id) else 0 }
         ))
     }

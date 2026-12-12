@@ -11,12 +11,14 @@ const code = [
   grab(/const NFL_ALIASES = [^\n]+\n/),
   ...['nflCodes','nflNames','nflRejected','nflMatch','nflTeamFeed'].map(n => grab(new RegExp('function ' + n + '\\([^\\n]*\\) \\{[\\s\\S]*?\\n\\}\\n'))),
   grab(/function sportRejected\(g, title\) \{[\s\S]*?\n\}\n/),
+  src.slice(src.indexOf('function sportFeedKey('), src.indexOf('function gameChannels(')),
   grab(/function gameChannels\(g\) \{[\s\S]*?\n\}\n/),
   grab(/const sameGameFeed = [^\n]+\n/),
   grab(/const GAME_TRIES = [^\n]+\n/),
   grab(/function nextGameFeed\(c\) \{[\s\S]*?\n\}\n/),
 ].join('\n');
-const ctx = { live: { chans: [] }, chMark: n => String(n), console, URL };
+let history = {};
+const ctx = { store: { get: () => history, set: (_, data) => { history = data; } }, live: { chans: [] }, chMark: n => String(n), console, URL };
 vm.createContext(ctx); vm.runInContext(code + '\nthis.gameChannels = gameChannels; this.nextGameFeed = nextGameFeed; this.sameGameFeed = sameGameFeed;', ctx);
 
 const team = (name, short, nick, city, abbr) => ({ name, short, nick, city, abbr });
@@ -141,3 +143,23 @@ assert.strictEqual(ctx.parseBoxingGuide('Boxing: Fury vs Joshua','PPV',t-200,t-1
 ctx.live.chans = [{name:'PPV: Fury vs Joshua',url:'fight'},{name:'PPV: Fury vs Joshua Replay',url:'replay'},{name:'PPV: Fury vs Usyk',url:'wrong'},{name:'PPV 1',url:'generic'},{name:'Tyson Fury',url:'single'},{name:'UFC Fury vs Joshua',url:'mma'}];
 assert.strictEqual(JSON.stringify(ctx.gameChannels(cards[0]).map(c=>c.url)),JSON.stringify(['fight']));
 console.log('boxing feed, guide, and exact bout matching: checks passed');
+
+// An exact backup must beat a recently failed feed, regardless of the team's prior preference.
+const sample = { live:true, game:g, url:'u:dead-first' };
+const pool = () => [{url:sample.url, exact:true, sc:12}, {url:'u:backup', exact:true, sc:12}, {url:'u:guess', exact:false, sc:99}];
+ctx.observeGame(sample, -6, now);
+assert.strictEqual(ctx.rankGameFeeds(g,pool(),now+1)[0].url,'u:backup');
+assert.strictEqual(ctx.rankGameFeeds({...g,lk:'nfl'},pool(),now+1)[0].url,sample.url);
+assert.strictEqual(ctx.rankGameFeeds(g,pool(),now+600000)[1].cooling,false);
+assert.strictEqual(ctx.rankGameFeeds(g,pool(),now+7*86400000)[0].url,sample.url);
+assert(!JSON.stringify(history).includes(sample.url));
+ctx.observeGame(sample,3,now+1);
+assert(!ctx.rankGameFeeds(g,pool(),now+2).some(c => c.cooling));
+ctx.navigator = {onLine:false};
+const before = JSON.stringify(history);
+ctx.observeGame(sample,-6,now+3);
+assert.strictEqual(JSON.stringify(history),before);
+ctx.navigator.onLine=true;
+for(let i=0;i<260;i++) ctx.observeGame({...sample,url:'fixture'+i},3,now+4+i);
+assert.strictEqual(Object.keys(history).length,240);
+console.log('league recovery, expiry, offline and storage checks passed');

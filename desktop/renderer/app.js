@@ -1786,6 +1786,34 @@ function sportRejected(g, title) {
   const tags = n.match(/\b(nba|wnba|nfl|nhl|mlb|mls|ncaaf|ncaab)\b/g) || [];
   return tags.some(t => t !== g.lk);
 }
+// Local, bounded league history. No URLs or playlist credentials in the health table.
+function sportFeedKey(g, url) {
+  let h = 2166136261;
+  for (const ch of String(url)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  return g.lk + ':' + (h >>> 0).toString(36);
+}
+function sportHistory(now) {
+  const data = store.get('sportHealth1', {});
+  return Object.fromEntries(Object.entries(data || {}).filter(([, r]) =>
+    r && Number.isFinite(r.quality) && now >= r.at && now - r.at < 7 * 86400000));
+}
+function observeGame(c, value, now = Date.now()) {
+  if (!c || !c.live || !c.game || !c.url || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+  const rows = sportHistory(now), key = sportFeedKey(c.game, c.url), old = rows[key];
+  rows[key] = { at: now, quality: Math.max(-12, Math.min(12, Math.trunc((old?.quality || 0) * 2 / 3) + value)),
+    until: value === -6 ? now + 600000 : value > 0 ? 0 : old?.until || 0 };
+  store.set('sportHealth1', Object.fromEntries(Object.entries(rows).sort((a,b) => b[1].at - a[1].at).slice(0,240)));
+}
+function rankGameFeeds(g, out, now = Date.now()) {
+  const rows = sportHistory(now);
+  for (const c of out) {
+    const row = rows[sportFeedKey(g, c.url)];
+    c.cooling = (row?.until || 0) > now;
+    c.health = row?.quality || 0;
+  }
+  return out.sort((a,b) => Number(b.exact) - Number(a.exact) ||
+    Number(a.cooling) - Number(b.cooling) || b.sc - a.sc || b.health - a.health);
+}
 function gameChannels(g) {
   const norm = s => ' ' + foldName(s) + ' ';
   const has = (n, w) => { const k = foldName(w); return k.length > 2 && n.includes(' ' + k + ' '); };
@@ -1842,7 +1870,7 @@ function gameChannels(g) {
     out.push(Object.assign({}, c, { sc, exact }));
   });
   const seen = new Set();
-  return out.sort((a, b) => Number(b.exact) - Number(a.exact) || b.sc - a.sc).filter(c => !seen.has(c.url) && seen.add(c.url)).slice(0, 30);
+  return rankGameFeeds(g, out).filter(c => !seen.has(c.url) && seen.add(c.url)).slice(0, 30);
 }
 // Channel name without the provider's date and time ("NBA 02: Nets vs. Hornets @ 28 Nov 05:58 PM ET" → "NBA 02: Nets vs. Hornets")
 const chShort = n => String(n || '').replace(/\s*@\s*\d{1,2}\s+[A-Za-z]{3,9}\.?\s+\d{1,2}:\d{2}\s*([AP]M)?\s*[A-Z]{0,4}\s*$/i, '').trim();
@@ -1855,7 +1883,7 @@ async function quickGame(g) {
   // A team channel or a network alone does not prove it carries this game: only a feed naming both teams starts by itself
   if (!list.length || !sameGameFeed(list[0])) return watchGame(g);
   const keys = [teamKey(g, g.home), teamKey(g, g.away)], picks = store.get('gamePick', {});
-  const lastU = keys.map(k => picks[k]).find(Boolean), li = list.findIndex(c => c.url === lastU && sameGameFeed(c));
+  const lastU = keys.map(k => picks[k]).find(Boolean), li = list.findIndex(c => c.url === lastU && !c.cooling && sameGameFeed(c));
   if (li > 0) list.unshift(list.splice(li, 1)[0]);
   if (castTV) store.set('castGame', g.id);
   playGame(g, list, 0);
@@ -2245,8 +2273,8 @@ const V = $('#video'); let hls = null, mts = null, cur = null, idleT = null, pla
 const playbackHealth={starts:0,startupMs:null,stalls:0,stallMs:0,recoveries:0,errors:0};
 let playStartedAt=0, firstPicture=false, stallAt=0;
 function finishStall(){if(stallAt){playbackHealth.stallMs+=performance.now()-stallAt;stallAt=0;}}
-V.addEventListener('waiting',()=>{if(cur&&firstPicture&&!V.paused&&!V.seeking&&!stallAt){stallAt=performance.now();playbackHealth.stalls++;}});
-V.addEventListener('playing',()=>{finishStall();if(cur&&!firstPicture&&playStartedAt){firstPicture=true;playbackHealth.startupMs=performance.now()-playStartedAt;}});
+V.addEventListener('waiting',()=>{if(cur&&firstPicture&&!V.paused&&!V.seeking&&!stallAt){stallAt=performance.now();playbackHealth.stalls++;observeGame(cur, -2);}});
+V.addEventListener('playing',()=>{finishStall();if(cur&&!firstPicture&&playStartedAt){firstPicture=true;playbackHealth.startupMs=performance.now()-playStartedAt;observeGame(cur, playbackHealth.startupMs <= 3000 ? 3 : 1);}});
 V.addEventListener('pause',finishStall);
 // Shared subtitles: use embedded English first, otherwise look up exact movie/episode metadata.
 // Network lookup never blocks playback. All cues are plain text, never injected as HTML.
@@ -2604,7 +2632,11 @@ setInterval(() => {
   if (!cur || !cur.live || V.paused || $('#player').classList.contains('hidden')) { frozenFor = 0; return; }
   if (Math.abs(V.currentTime - lastT) < 0.05) frozenFor += 2; else { frozenFor = 0; if (V.currentTime > 30) reconnects = 0; }
   lastT = V.currentTime;
-  if (cur.game && V.currentTime < 0.1 && frozenFor >= 10) { frozenFor = 0; return fail('The feed did not start.', 'stream'); }   // a game feed with no picture: next same-game feed now
+  if (cur.game && navigator.onLine !== false && V.currentTime < 0.1 && frozenFor >= 10) { frozenFor = 0; return fail('The feed did not start.', 'stream'); }   // a game feed with no picture: next same-game feed now
+  if (frozenFor >= 12 && cur.game && navigator.onLine !== false && nextGameFeed(cur) != null) {
+    frozenFor = 0;
+    return fail('The feed froze.', 'stream');
+  }
   if (frozenFor >= 12 && reconnects < 3) { reconnects++; frozenFor = 0; toast('Reconnecting the channel…'); const it = cur; stopEngines(); startEngine(it, it.url, 0); }
   else if (frozenFor >= 12 && cur.game) { frozenFor = 0; reconnects = 0; fail('The feed froze.', 'stream'); }
 }, 2000);
@@ -2628,6 +2660,8 @@ function gameFailMsg(c) {
 function fail(t, kind) {
   playbackHealth.errors++; finishStall();
   if (cur && cur.live && cur.game) {
+    if (navigator.onLine === false) return gameFailMsg(cur);
+    observeGame(cur, -6);
     const n = nextGameFeed(cur);
     if (n != null) {
       const c = cur, tried = (c.tried || [c.url]).concat(c.zap[n].url);
