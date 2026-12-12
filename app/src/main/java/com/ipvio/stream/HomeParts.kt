@@ -204,16 +204,14 @@ fun HeroButton(text: String, icon: AIcon, primary: Boolean, modifier: Modifier =
     var f by remember { mutableStateOf(false) }
     val pulse = rememberPulse()
     val s by animateFloatAsState(if (f) focusScale(1.07f) else 1f, FocusMotion, label = "herobtn")
-    val shape = RoundedCornerShape(dpx(6))
-    // Make Watch/Resume a genuine primary action even before focus moves to it;
-    // other actions stay translucent. Focus keeps a contrasting lavender ring.
+    // Lemovie look (12 Dec 2026): a slanted plate. Play/Resume is Fof red, the others near-black with a hairline edge;
+    // the focused one turns white. The shape is only filled and outlined (no clip layer).
+    val shape = SlantShape
     val ink = if (f) Color(0xFF0A0A0C) else Color.White
     Row(
-        modifier.graphicsLayer { val k = s * pulse.scale; scaleX = k; scaleY = k }.height(dpx(h)).clip(shape)
-            // Only the focused button is white with dark text. The others are soft glass with a hairline edge (6 Dec 2026:
-            // the flat grey looked washed out on the TV); Play/Resume is a little brighter so it reads as the main action.
-            .background(if (f) Color.White else if (primary) Color(0x4DFFFFFF) else Color(0x29FFFFFF))
-            .border(1.dp, if (f) Color.White else Color(0x33FFFFFF), shape)
+        modifier.graphicsLayer { val k = s * pulse.scale; scaleX = k; scaleY = k }.height(dpx(h))
+            .background(if (f) Color.White else if (primary) LmRed else Color(0xFF151515), shape)
+            .then(if (f || primary) Modifier else Modifier.border(1.dp, Color(0x33FFFFFF), shape))
             .onFocusChanged { f = it.isFocused }
             .trackFocus()
             .clickable(onClick = { pulse.pulse(); onClick() })
@@ -221,9 +219,25 @@ fun HeroButton(text: String, icon: AIcon, primary: Boolean, modifier: Modifier =
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(dpx(h * 0.28f))
     ) {
-        AppIcon(icon, ink, size = dpx(h * 0.4f))
-        Text(text, color = ink, fontSize = spx(h * 0.34f), fontWeight = FontWeight.SemiBold, maxLines = 1)
+        AppIcon(icon, ink, size = dpx(h * 0.36f))
+        Text(raw = true, text = Lang.tr(text).uppercase(), color = ink, fontSize = spx(h * 0.3f), fontWeight = FontWeight.ExtraBold, letterSpacing = (h * 0.035f).sp, maxLines = 1)
     }
+}
+
+/** Fof red of the Lemovie look. */
+val LmRed = Color(0xFFE50914)
+
+/** Parallelogram for the slanted buttons (about 14 degrees). */
+val SlantShape = androidx.compose.foundation.shape.GenericShape { sz, _ ->
+    val k = sz.height * 0.25f
+    moveTo(k, 0f); lineTo(sz.width, 0f); lineTo(sz.width - k, sz.height); lineTo(0f, sz.height); close()
+}
+
+/** Small type tag on posters and above titles (FILM, SERIES …). */
+@Composable
+fun LmChip(text: String, modifier: Modifier = Modifier, red: Boolean = false) {
+    Text(raw = true, text = text, color = Color.White, fontSize = spx(11), fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp, maxLines = 1,
+        modifier = modifier.background(if (red) LmRed else Color(0xB8000000), RoundedCornerShape(dpx(4))).padding(horizontal = dpx(6), vertical = dpx(3)))
 }
 
 /** Uniform button of the detail page (seasons, director, read more …): same look and height as the main buttons. */
@@ -269,7 +283,8 @@ fun RowTitle(
     ) {
         // TV look (2 Dec 2026): a larger, brighter row title that reads from the couch (the Mac's was light grey, 26 sp);
         // the "Show all" link right after it (no side marker)
-        Text(title, color = Color(0xFFF5F5F7), fontSize = spx(DS.SectionTitleSp + 4), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        if (LmLook.ON) Text(raw = true, text = "/", color = LmRed, fontSize = spx(DS.SectionTitleSp + 4), fontWeight = FontWeight.ExtraBold)
+        Text(title, color = Color(0xFFF5F5F7), fontSize = spx(DS.SectionTitleSp + 4), fontWeight = if (LmLook.ON) FontWeight.ExtraBold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false), raw = raw)
         // Clean look (Nuvio style): no "Show all" stop above the row (one less focus stop and scroll per row); a "See all"
         // card at the end of the row opens the whole category instead
@@ -923,6 +938,12 @@ fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, 
             else -> null
         }
         if (strip != null && p < 0.5f) RedStrip(strip, Modifier.align(Alignment.BottomCenter))
+        if (clean && LmLook.ON && (item.kind == Kind.MOVIE || item.kind == Kind.SERIES)) {
+            LmChip(if (item.kind == Kind.SERIES) "SERIES" else "FILM", Modifier.align(Alignment.TopStart).padding(dpx(7)))
+            val r = m?.rating?.takeIf { it > 0.0 }
+            if (r != null && strip == null) Text(raw = true, text = "★ " + String.format(java.util.Locale.US, "%.1f", r), color = Color(0xFFF5C518), fontSize = spx(12), fontWeight = FontWeight.ExtraBold, maxLines = 1,
+                modifier = Modifier.align(Alignment.BottomStart).padding(dpx(7)).background(Color(0xB8000000), RoundedCornerShape(dpx(4))).padding(horizontal = dpx(6), vertical = dpx(2)))
+        }
         // Red progress line for anything started (Continue Watching look on every card)
         val progress = WatchStore.entries.firstOrNull { it.itemId == item.id && !it.next && it.dur > 0L && it.pos > 0L }
             ?.let { (it.pos.toFloat() / it.dur).coerceIn(0f, 1f) }

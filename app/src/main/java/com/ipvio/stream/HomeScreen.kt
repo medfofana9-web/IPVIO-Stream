@@ -514,7 +514,8 @@ fun HomeScreen(
     val reload: () -> Unit = { PlaylistStore.savedUrl(ctx)?.let { u -> scope.launch { PlaylistStore.load(ctx, u, false) } } }
 
     // Round 17b (Cinematic Remake): background and info follow the selected title once the big picture has scrolled away
-    val bbTab = tab in 0..2
+    // Lemovie look: no billboard behind the rows (see LmLook)
+    val bbTab = tab in 0..2 && !LmLook.ON
     val bbState = states[tab.coerceIn(0, states.lastIndex)]
     // Round 18: even when the big picture is still partly visible (e.g. first row "Popular series"), the background shows
     // the info of the selected title – and the big picture (slideshow) pauses.
@@ -609,7 +610,7 @@ fun HomeScreen(
                 // title and info of the selected title are free (billboard)
                 else -> CompositionLocalProvider(
                     LocalCardGrid provides grid, LocalScrollTop provides { states[tab].scrollToItem(0) },
-                    androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides (if (bbTab) pivotSpec else SmoothSpec)
+                    androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides (if (tab in 0..2) pivotSpec else SmoothSpec)
                 ) { LazyColumn(Modifier.fillMaxSize().onGloballyPositioned { listTop[0] = it.positionInRoot().y }.drawWithContent {
                     // While the info is at the top (also while fading out): everything above the selected row is gone, the big picture always.
                     val ct = if (bbTab && bbA() > 0.01f) {
@@ -635,9 +636,9 @@ fun HomeScreen(
                                     Text("Bearbeiten: Über jeder Reihe kannst du sie verschieben oder ausblenden.", color = Muted, fontSize = 15.sp)
                                 }
                             }
-                            if (ready.isNotEmpty() && HomeLayout.shown("hero") && !FofPrefs.cleanLook) item(key = "hero") { Hero(ready.toList(), heroH, true, onOpen, heroPlay, header, { heroScroll(states[0]) }) { scope.launch { states[0].animateScrollToItem(0) } } }
-                            else {
-                                item(key = "top") { header(Modifier) }
+                            if (ready.isNotEmpty() && HomeLayout.shown("hero") && (!FofPrefs.cleanLook || LmLook.ON)) item(key = "hero") { Hero(ready.toList(), heroH, true, onOpen, heroPlay, header, { heroScroll(states[0]) }) { scope.launch { states[0].animateScrollToItem(0) } } }
+                            else item(key = "top") { header(Modifier) }
+                            run {
                                 // Watching now: what the other profiles are playing (Join starts it here at the same spot)
                                 (watching.firstOrNull { it.party.isNotBlank() } ?: watching.firstOrNull())?.let { w ->
                                     if (FofPrefs.cleanLook) item(key = "watchnow") { WatchingNowBanner(w, byId, onResume) }
@@ -646,7 +647,7 @@ fun HomeScreen(
                                 if (FofPrefs.cleanLook && watching.isEmpty()) item(key = "together") { ContinueTogetherBanner(byId, onResume) }
                                 if (FofPrefs.cleanLook) item(key = "tonight") { TonightForUs(byId, onResume) }
                                 // Nuvio look: room at the top for the selected title (info and picture), rows start below it
-                                if (FofPrefs.cleanLook) item(key = "nvspace") { Spacer(Modifier.height(dpx(300))) }
+                                if (FofPrefs.cleanLook && !LmLook.ON) item(key = "nvspace") { Spacer(Modifier.height(dpx(300))) }
                             }
                             val wl = wlVod
                             for (blockId in HomeLayout.order) {
@@ -755,11 +756,11 @@ fun HomeScreen(
                             val gSpecs = Catalog.genres(kind)
                             val catName = if (isM) "Movies" else "TV Shows"
                             val pickGenre: (Int) -> Unit = { i -> gSpecs.getOrNull(i)?.let { sp -> scope.launch { onBrowse(BrowseReq(catName + " · " + sp.title, Catalog.items(sp, 4), SORT_PLAYLIST)) } } }
-                            if (ready.isNotEmpty() && !FofPrefs.cleanLook) item(key = "hero$tab") { Hero(ready.toList(), heroH, false, onOpen, heroPlay, header, { heroScroll(states[tab]) },
+                            if (ready.isNotEmpty() && (!FofPrefs.cleanLook || LmLook.ON)) item(key = "hero$tab") { Hero(ready.toList(), heroH, false, onOpen, heroPlay, header, { heroScroll(states[tab]) },
                                 category = catName, genres = gSpecs.map { it.title }, onGenre = pickGenre, links = navTabs) { scope.launch { states[tab].animateScrollToItem(0) } } }
                             else item(key = "top$tab") { headerTabs(Modifier) }
                             // Clean look (Nuvio style): room for the selected title at the top, then the genres as buttons
-                            if (FofPrefs.cleanLook) {
+                            if (FofPrefs.cleanLook && !LmLook.ON) {
                                 item(key = "nvspace$tab") { Spacer(Modifier.height(dpx(260))) }
                                 if (gSpecs.isNotEmpty()) item(key = "gen$tab") {
                                     androidx.compose.foundation.lazy.LazyRow(
@@ -1253,13 +1254,13 @@ private fun Hero(
             }
             featured.indices.forEach { i ->
                 // 17c: progress only drawn (no rebuild on every frame)
-                if (i == idx) Box(Modifier.width(dpx(32)).height(dpx(4)).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = .3f))) {
+                if (i == idx) Box(Modifier.width(dpx(34)).height(dpx(4)).background(Color.White.copy(alpha = .25f))) {
                     Box(Modifier.fillMaxSize().graphicsLayer {
                         scaleX = if (General.heroSec > 0 && !Lite.on) prog.value.coerceIn(0.08f, 1f) else 1f
                         transformOrigin = androidx.compose.ui.graphics.TransformOrigin(0f, 0.5f)
-                    }.background(Color.White))
+                    }.background(LmRed))
                 }
-                else Box(Modifier.width(dpx(10)).height(dpx(4)).clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = .4f)))
+                else Box(Modifier.width(dpx(16)).height(dpx(4)).background(Color.White.copy(alpha = .35f)))
             }
         }
     }

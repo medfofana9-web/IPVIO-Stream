@@ -785,7 +785,7 @@ private fun AppContent() {
     }
 
     // With the glow on, the glow paints the background itself (one full-screen fill less per frame)
-    val glow = FofPrefs.cleanLook && playing == null
+    val glow = FofPrefs.cleanLook && playing == null && !LmLook.ON
     BoxWithConstraints(Modifier.fillMaxSize().then(if (glow) Modifier else Modifier.background(Bg)).fitScreenInset(playing == null)) {
         if (glow) AppGlowLayer()
         // Scale of the design from the available width (see Design)
