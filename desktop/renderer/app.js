@@ -1207,7 +1207,8 @@ async function epgOf(c) {
   const api = `${live.xt.base}/player_api.php?username=${encodeURIComponent(live.xt.user)}&password=${encodeURIComponent(live.xt.pass)}`;
   let v = null;
   try {
-    const j = await fetch(`${api}&action=get_short_epg&stream_id=${c.sid}&limit=3`, { referrerPolicy: 'no-referrer' }).then(r => r.json());
+    const ctl = new AbortController(), timeout = setTimeout(()=>ctl.abort(),4000);
+    const j = await fetch(`${api}&action=get_short_epg&stream_id=${c.sid}&limit=3`, { referrerPolicy: 'no-referrer', signal: ctl.signal }).then(r => r.json()).finally(()=>clearTimeout(timeout));
     const now = Date.now() / 1000;
     const l = (j.epg_listings || []).map(e => ({ title: b64(e.title), start: +e.start_timestamp, end: +e.stop_timestamp })).filter(e => e.end > now).sort((a, b) => a.start - b.start);
     if (l.length) v = { now: l[0], next: l[1] || null };
@@ -1350,7 +1351,7 @@ function parseBoxingFeed(payload, now = Date.now()) {
   return events.flatMap(e => {
     if (!e || !e.a || !e.b) return [];
     const id = String(e.id || ''), away = boxingFighter(e.a), home = boxingFighter(e.b);
-    const start = Date.parse(e.start), state = {scheduled:'pre',live:'in',final:'post'}[String(e.status || '').toLowerCase()];
+    const start = /(?:Z|[+-]\d{2}:\d{2})$/i.test(String(e.start||'')) ? Date.parse(e.start) : NaN, state = {scheduled:'pre',live:'in',final:'post'}[String(e.status || '').toLowerCase()];
     if (!id || !away.name || !home.name || away.name === home.name || !state || !Number.isFinite(start) || start < now-86400000 || start > now+30*86400000) return [];
     return [{id:'boxing:'+id, name:away.name+' vs '+home.name,date:new Date(start).toISOString(),state,detail:state==='in'?'Live':state==='post'?'Final':'Scheduled',home,away,nets:[],path:'boxing/feed',lk:'boxing',league:'Boxing',card:String(e.card || '')}];
   });
@@ -1370,6 +1371,7 @@ function safeBoxingUrl(s) {
 let boxingMemo = {url:null, at:0, games:[]}, boxingFlight = null;
 async function boxingSchedule() {
   if (boxingFlight) return boxingFlight;
+  if (Date.now()-boxingMemo.at<120000) return boxingMemo.games.filter(g=>!g.guideEnd || g.id.startsWith('boxing:') || g.guideEnd>Date.now()/1000);
   boxingFlight = (async () => {
     let url = '';
     try { const rows=await sb('/rest/v1/fof_account_config?select=settings'); url=safeBoxingUrl(rows?.[0]?.settings?.boxing_feed_url); } catch(e) {}
@@ -1568,7 +1570,18 @@ async function renderSports(pg) {
   pg.querySelectorAll('.chips button').forEach(b => b.onclick = () => { sportPick = b.dataset.k; store.set('sport', sportPick); renderSports(pg); });
   const selectedSport = sportPick;
   const ls = leaguesForSport(selectedSport);
-  const lists = await Promise.all(ls.map(l => scoreboard(l[2]).then(gs => gs.map(g => Object.assign(g, { league: l[1], lk: l[0] })))));
+  const lists = await Promise.all(ls.map(async l => {
+    const request = scoreboard(l[2]);
+    let gs;
+    if (l[0] === 'boxing' && selectedSport === 'all') {
+      gs = await Promise.race([request, new Promise(resolve=>setTimeout(()=>resolve(null),1800))]);
+      if (gs === null) {
+        gs = boxingMemo.games;
+        request.then(()=>{if(current==='sports'&&sportPick==='all')renderSports(pg);}).catch(()=>{});
+      }
+    } else gs = await request;
+    return (gs||[]).map(g=>Object.assign(g,{league:l[1],lk:l[0]}));
+  }));
   if (current !== 'sports' || !$('#sg') || selectedSport !== sportPick) return;
   const seen = new Set(); const all = lists.flat().filter(g => !seen.has(g.id) && seen.add(g.id));
   const groups = sportsGroups(all, g => followed(teamKey(g, g.home)) || followed(teamKey(g, g.away)));
