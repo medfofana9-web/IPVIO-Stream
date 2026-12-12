@@ -1,6 +1,7 @@
 package com.ipvio.stream
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.clickable
@@ -444,19 +445,23 @@ fun PresencePin(modifier: Modifier) {
     val name = incoming?.name ?: target?.name.orEmpty()
     var expanded by remember(id, online) { mutableStateOf(online) }
     LaunchedEffect(id, online) { delay(8000); expanded = false }
-    val label = when {
-        kind == "ready" -> "is ready"
-        kind == "together" -> "invited you"
-        online && expanded -> "just came online"
-        online -> "· Online"
-        else -> "· " + PresenceLogic.lastSeen(row?.at ?: 0L, now)
+    // Option A, the name tag: face, name, and one quiet line under it
+    val arrived = online && expanded && kind.isEmpty()
+    val head = if (arrived) "$name just came online" else name
+    val sub = when {
+        kind == "ready" -> "Is ready to watch"
+        kind == "together" -> "Invited you to watch"
+        arrived -> row?.device?.takeIf { it.isNotBlank() }?.let { "On $it" } ?: "Online now"
+        online -> "Online" + (row?.device?.takeIf { it.isNotBlank() }?.let { " · $it" } ?: "")
+        else -> PresenceLogic.lastOnline(row?.at ?: 0L, now, java.util.TimeZone.getDefault())
     }
+    val big = online && (expanded || kind.isNotEmpty())
     var focus by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
     fun notice(s: String) = android.widget.Toast.makeText(ctx, s, android.widget.Toast.LENGTH_SHORT).show()
     val shape = RoundedCornerShape(50)
-    Row(modifier.clip(shape).background(Color(0xF019191F))
-        .border(1.dp, if (focus) Color.White else Color(0x30FFFFFF), shape)
+    Row(modifier.clip(shape).background(Color(0xEB141418))
+        .border(if (focus) 2.dp else 1.dp, if (focus) Color.White else Color(0x24FFFFFF), shape)
         .onFocusChanged { focus = it.isFocused }
         .then(if (!online) Modifier else Modifier.clickable {
             if (!busy && row != null && System.currentTimeMillis() - row.at < 75000L) {
@@ -475,14 +480,25 @@ fun PresencePin(modifier: Modifier) {
                     }
                 }
             }
-        }).padding(horizontal = 13.dp, vertical = 7.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        Box(Modifier.size(8.dp).background(if (online) Color(0xFF54E3A0) else Color.Gray, CircleShape))
-        Text(name.take(24) + " " + label, raw = true, color = Color.White, fontSize = 14.sp, maxLines = 1)
+        }).animateContentSize(tween(260)).padding(start = 6.dp, end = if (big) 8.dp else 18.dp, top = 6.dp, bottom = 6.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        val face = if (big) 44.dp else 34.dp
+        Box(Modifier.size(face)) {
+            Box(Modifier.fillMaxSize().alpha(if (online) 1f else 0.45f).background(WatchPartyLogicUi.avatarColor(name), CircleShape), contentAlignment = Alignment.Center) {
+                Text(name.take(1).uppercase(), color = Color.White, fontSize = if (big) 19.sp else 15.sp, fontWeight = FontWeight.SemiBold, raw = true)
+            }
+            if (online) Box(Modifier.align(Alignment.BottomEnd).size(12.dp).background(Color(0xFF141418), CircleShape).padding(2.dp).background(Color(0xFF30D158), CircleShape))
+        }
+        Column(Modifier.alpha(if (online) 1f else 0.6f).widthIn(max = 300.dp)) {
+            Text(head.take(48), raw = true, color = Color.White, fontSize = if (big) 17.sp else 15.sp, fontWeight = FontWeight.SemiBold, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+            Text(sub, raw = true, color = Color(0xA6FFFFFF), fontSize = if (big) 14.sp else 13.sp, maxLines = 1,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+        }
         if (online && (expanded || focus || kind.isNotEmpty())) {
-            Box(Modifier.background(Color.White, shape).padding(horizontal = 10.dp, vertical = 4.dp)) {
+            Box(Modifier.background(Color.White, shape).padding(horizontal = 14.dp, vertical = 7.dp)) {
                 Text(if (busy) "…" else if (kind == "ready") "OK" else if (kind.isEmpty()) "Invite" else "Accept",
-                    color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Bold, raw = true)
+                    color = Color.Black, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, raw = true)
             }
         }
     }

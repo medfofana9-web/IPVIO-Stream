@@ -254,6 +254,22 @@ object PresenceLogic {
         }
     }
 
+    /** The name tag's quiet line: "Last online 9:14 PM", "Last online yesterday 9:14 PM", "Last online Tue 9:14 PM", "Last online Dec 3". */
+    fun lastOnline(at: Long, now: Long, zone: java.util.TimeZone): String {
+        if (at <= 0 || at > now + 75000L) return "Offline"
+        fun day(t: Long) = java.util.Calendar.getInstance(zone, java.util.Locale.US).apply {
+            timeInMillis = t; set(java.util.Calendar.HOUR_OF_DAY, 12); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0)
+        }.timeInMillis
+        val days = Math.round((day(now) - day(at)) / 86_400_000.0)
+        fun fmt(p: String) = java.text.SimpleDateFormat(p, java.util.Locale.US).apply { timeZone = zone }.format(java.util.Date(at)).replace('\u202F', ' ').replace('\u00A0', ' ')
+        return when {
+            days <= 0 -> "Last online " + fmt("h:mm a")
+            days == 1L -> "Last online yesterday " + fmt("h:mm a")
+            days < 7 -> "Last online " + fmt("EEE h:mm a")
+            else -> "Last online " + fmt("MMM d")
+        }
+    }
+
     fun signalKind(tag: String, mine: String?, now: Long): String {
         val parts = tag.split(':')
         if (parts.size != 3 || parts[2] != mine || parts[0] !in listOf("together", "ready")) return ""

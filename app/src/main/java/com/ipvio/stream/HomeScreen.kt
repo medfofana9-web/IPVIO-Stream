@@ -2,11 +2,8 @@ package com.ipvio.stream
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
-import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.infiniteRepeatable
-import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.animateScrollBy
@@ -1267,9 +1264,9 @@ private fun Hero(
 
 @Composable
 private fun SkeletonHome() {
-    val t = rememberInfiniteTransition(label = "sk")
-    val a by t.animateFloat(0.04f, 0.08f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "ska")
-    val col = Color.White.copy(alpha = a)
+    // shimmerColor(): still on budget boxes and with "Motion: off". The pulse read here recomposed the whole skeleton
+    // every frame while Home loaded.
+    val col = shimmerColor()
     Column(Modifier.fillMaxSize().padding(horizontal = DS.PageX).padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
         Box(Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(DS.RadiusXl)).background(col))
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
