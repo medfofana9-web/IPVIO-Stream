@@ -432,7 +432,7 @@ async function openProfile(p) {
       if (op.entry) { const e = op.entry; acct.watch.unshift({ id:e.i, title:e.t, url:e.u, pos:e.p, dur:e.d, ts:e.ts, s:e.s, e:e.e, next:e.n }); }
     }
     acct.watch.sort((a,b) => (+b.ts || 0)-(+a.ts || 0));
-    renderShell('home'); flushResume();
+    renderShell('home'); resetPin(p); flushResume();
   }
 }
 
@@ -482,9 +482,9 @@ function renderShell(tab) {
   document.querySelectorAll('.rail a[data-k]').forEach(a => a.onclick = () => go(a.dataset.k));
   // The bar turns to frosted glass once the page scrolls under it
   $('#page').addEventListener('scroll', e => { const n = $('.rail'); if (n) n.classList.toggle('solid', e.target.scrollTop > 8); }, { passive: true });
-  $('#me').onclick = () => { if(cur)closePlayer(); if(multi.length){multi.splice(0);multiDraw();} acct.profile = null; store.del('profile'); showWho(); };
+  $('#me').onclick = () => { if(cur)closePlayer(); if(multi.length){multi.splice(0);multiDraw();} resetPin(null); acct.profile = null; store.del('profile'); showWho(); };
   const shr = () => { const on = sharing(), a = $('#shr'); a.classList.toggle('off', !on); a.title = on ? 'Sharing what you watch with your other profiles. Click to stop.' : 'Not sharing what you watch. Click to share.'; $('span', a).textContent = on ? 'Sharing' : 'Private'; };
-  shr(); $('#shr').onclick = () => { const on = !sharing(); store.set(shareKey(), on); acct.shareW = on; saveProfile(files => { (files.fof_share = files.fof_share || {}).watching = ['b', on]; }).catch(() => {}); if (!on && acct.profile) sb('/rest/v1/fof_presence?profile_id=eq.' + acct.profile.id, { method: 'DELETE' }).catch(() => {}); shr(); toast(on ? 'Others on your account can see what you watch' : 'What you watch is private now'); };
+  shr(); $('#shr').onclick = () => { const on = !sharing(); store.set(shareKey(), on); acct.shareW = on; if (!on) pinSignal = ""; idleAt = presAt = 0; saveProfile(files => { (files.fof_share = files.fof_share || {}).watching = ['b', on]; }).catch(() => {}); if (!on && acct.profile) sb('/rest/v1/fof_presence?profile_id=eq.' + acct.profile.id, { method: 'DELETE' }).catch(() => {}); shr(); toast(on ? 'Others on your account can see what you watch' : 'What you watch is private now'); };
   castButton();
   go(tab);
 }
@@ -691,19 +691,113 @@ function presenceBeat(it, P, D) {
   const now = Date.now(); if (now - presAt < 25000 || !acct.profile || !sharing() || P < 5 || P > D * 0.95) return; presAt = now;
   const tt = it.req && ttOf('stremio:' + it.req.id);
   sb('/rest/v1/fof_presence?on_conflict=profile_id', { method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' }, body: {
-    profile_id: acct.profile.id, name: String(acct.profile.name || '').slice(0, 40), item_id: ('stremio:' + it.req.id).slice(0, 300), title: String(it.req.name || '').slice(0, 200),
+    profile_id: acct.profile.id, avatar: activeSignal(), party: '', name: String(acct.profile.name || '').slice(0, 40), item_id: ('stremio:' + it.req.id).slice(0, 300), title: String(it.req.name || '').slice(0, 200),
     season: it.req.season || 0, ep: it.req.episode || 0, pos_ms: Math.round(P * 1000), dur_ms: Math.round(D * 1000), img: tt ? bgOf(tt) : '',
     device: NATIVE ? 'iPhone' : 'Mac', updated_at: new Date().toISOString() } }).catch(() => {});
 }
-async function presenceOthers() {
-  if (!acct.profile) return [];
-  const since = new Date(Date.now() - 75000).toISOString();
-  try { return ((await sb('/rest/v1/fof_presence?select=*&updated_at=gt.' + encodeURIComponent(since) + '&order=updated_at.desc')) || []).filter(r => r.profile_id !== acct.profile.id); }
-  catch (e) { return []; }
+// Pinned profile and targeted invitations before a title has been chosen.
+// These expire independently of playback. A real party still owns its own invitation.
+let pinOwner = null, pinBusy = false, idleAt = 0, pinRows = [], pinSignal = '', pinSeen = '', pinTimer;
+const pin = document.createElement('button');
+pin.id = 'presence-pin';
+pin.hidden = true;
+document.body.appendChild(pin);
+const pinStyle = document.createElement('style');
+pinStyle.textContent = `
+#presence-pin{position:fixed;right:68px;top:calc(12px + env(safe-area-inset-top));z-index:51;-webkit-app-region:no-drag;
+ display:flex;align-items:center;gap:9px;min-height:38px;max-width:calc(100vw - 148px);background:rgba(20,20,26,.94);border:1px solid #ffffff26;
+ box-shadow:0 4px 16px #0003;border-radius:28px;color:white;padding:6px 13px;font:600 13px/1.25 system-ui;cursor:pointer}
+#presence-pin[hidden],body:has(#player:not(.hidden):not(.mini)) #presence-pin{display:none}
+#presence-pin:disabled{cursor:default;color:#c6c6ce}
+#presence-pin i{flex:none;width:8px;height:8px;border-radius:50%;background:#91919c}
+#presence-pin.online i{background:#54e3a0;box-shadow:0 0 0 3px #54e3a01c}
+#presence-pin span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#presence-pin b{background:white;color:#18181c;border-radius:20px;padding:6px 11px;font-weight:700}
+#presence-pin:focus-visible{outline:2px solid white;outline-offset:3px}
+@media(max-width:600px){#presence-pin{font-size:12px;gap:6px;padding:5px 9px}#presence-pin b{padding:5px 8px}}
+`;
+document.head.appendChild(pinStyle);
+function resetPin(profile) {
+  clearTimeout(pinTimer); pin.hidden = true; pinOwner = profile; pinOnline = pinExpanded = false;
+  pinRows = []; pinSignal = pinSeen = ''; idleAt = presAt = 0;
+  if (profile) pollPin();
 }
-async function drawWatchNow() {
+function signalFor(value, id, now) {
+  const [kind, stamp, to] = String(value || '').split(':');
+  return to === id && ['together','ready'].includes(kind) && Math.abs(now - Number(stamp)) < 90000 ? kind : '';
+}
+function activeSignal() {
+  return signalFor(pinSignal, pinSignal.split(':')[2], Date.now()) ? pinSignal : '';
+}
+async function idleBeat() {
+  if (!pinOwner || !sharing() || document.hidden || Date.now()-idleAt < 30000 || Date.now()-presAt < 25000) return;
+  idleAt = Date.now();
+  await sb('/rest/v1/fof_presence?on_conflict=profile_id', {method:'POST',headers:{Prefer:'resolution=merge-duplicates,return=minimal'},
+    body:{profile_id:pinOwner.id,name:String(pinOwner.name || '').slice(0,40),avatar:activeSignal(),party:'',
+      item_id:'',title:'',img:'',season:0,ep:0,pos_ms:0,dur_ms:0,device:NATIVE?'iPhone':'Mac',updated_at:new Date().toISOString()}});
+}
+let pinExpanded = false, pinOnline = false;
+function drawPin() {
+  const me = pinOwner, now = Date.now();
+  if (!me || me !== acct.profile) { pin.hidden = true; return; }
+  const incoming = pinRows.find(r => Math.abs(now - Date.parse(r.updated_at)) < 75000 && signalFor(r.avatar,me.id,now) && r.avatar !== pinSeen);
+  const target = acct.profiles.find(p => p.id !== me.id && /^naya$/i.test(String(p.name).trim()));
+  const row = incoming || (target && pinRows.find(r => r.profile_id === target.id));
+  if (!incoming && (!target || acct.profiles[0]?.id !== me.id)) { pin.hidden = true; return; }
+  const age = row ? now - Date.parse(row.updated_at) : Infinity;
+  const online = age >= -75000 && age < 75000;
+  const kind = online && incoming ? signalFor(row.avatar,me.id,now) : '';
+  const name = String(incoming ? row.name : target?.name || '').slice(0,40);
+  if (!name) { pin.hidden = true; return; }
+  if (online && !pinOnline) {
+    pinExpanded = true; clearTimeout(pinTimer);
+    pinTimer = setTimeout(() => { pinExpanded = false; drawPin(); },8000);
+  }
+  pinOnline = online;
+  const mins = Math.floor(age/60000);
+  const last = !Number.isFinite(age) || mins<0 ? 'Offline' : 'Seen ' + (mins<60 ? mins+'m' : mins<1440 ? Math.floor(mins/60)+'h' : Math.floor(mins/1440)+'d') + ' ago';
+  const status = kind === 'ready' ? 'is ready' : kind ? 'invited you' : online ? (pinExpanded && innerWidth>600 ? 'just came online' : 'Online') : last;
+  const action = kind === 'ready' ? 'OK' : kind ? 'Accept' : 'Invite';
+  pin.hidden = false; pin.disabled = !online; pin.className = online ? 'online' : '';
+  pin.title = online ? action + ' · ' + name : name + ' · ' + status;
+  pin.innerHTML = '<i></i><span>'+esc(name)+(kind || status.startsWith('just')?' ':' · ')+status+'</span>' +
+    (online && (kind || pinExpanded) ? '<b>'+action+'</b>' : '');
+  pin.onclick = async () => {
+    if (!online || pinOwner !== me || Date.now()-Date.parse(row.updated_at)>=75000) return;
+    if (kind === 'ready') { pinSeen = row.avatar; drawPin(); return; }
+    if (!sharing()) return toast('Turn on Sharing to send an invitation');
+    if (cur) return toast('Close the mini player to invite while browsing');
+    pinSignal = (kind ? 'ready:' : 'together:') + Date.now() + ':' + row.profile_id;
+    idleAt = presAt = 0;
+    try {
+      await idleBeat();
+      if (me !== pinOwner) return;
+      if (kind) pinSeen = row.avatar;
+      toast(kind ? 'Accepted · Pick a title together' : 'Invitation sent to '+name);
+      pinExpanded = false; drawPin();
+    } catch { pinSignal = ''; toast('Could not send. Try again.'); }
+  };
+}
+async function pollPin() {
+  const me = pinOwner;
+  if (!me || document.hidden || pinBusy) return;
+  pinBusy = true;
+  try {
+    await idleBeat().catch(() => {});
+    const rows = await sb('/rest/v1/fof_presence?select=*&order=updated_at.desc');
+    if (me === pinOwner) pinRows = (rows || []).filter(r => r.profile_id !== me.id);
+  } catch {} finally {
+    pinBusy = false;
+    if (me === pinOwner) { drawPin(); if (current === 'home') drawWatchNow(); }
+    else if (pinOwner) pollPin();
+  }
+}
+setInterval(pollPin,10000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) pollPin(); });
+
+function drawWatchNow() {
   const box = $('#watchnow'); if (!box) return;
-  const w = (await presenceOthers())[0];
+  const w = pinRows.find(r => r.item_id && Date.now()-Date.parse(r.updated_at)<75000);
   if (!$('#watchnow')) return;
   if (!w) { box.innerHTML = ''; return; }
   const tt = ttOf(w.item_id), img = w.img || (tt ? bgOf(tt) : '');
@@ -747,7 +841,7 @@ async function renderHome(pg) {
   newEpisodes().then(l => { if (valid() && l.length && $('#newrow')) { $('#newrow').innerHTML = rowHtml('New Episodes This Week', l.map(x => cardHtml(x.meta, 'series')).join('')); wireRows($('#newrow')); } });
   if (acct.mylist.length) myListItems(30).then(l => { if (valid() && l.length && $('#mylistrow')) { $('#mylistrow').innerHTML = rowHtml('My List', l.map(m => cardHtml(m, m.type)).join('')); wireRows($('#mylistrow')); } });
   bbWire(pg, featured[0]);
-  drawWatchNow(); clearInterval(renderHome.wn); renderHome.wn = setInterval(() => { if (current === 'home') drawWatchNow(); else clearInterval(renderHome.wn); }, 30000);
+  drawWatchNow();
   const drawHero = () => {
     const m = featured[idx]; if (!m || !$('#herobox')) return;
     $('#herobox').innerHTML = heroHtml(m, m.type, idx, featured.length);

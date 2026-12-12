@@ -539,7 +539,8 @@ fun HomeScreen(
     LaunchedEffect(bbOnState) { snapshotFlow { bbOnState.value }.collect { Billboard.active = it } }
     LaunchedEffect(inSidebar) { if (inSidebar) Billboard.cardFocus = false }
     LaunchedEffect(tab) { Billboard.cardFocus = false; AppGlow.reset() }
-    LaunchedEffect(tab == 0) { while (tab == 0) { Presence.refresh(ctx); kotlinx.coroutines.delay(15_000) } }
+    // AppContent already polls on all tabs. Idle heartbeats should not rebuild the Home rows.
+    val watching by remember { derivedStateOf { Presence.watchingNow } }
     // After a restart: back into the watch party this TV was in (its title opens again at the host's spot)
     LaunchedEffect(FofAccount.signedInState) { if (FofAccount.signedInState) WatchParty.resume(ctx) }
     val bbItemState = remember { mutableStateOf<Item?>(Billboard.focused) }
@@ -547,13 +548,13 @@ fun HomeScreen(
     // snapshotFlow instead of LaunchedEffect(Billboard.focused): reading the focused title here recomposed the whole home screen
     // (all visible rows and cards) on every move of the highlight
     LaunchedEffect(Unit) {
-        snapshotFlow { Billboard.focused }.collectLatest { f -> if (bbItemState.value != null) delay(450); bbItemState.value = f }
+        snapshotFlow { Billboard.focused }.collectLatest { f -> if (f != null && bbItemState.value != null) { delay(450); Busy.quiet() }; bbItemState.value = f }
     }
     val bbAnim = remember { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(bbOnState) {
         snapshotFlow { bbOnState.value && bbItemState.value != null }.collectLatest { on ->
             val t = if (on) 1f else 0f
-            if (Look.motion == 0) bbAnim.snapTo(t) else bbAnim.animateTo(t, tween(520))
+            if (Look.motion == 0) bbAnim.snapTo(t) else bbAnim.animateTo(t, tween(if (Lite.on) 180 else 320))
         }
     }
     // Read only in draw / layer lambdas and in BillboardLayer (no recomposition per animation frame)
@@ -638,11 +639,11 @@ fun HomeScreen(
                             else {
                                 item(key = "top") { header(Modifier) }
                                 // Watching now: what the other profiles are playing (Join starts it here at the same spot)
-                                (Presence.watchingNow.firstOrNull { it.party.isNotBlank() } ?: Presence.watchingNow.firstOrNull())?.let { w ->
+                                (watching.firstOrNull { it.party.isNotBlank() } ?: watching.firstOrNull())?.let { w ->
                                     if (FofPrefs.cleanLook) item(key = "watchnow") { WatchingNowBanner(w, byId, onResume) }
                                 }
                                 // Watched together lately and not finished: pick it up together
-                                if (FofPrefs.cleanLook && Presence.watchingNow.isEmpty()) item(key = "together") { ContinueTogetherBanner(byId, onResume) }
+                                if (FofPrefs.cleanLook && watching.isEmpty()) item(key = "together") { ContinueTogetherBanner(byId, onResume) }
                                 if (FofPrefs.cleanLook) item(key = "tonight") { TonightForUs(byId, onResume) }
                                 // Nuvio look: room at the top for the selected title (info and picture), rows start below it
                                 if (FofPrefs.cleanLook) item(key = "nvspace") { Spacer(Modifier.height(dpx(300))) }
@@ -1179,7 +1180,7 @@ private fun Hero(
                 Crossfade(item, animationSpec = tween(heroFadeMs), label = "heroBg") { c ->
                     val m = rememberMeta(c)
                     // Light mode: the 780-px picture (a third of the pixels to download and decode)
-                    m?.backdrop?.let { AsyncImage(if (Lite.on) cardBackdrop(it) else it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopEnd) }
+                    m?.backdrop?.let { AsyncImage(if (Lite.on || Mem.tier(ctx) == 0) cardBackdrop(it) else it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopEnd) }
                 }
                 // Netflix: the trailer fades in over the picture after a few seconds on the same title (muted, never focused)
                 HeroTrailer(trailerKey, heroHasFocus && atTop, Modifier.fillMaxSize()) { trailerOn = it }

@@ -400,3 +400,74 @@ fun WatchPartyAskCard(modifier: Modifier, start: suspend () -> String?) {
         }
     }
 }
+
+/** Never requests focus on arrival. The remote can focus the compact tag to invite again. */
+@Composable
+fun PresencePin(modifier: Modifier) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val rows = Presence.lastRows
+    val mine = Presence.myId ?: return
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) { while (true) { delay(10000); now = System.currentTimeMillis() } }
+    var seen by remember(mine) { mutableStateOf("") }
+    val incoming = rows.firstOrNull {
+        it.avatar != seen && now - it.at in -75000L until 75000L && PresenceLogic.signalKind(it.avatar, mine, now).isNotEmpty()
+    }
+    val target = Profiles.list.firstOrNull { it.id != Profiles.active && it.name.trim().equals("Naya", true) }
+    if (incoming == null && (mine != AccountCloud.ownerCloudId || target == null)) return
+    val id = incoming?.profileId ?: target?.let { AccountCloud.cloudId(ctx, it.id) } ?: return
+    val row = incoming ?: rows.firstOrNull { it.profileId == id }
+    val age = row?.let { now - it.at } ?: Long.MAX_VALUE
+    val online = age in -75000L until 75000L
+    val kind = incoming?.let { PresenceLogic.signalKind(it.avatar, mine, now) }.orEmpty()
+    val name = incoming?.name ?: target?.name.orEmpty()
+    var expanded by remember(id, online) { mutableStateOf(online) }
+    LaunchedEffect(id, online) { delay(8000); expanded = false }
+    val min = age / 60000
+    val label = when {
+        kind == "ready" -> "is ready"
+        kind == "together" -> "invited you"
+        online && expanded -> "just came online"
+        online -> "· Online"
+        row == null || age < 0 -> "· Offline"
+        min < 60 -> "· Seen " + min + "m ago"
+        min < 1440 -> "· Seen " + min / 60 + "h ago"
+        else -> "· Seen " + min / 1440 + "d ago"
+    }
+    var focus by remember { mutableStateOf(false) }
+    var busy by remember { mutableStateOf(false) }
+    fun notice(s: String) = android.widget.Toast.makeText(ctx, s, android.widget.Toast.LENGTH_SHORT).show()
+    val shape = RoundedCornerShape(50)
+    Row(modifier.clip(shape).background(Color(0xF019191F))
+        .border(1.dp, if (focus) Color.White else Color(0x30FFFFFF), shape)
+        .onFocusChanged { focus = it.isFocused }
+        .then(if (!online) Modifier else Modifier.clickable {
+            if (!busy && row != null && System.currentTimeMillis() - row.at < 75000L) {
+                when {
+                    kind == "ready" -> seen = row.avatar
+                    !Presence.sharing(ctx) -> notice("Turn on sharing to invite")
+                    WatchParty.state != null -> notice("Use Watch Together in the player")
+                    else -> {
+                        busy = true
+                        scope.launch {
+                            val ok = runCatching { Presence.inviteWhileBrowsing(ctx, id, kind == "together") }.getOrDefault(false)
+                            busy = false
+                            if (ok) { seen = row.avatar; expanded = false }
+                            notice(if (!ok) "Could not send. Try again." else if (kind == "together") "Accepted · Pick a title together" else "Invitation sent to " + name)
+                        }
+                    }
+                }
+            }
+        }).padding(horizontal = 13.dp, vertical = 7.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.size(8.dp).background(if (online) Color(0xFF54E3A0) else Color.Gray, CircleShape))
+        Text(name.take(24) + " " + label, raw = true, color = Color.White, fontSize = 14.sp, maxLines = 1)
+        if (online && (expanded || focus || kind.isNotEmpty())) {
+            Box(Modifier.background(Color.White, shape).padding(horizontal = 10.dp, vertical = 4.dp)) {
+                Text(if (busy) "…" else if (kind == "ready") "OK" else if (kind.isEmpty()) "Invite" else "Accept",
+                    color = Color.Black, fontSize = 13.sp, fontWeight = FontWeight.Bold, raw = true)
+            }
+        }
+    }
+}
