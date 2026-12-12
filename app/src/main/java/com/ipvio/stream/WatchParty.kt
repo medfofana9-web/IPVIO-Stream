@@ -234,6 +234,7 @@ object WatchParty {
         if (profileId != null) invited[profileId] = System.currentTimeMillis()
         inviteAt = System.currentTimeMillis()
         Presence.soon()
+        app?.let { Presence.publishParty(it) }
     }
 
     /** Ask [profileId] (who is watching something) to watch together: their TV offers "Let Med join". */
