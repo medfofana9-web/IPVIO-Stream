@@ -45,6 +45,46 @@ object Presence {
     @Volatile private var signal = ""
     var publishedTag by mutableStateOf("")
         private set
+    var sendResult by mutableStateOf<Pair<String, String>?>(null)
+        private set
+
+    // A paused player may never save a resume point. Publish the party immediately.
+    fun publishParty(c: Context) {
+        val party = WatchParty.state?.takeIf { it.host } ?: return
+        val tag = WatchParty.inviteTag
+        val app = c.applicationContext
+        val profile = Profiles.active
+        val name = Profiles.list.firstOrNull { it.id == profile }?.let { Profiles.displayName(it) }.orEmpty()
+        sendResult = null
+        scope.launch {
+            val result = runCatching {
+                if (!sharing(app)) return@runCatching "Turn on sharing to invite"
+                val cid = AccountCloud.cloudId(app, profile) ?: return@runCatching "Profile not synced"
+                val token = FofAccount.tokenFor(app) ?: return@runCatching "Sign in again to invite"
+                repeat(2) { attempt ->
+                    if (attempt > 0) kotlinx.coroutines.delay(1200)
+                    if (Profiles.active != profile || !sharing(app) || WatchParty.inviteTag != tag ||
+                        WatchParty.state?.code != party.code) return@launch
+                    val body = JSONObject().put("profile_id", cid).put("name", name.take(40))
+                        .put("avatar", tag).put("party", party.code).put("item_id", party.itemId.take(300))
+                        .put("title", PresenceLogic.cleanTitle(party.title).take(200))
+                        .put("season", party.season).put("ep", party.ep).put("pos_ms", party.posMs)
+                        .put("device", AccountCloud.deviceName(app).take(60))
+                        .put("updated_at", PresenceLogic.iso(System.currentTimeMillis()))
+                    val code = runCatching {
+                        FofAccount.call("POST", "/rest/v1/fof_presence?on_conflict=profile_id",
+                            body.toString(), token, "resolution=merge-duplicates,return=minimal").first
+                    }.getOrDefault(0)
+                    if (code in 200..299) return@runCatching "Sent · delivery unconfirmed"
+                    if (code == 401 || code == 403) return@runCatching "Check profile sign-in"
+                    if (code in 400..499 && code != 429) return@runCatching "Invite failed · server $code"
+                }
+                "Connection failed · invite again"
+            }.getOrDefault("Invite failed · try again")
+            if (WatchParty.inviteTag == tag) sendResult = tag to result
+        }
+    }
+
     @Volatile private var receipt = ""
     fun acknowledge(w: Now, declined: Boolean = false) {
         val stamp = w.avatar.split(':').getOrNull(1)?.toLongOrNull() ?: return
@@ -179,6 +219,9 @@ object Presence {
 }
 
 object PresenceLogic {
+    fun pendingStatus(elapsed: Long): String =
+        if (elapsed in 0L until 15000L) "Sending…" else "No confirmation · invite again"
+
     // PostgREST returns timestamptz with a numeric offset. Older Android Instant
     // parsers only accept Z. Keep the offset and any fractional seconds.
     fun timestamp(raw: String): Long = runCatching {

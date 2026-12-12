@@ -41,6 +41,12 @@ fun WatchPartyPanel(modifier: Modifier, title: String, start: suspend () -> Stri
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { Presence.refresh(ctx); delay(120); runCatching { first.requestFocus() } }
     LaunchedEffect(Unit) { while (true) { delay(5_000); Presence.refresh(ctx) } }
+    var clock by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(WatchParty.invited.values.maxOrNull()) {
+        clock = System.currentTimeMillis()
+        delay(15100)
+        clock = System.currentTimeMillis()
+    }
     val me = Profiles.activeName()
     val inParty = (if (s?.host == true) WatchParty.members.toList() else listOfNotNull(s?.hostName) + WatchParty.members).filter { it.isNotBlank() && it != me }.distinct()
     val online = Presence.others.filter { it.name.isNotBlank() && it.name != me }.distinctBy { it.profileId }
@@ -48,7 +54,7 @@ fun WatchPartyPanel(modifier: Modifier, title: String, start: suspend () -> Stri
     val offline = Profiles.list.filter { it.id != Profiles.active }.mapNotNull { p ->
         val n = Profiles.displayName(p)
         val cid = AccountCloud.cloudId(ctx, p.id)
-        if (n == me || online.any { it.name == n || (cid != null && it.profileId == cid) }) null else n to cid
+        if (cid == null || cid == Presence.myId || n == me || online.any { it.name == n || (cid != null && it.profileId == cid) }) null else n to cid
     }.distinctBy { it.first }
 
     fun invite(profileId: String) {
@@ -88,7 +94,8 @@ fun WatchPartyPanel(modifier: Modifier, title: String, start: suspend () -> Stri
                 invitedAt != null && w.avatar == "declined:$receiptKey" -> "Declined · invite again"
                 invitedAt != null && w.avatar == "seen:$receiptKey" -> "Delivered · waiting for " + w.name
                 invitedAt != null && Presence.publishedTag == WatchParty.inviteTag && Presence.publishedTag.isNotEmpty() -> "Sent · delivery unconfirmed"
-                invitedAt != null -> "Sending · awaiting server"
+                invitedAt != null -> Presence.sendResult?.takeIf { it.first == WatchParty.inviteTag }?.second
+                    ?: PresenceLogic.pendingStatus((clock - invitedAt).coerceAtLeast(0L))
                 !w.watching -> "Online" + (if (w.device.isNotBlank()) " · " + w.device else "")
                 else -> "Watching " + PresenceLogic.cleanTitle(w.title) + (if (w.season > 0 || w.ep > 0) " S" + w.season + " E" + w.ep else "")
             }
@@ -111,7 +118,7 @@ fun WatchPartyPanel(modifier: Modifier, title: String, start: suspend () -> Stri
         offline.forEach { (n, cid) ->
             val invitedAt = cid?.let { WatchParty.invited[it] }
             val canInvite = cid != null && (s == null || s.host)
-            PersonRow(n, if (invitedAt != null) "Offline · delivery unconfirmed" else "Not online · Fof TV closed or not updated yet", dot = null, dim = invitedAt == null) {
+            PersonRow(n, if (invitedAt != null) "Offline · delivery unconfirmed" else "No recent activity", dot = null, dim = invitedAt == null) {
                 if (canInvite) {
                     val fm = if (!firstSet) { firstSet = true; Modifier.focusRequester(first) } else Modifier
                     SheetButton(if (invitedAt != null) "Invite again" else "Invite", primary = true, modifier = fm) { invite(cid!!) }
