@@ -264,7 +264,7 @@ fun SportHub(live: List<Item>, onPlay: (Item, List<Item>) -> Unit) {
                     if (l.path !in first) withTimeoutOrNull(4_000) { firstDone.await() }
                     var once = l.path in first
                     while (true) {
-                        val r = SportData.fetch(l, SportData.ymd(0, General.zone()), 2_500)
+                        val r = if (l.kind == SportData.KIND_BOXING) SportData.boxingCurrent(l) else SportData.fetch(l, SportData.ymd(0, General.zone()), 2_500)
                         // Nothing changed in this league (same games, states, scores, clocks): no redraw of the page
                         val sig = r.fold(r.size) { h, x -> 31 * h + (x.key + x.state + x.away.score + x.home.score + x.detail).hashCode() }
                         val changed = sigs.put(l.path, sig) != sig
@@ -274,7 +274,7 @@ fun SportHub(live: List<Item>, onPlay: (Item, List<Item>) -> Unit) {
                         if (once) { once = false; if (firstLeft.decrementAndGet() == 0) { firstDone.complete(Unit); publish(); MainSampler.mark("sports: likely-live leagues answered") } }
                         // The last league answered: show the full picture at once
                         if (fresh.size == ls.size && value.done < ls.size) publish()
-                        delay(SportFeed.interval(l, r))
+                        delay(if (l.kind == SportData.KIND_BOXING) 30_000L else SportFeed.interval(l, r))
                     }
                 }
             }
@@ -489,7 +489,7 @@ private fun HubOverview(feed: SportFeed.State, hub: HubCtx, selectedSport: Strin
             feed.failed -> item(key = "err") {
                 HubEmpty(AIcon.Warning, "Daten konnten nicht geladen werden", "ESPN antwortet gerade nicht. Prüfe die Internetverbindung und versuche es erneut.", "Erneut versuchen") { onRetry() }
             }
-            else -> item(key = "empty") { HubEmpty(AIcon.Info, "Heute keine Spiele gefunden.", "In deinen Ligen ist heute nichts angesetzt. Im Spielplan siehst du die nächsten Tage.", "Spielplan öffnen") { hub.goTab(2, null) } }
+            else -> item(key = "empty") { if (selectedSport == "boxing") HubEmpty(AIcon.Info, "No boxing matches found", "Boxing listings come from your TV guide and optional boxing schedule feed. Add or refresh a guide, or configure the feed on Mac or iPhone.", "Retry") { onRetry() } else HubEmpty(AIcon.Info, "Heute keine Spiele gefunden.", "In deinen Ligen ist heute nichts angesetzt. Im Spielplan siehst du die nächsten Tage.", "Spielplan öffnen") { hub.goTab(2, null) } }
         }
         // Same as the Mac app: a plain "Sports" title, then Live Now, Coming Up and Final as grids of game cards
         item(key = "gameday-masthead") {

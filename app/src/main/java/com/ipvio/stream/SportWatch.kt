@@ -345,9 +345,10 @@ object SportWatch {
         val out = ArrayList<Hit>()
         if (fixed != null) live.firstOrNull { it.id == fixed }?.let { out.add(Hit(it, 0, "")) }
         val soccer = SportData.isSoccer(g)
+        val boxing = g.league == "Boxing"
         learned.forEach { id -> live.firstOrNull { it.id == id }?.let { ch ->
             // Soccer: a channel picked for another match (one network, many games at once) is no proof for this one
-            val sure = !soccer || SportData.matches(g, ch.title) ||
+            val sure = (!soccer && !boxing) || SportData.matches(g, ch.title) ||
                 SportNet.teamOf(ch.title, SportData.soccerTeamKeys(g.home), SportData.soccerTeamKeys(g.away)) != 0
             out.add(if (sure) Hit(ch, 5, "") else Hit(ch, 6, "Picked before for another game"))
         } }
@@ -380,8 +381,8 @@ object SportWatch {
             }
         }
         // Streams of the game from the addons (Pengu …): exact, so before the network guesses
-        SportAddons.cached(g).forEach { out.add(Hit(it, 2, "Addon")) }
-        if (pr != null) {
+        if (!boxing) SportAddons.cached(g).forEach { out.add(Hit(it, 2, "Addon")) }
+        if (pr != null && !boxing) {
             teamChannels(g, pr).forEach { (c, t) -> out.add(Hit(c, 4, if (t == 1) g.home.name else g.away.name)) }
             // ESPN often lists no TV for games it does not carry itself (e.g. USA vs Haiti on TBS/truTV): then the usual US
             // networks of that competition are tried, so the game is never "no channel found" while it is on TV

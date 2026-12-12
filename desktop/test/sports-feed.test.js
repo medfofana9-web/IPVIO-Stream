@@ -16,7 +16,7 @@ const code = [
   grab(/const GAME_TRIES = [^\n]+\n/),
   grab(/function nextGameFeed\(c\) \{[\s\S]*?\n\}\n/),
 ].join('\n');
-const ctx = { live: { chans: [] }, chMark: n => String(n), console };
+const ctx = { live: { chans: [] }, chMark: n => String(n), console, URL };
 vm.createContext(ctx); vm.runInContext(code + '\nthis.gameChannels = gameChannels; this.nextGameFeed = nextGameFeed; this.sameGameFeed = sameGameFeed;', ctx);
 
 const team = (name, short, nick, city, abbr) => ({ name, short, nick, city, abbr });
@@ -54,7 +54,7 @@ const tabCode = grab(/const LEAGUES = \[[\s\S]*?\n\];\n/) +
   grab(/const SPORT_TABS = [^\n]+\n/) + grab(/const sportForLeague = [^\n]+\n/) +
   grab(/const leaguesForSport = [^\n]+\n/) + grab(/const normalizeSportPick = [^\n]+\n/);
 vm.runInContext(tabCode + '\nthis.tabs = SPORT_TABS; this.leaguesForSport = leaguesForSport; this.normalizeSportPick = normalizeSportPick;', ctx);
-assert.strictEqual(JSON.stringify(ctx.tabs.map(t => t[1])), JSON.stringify(['All', 'Basketball', 'Soccer', 'NFL']));
+assert.strictEqual(JSON.stringify(ctx.tabs.map(t => t[1])), JSON.stringify(['All', 'Basketball', 'Soccer', 'NFL', 'Boxing']));
 assert.strictEqual(JSON.stringify(ctx.leaguesForSport('nfl').map(l => l[2])), JSON.stringify(['football/nfl']));
 assert.ok(ctx.leaguesForSport('basketball').every(l => l[2].startsWith('basketball/')));
 assert.ok(ctx.leaguesForSport('soccer').every(l => l[2].startsWith('soccer/')));
@@ -121,3 +121,23 @@ const soccer = { id:'s1', lk:'epl', nets:[], date:g.date, home:team('Arsenal','A
 ctx.live.chans = [{name:'EPL: Arsenal vs Chelsea',url:'good'}, {name:'EPL: Arsenal vs Chelsea Replay',url:'replay'}, {name:'EPL: Arsenal at Liverpool',url:'wrong'}];
 assert.strictEqual(JSON.stringify(ctx.gameChannels(soccer).map(c=>c.url)), JSON.stringify(['good']));
 console.log('all-sport wrong-game protections: all checks passed');
+
+assert.strictEqual(JSON.stringify(ctx.leaguesForSport('boxing').map(l=>l[2])), JSON.stringify(['boxing/feed']));
+const boxCode = ['BOXING_TAG','NOT_BOXING','boxingPairKey'].map(n=>grab(new RegExp('const '+n+' = [^\\n]+\\n'))).join('') +
+  ['boxingFighter','parseBoxingFeed','parseBoxingGuide','safeBoxingUrl'].map(n=>grab(new RegExp('function '+n+'\\([^\\n]*\\) \\{[\\s\\S]*?\\n\\}\\n'))).join('');
+vm.runInContext(boxCode+'\nthis.parseBoxingFeed=parseBoxingFeed;this.parseBoxingGuide=parseBoxingGuide;this.safeBoxingUrl=safeBoxingUrl;',ctx);
+const now = Date.parse('2026-12-11T20:00:00Z');
+const bout = {id:'42',a:{name:'Tyson Fury'},b:{name:'Anthony Joshua'},start:'2026-12-11T23:00:00Z',status:'scheduled'};
+const cards = ctx.parseBoxingFeed({events:[bout,{...bout,id:'43',status:'live'},{...bout,id:'44',status:'cancelled'},{...bout,id:'45',start:'unknown'}]},now);
+assert.strictEqual(cards.length,2);
+assert.strictEqual(cards[0].state,'pre');
+assert.strictEqual(cards[1].state,'in');
+const t=now/1000;
+assert.strictEqual(ctx.parseBoxingGuide('Boxing: Fury vs Joshua','PPV',t-100,t+100,t).detail,'On now · TV guide');
+assert.strictEqual(ctx.parseBoxingGuide('Fury vs Joshua','PPV',t-100,t+100,t),null);
+assert.strictEqual(ctx.parseBoxingGuide('Boxing: Fury vs Joshua Replay','Boxing',t-100,t+100,t),null);
+assert.strictEqual(ctx.parseBoxingGuide('UFC: Fighter A vs Fighter B','Boxing',t-100,t+100,t),null);
+assert.strictEqual(ctx.parseBoxingGuide('Boxing: Fury vs Joshua','PPV',t-200,t-100,t),null);
+ctx.live.chans = [{name:'PPV: Fury vs Joshua',url:'fight'},{name:'PPV: Fury vs Joshua Replay',url:'replay'},{name:'PPV: Fury vs Usyk',url:'wrong'},{name:'PPV 1',url:'generic'},{name:'Tyson Fury',url:'single'},{name:'UFC Fury vs Joshua',url:'mma'}];
+assert.strictEqual(JSON.stringify(ctx.gameChannels(cards[0]).map(c=>c.url)),JSON.stringify(['fight']));
+console.log('boxing feed, guide, and exact bout matching: checks passed');
