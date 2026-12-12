@@ -225,12 +225,14 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         FreezeWatch.front(true)
         Reminders.foreground = true
+        Presence.foreground = true
         CastInbox.start(applicationContext)   // "Play on TV" from the iPhone / Mac app, while the app is in front
     }
 
     override fun onStop() {
         FreezeWatch.front(false)
         Reminders.foreground = false
+        Presence.foreground = false
         FrameStats.flush(applicationContext)
         // Leaving the app or the TV goes to sleep: save where this person stopped right away
         CloudSync.now(applicationContext)
@@ -720,8 +722,10 @@ private fun AppContent() {
     // Watch Together invitations reach this TV on every screen (outside the player every 10 s, inside it every 30 s)
     LaunchedEffect(FofAccount.signedInState, playing == null) {
         while (FofAccount.signedInState) {
-            if (playing == null) Presence.online(ctx)
-            Presence.refresh(ctx)
+            if (Presence.foreground && (!Ambient.on || playing != null)) {
+                if (playing == null) Presence.online(ctx)
+                Presence.refresh(ctx)
+            }
             kotlinx.coroutines.delay(10_000)
         }
     }
@@ -900,7 +904,10 @@ private fun AppContent() {
         SideEffect { if (wasPlaying[0] && p == null) closeTick++; wasPlaying[0] = p != null }
         if (closeTick > 0 && p == null) key(closeTick) { BlackFade(260) }
         // Genre detection in the background: unobtrusive at the top right, never in the player
-        if (p == null && !adding) MetaBadge(Modifier.align(Alignment.TopEnd).padding(top = 16.dp, end = 22.dp))
+        if (p == null && !adding) {
+            MetaBadge(Modifier.align(Alignment.TopEnd).padding(top = 16.dp, end = 22.dp))
+            if (FofAccount.signedInState) PresencePin(Modifier.align(Alignment.TopEnd).padding(top = 58.dp, end = 22.dp))
+        }
         // Watch Together: another profile's invitation, with Join, on any screen outside the player
         if (p == null && !adding) WatchPartyInvitePopup()
         remindNow?.let { r ->

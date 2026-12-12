@@ -39,6 +39,29 @@ object Presence {
         val watching: Boolean get() = itemId.isNotBlank()
     }
 
+    @Volatile var foreground = false
+    var lastRows by mutableStateOf<List<Now>>(emptyList())
+        private set
+    @Volatile private var signal = ""
+    private fun marker(): String = WatchParty.presenceTag.ifBlank {
+        signal.takeIf { PresenceLogic.signalKind(it, it.substringAfterLast(':'), System.currentTimeMillis()).isNotEmpty() }.orEmpty()
+    }
+
+    // A targeted invitation while browsing. Do not replace a synchronized party.
+    suspend fun inviteWhileBrowsing(c: Context, to: String, accept: Boolean): Boolean = withContext(Dispatchers.IO) {
+        if (!foreground || !sharing(c) || WatchParty.state != null || WatchParty.presenceTag.isNotEmpty()) return@withContext false
+        val mine = AccountCloud.cloudId(c, Profiles.active) ?: return@withContext false
+        val token = FofAccount.tokenFor(c) ?: return@withContext false
+        val now = System.currentTimeMillis()
+        val tag = (if (accept) "ready:" else "together:") + now + ":" + to
+        val body = JSONObject().put("profile_id", mine).put("name", Profiles.activeName().take(40))
+            .put("avatar", tag).put("item_id", "").put("title", "").put("party", "")
+            .put("season", 0).put("ep", 0).put("pos_ms", 0).put("dur_ms", 0)
+            .put("device", AccountCloud.deviceName(c).take(60)).put("updated_at", PresenceLogic.iso(now))
+        val code = FofAccount.call("POST", "/rest/v1/fof_presence?on_conflict=profile_id", body.toString(), token, "resolution=merge-duplicates,return=minimal").first
+        if (code in 200..299) { signal = tag; lastOnline = now; true } else false
+    }
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     @Volatile private var lastBeat = 0L
     /** The quiet watch party this TV opened for what it plays, so another profile's Join follows it in sync. */
@@ -58,7 +81,7 @@ object Presence {
      */
     fun online(c: Context) {
         val now = System.currentTimeMillis()
-        if (now - lastOnline < 30_000 || now - lastBeat < 25_000 || !FofAccount.signedIn || !sharing(c)) return
+        if (!foreground || now - lastOnline < 30_000 || now - lastBeat < 25_000 || !FofAccount.signedIn || !sharing(c)) return
         lastOnline = now
         val app = c.applicationContext
         scope.launch {
@@ -67,7 +90,7 @@ object Presence {
                 val t = FofAccount.tokenFor(app) ?: return@runCatching
                 val p = Profiles.list.firstOrNull { it.id == Profiles.active }
                 val body = JSONObject().put("profile_id", cid).put("name", (p?.let { Profiles.displayName(it) } ?: "").take(40))
-                    .put("avatar", WatchParty.presenceTag).put("item_id", "").put("title", "").put("season", 0).put("ep", 0)
+                    .put("avatar", marker()).put("item_id", "").put("title", "").put("season", 0).put("ep", 0)
                     .put("pos_ms", 0).put("dur_ms", 0).put("device", AccountCloud.deviceName(app).take(60))
                     .put("party", WatchParty.state?.takeIf { it.host }?.code.orEmpty()).put("updated_at", PresenceLogic.iso(now))
                 FofAccount.call("POST", "/rest/v1/fof_presence?on_conflict=profile_id", body.toString(), t, "resolution=merge-duplicates,return=minimal")
@@ -79,7 +102,7 @@ object Presence {
     fun sharing(c: Context): Boolean = prefs(c).getBoolean("watching", true)
     fun setSharing(c: Context, on: Boolean) {
         prefs(c).edit().putBoolean("watching", on).apply()
-        if (!on) clear(c)
+        if (!on) { signal = ""; clear(c) }
     }
 
     /** The next resume point is sent at once (a party was just started, so Home on the other TVs shows Join soon). */
@@ -102,7 +125,7 @@ object Presence {
                 val body = JSONObject().put("profile_id", cid)
                     .put("name", (p?.let { Profiles.displayName(it) } ?: "").take(40))
                     // "invite": a party started on purpose; the other TVs show an invitation (the field was unused)
-                    .put("avatar", WatchParty.presenceTag)
+                    .put("avatar", marker())
                     .put("item_id", e.itemId.take(300)).put("title", PresenceLogic.cleanTitle(e.title).take(200))
                     .put("season", e.season).put("ep", e.ep).put("pos_ms", e.pos).put("dur_ms", e.dur)
                     .put("device", AccountCloud.deviceName(app).take(60)).put("party", party).put("updated_at", PresenceLogic.iso(now))
@@ -126,24 +149,31 @@ object Presence {
     /** What the other profiles play right now (rows updated in the last 75 s). */
     suspend fun refresh(c: Context) = withContext(Dispatchers.IO) {
         val app = c.applicationContext
-        if (!FofAccount.signedIn) { others = emptyList(); return@withContext }
+        if (!FofAccount.signedIn) { others = emptyList(); lastRows = emptyList(); return@withContext }
         runCatching {
             val t = FofAccount.tokenFor(app) ?: return@runCatching
             val mine = AccountCloud.cloudId(app, Profiles.active)
             myId = mine
-            val since = PresenceLogic.iso(System.currentTimeMillis() - 75_000)
-            val (code, res) = FofAccount.call("GET", "/rest/v1/fof_presence?select=*&updated_at=gt." + java.net.URLEncoder.encode(since, "UTF-8") + "&order=updated_at.desc", null, t)
-            if (code !in 200..299) return@runCatching
+            val (code, res) = FofAccount.call("GET", "/rest/v1/fof_presence?select=*&order=updated_at.desc", null, t)
+            if (code !in 200..299) error("Presence unavailable")
             val a = JSONArray(res)
-            others = (0 until a.length()).mapNotNull { a.optJSONObject(it) }.filter { it.optString("profile_id") != mine }.map { o ->
+            val rows = (0 until a.length()).mapNotNull { a.optJSONObject(it) }.filter { it.optString("profile_id") != mine }.map { o ->
                 Now(o.optString("profile_id"), o.optString("name"), o.optString("avatar"), o.optString("item_id"), o.optString("title"),
-                    o.optInt("season"), o.optInt("ep"), o.optLong("pos_ms"), o.optLong("dur_ms"), o.optString("img"), o.optString("device"), 0L, o.optString("party"))
+                    o.optInt("season"), o.optInt("ep"), o.optLong("pos_ms"), o.optLong("dur_ms"), o.optString("img"), o.optString("device"), runCatching { java.time.Instant.parse(o.getString("updated_at")).toEpochMilli() }.getOrDefault(0L), o.optString("party"))
             }
-        }
+            lastRows = rows
+            others = rows.filter { System.currentTimeMillis() - it.at in -75000L until 75000L }
+        }.onFailure { others = others.filter { System.currentTimeMillis() - it.at < 75000L } }
     }
 }
 
 object PresenceLogic {
+    fun signalKind(tag: String, mine: String?, now: Long): String {
+        val parts = tag.split(':')
+        if (parts.size != 3 || parts[2] != mine || parts[0] !in listOf("together", "ready")) return ""
+        val at = parts[1].toLongOrNull() ?: return ""
+        return if (at in (now - 89999L)..(now + 89999L)) parts[0] else ""
+    }
     private val ISO = java.text.SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss.SSS'Z'", java.util.Locale.US).apply { timeZone = java.util.TimeZone.getTimeZone("UTC") }
     fun iso(ms: Long): String = synchronized(ISO) { ISO.format(java.util.Date(ms)) }
     /** "Reasonable Doubt S2E4" → "Reasonable Doubt" (the episode is sent separately). */
