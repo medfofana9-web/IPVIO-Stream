@@ -682,7 +682,8 @@ fun CardRow(
     }
     val g = LocalCardGrid.current
     val live = list.firstOrNull()?.kind == Kind.LIVE
-    @Suppress("NAME_SHADOWING") val style = if (FofPrefs.cleanLook && !live) CARD_LAND else style
+    // Lemovie look: posters (Option B, 12 Dec 2026); the clean look's wide cards only without it
+    @Suppress("NAME_SHADOWING") val style = if (FofPrefs.cleanLook && !live && !LmLook.ON) CARD_LAND else style
     val visibleCards = remember(list) { list.take(60) }
     val duplicateCardIds = remember(visibleCards) {
         visibleCards.groupingBy { it.id }.eachCount().filterValues { it > 1 }.keys
@@ -892,11 +893,13 @@ fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, 
     // The expanded scene image draws its own frame
     // Image only. The focus sits on the poster slot (bottom), not on the wide card: otherwise Right/Left skips
     // the covered neighbor (bug "jumps 2 titles").
+    // Lemovie look: the surface under the poster is only filled until the poster is there (it covered it completely)
+    var posterIn by remember(item.id) { mutableStateOf(false) }
     val visual: @Composable (Modifier) -> Unit = { mod ->
     Box(
         mod.graphicsLayer { scaleX = s; scaleY = s }.then(if (clean) Modifier else Modifier.focusGlow(f, shape)).clip(shape)
             // Clean look: a flat surface under the poster (the gradient was painted on every frame and then covered by the image)
-            .then(if (clean) Modifier.background(Surf2) else Modifier.background(remember(item, Surf2) { Brush.linearGradient(listOf(colorFor(item).copy(alpha = .75f), Surf2)) }))
+            .then(if (clean && LmLook.ON && posterIn) Modifier else if (clean) Modifier.background(Surf2) else Modifier.background(remember(item, Surf2) { Brush.linearGradient(listOf(colorFor(item).copy(alpha = .75f), Surf2)) }))
             .border(if (clean && f) 3.dp else 1.dp, if (f) (if (clean) Color.White else Color(0x40FFFFFF)) else CardLine, shape)
     ) {
         // Poster at the bottom, the scene image fades in above it with the progress (no crossfade switch)
@@ -909,7 +912,7 @@ fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, 
         // Placeholder lies under the image: if the image is missing or does not load, it stays visible
         var imgFailed by remember(img) { mutableStateOf(false) }
         if ((img == null && (st.done || item.id.startsWith("stremio:"))) || imgFailed) ArtPlaceholder(item, Modifier.fillMaxSize())
-        if (img != null && !imgFailed) AsyncImage(img, item.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, onError = { imgFailed = true })
+        if (img != null && !imgFailed) AsyncImage(img, item.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, onError = { imgFailed = true; posterIn = false }, onSuccess = { posterIn = true })
         if (wide && p > 0.01f && m?.backdrop != null) {
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = p }) {
                 AsyncImage(cardBackdrop(m.backdrop), item.title, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
@@ -1028,7 +1031,8 @@ fun PreviewQualityBadge(q: String) {
 fun CardGridRows(list: List<Item>, style: Int, firstReq: FocusRequester?, onOpen: (Item) -> Unit) {
     val g = LocalCardGrid.current
     val live = list.firstOrNull()?.kind == Kind.LIVE
-    @Suppress("NAME_SHADOWING") val style = if (FofPrefs.cleanLook && !live) CARD_LAND else style
+    // Lemovie look: posters (Option B, 12 Dec 2026); the clean look's wide cards only without it
+    @Suppress("NAME_SHADOWING") val style = if (FofPrefs.cleanLook && !live && !LmLook.ON) CARD_LAND else style
     // same column count as cardGrid ("Ansicht" button)
     val sz = General.cardSize.coerceIn(0, 2)
     val perRow = if (style == CARD_LAND || live) intArrayOf(7, 5, 4)[sz] else intArrayOf(9, 7, 5)[sz]
