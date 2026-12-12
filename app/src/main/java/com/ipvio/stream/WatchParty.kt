@@ -144,14 +144,23 @@ object WatchParty {
         }
         val p = load(c, code) ?: return@withContext "Could not read the party.".also { AutoReport.issue(c, "watch party", "join: party could not be read") }
         askAt = 0L; askTo = ""
-        state = p
-        lastUpdate = System.currentTimeMillis()
-        receivedAt = 0L
-        members.clear(); messages.clear(); waits.clear(); waitingFor = emptyList(); shared = true
-        remember(c, code, inPlayer = true)
-        listen(c, code)
-        loadMembers(c, code)
-        if (open) withContext(Dispatchers.Main) { openReq = p }
+        if (p.ended || p.host) return@withContext if (p.ended) "Party ended." else "This TV is already hosting."
+        // Commit navigation and membership together. Changing state dismisses the invite
+        // composable and can cancel its coroutine before another dispatcher switch.
+        withContext(Dispatchers.Main) {
+            lastUpdate = System.currentTimeMillis()
+            receivedAt = 0L
+            members.clear(); messages.clear(); waits.clear(); waitingFor = emptyList(); shared = true
+            remember(c, code, inPlayer = true)
+            state = p
+            if (open) openReq = p
+            scope.launch {
+                val appCtx = c.applicationContext
+                if (state?.code != code) return@launch
+                listen(appCtx, code)
+                loadMembers(appCtx, code)
+            }
+        }
         null
     }
 
@@ -168,9 +177,10 @@ object WatchParty {
         val r = runCatching { req(c, "GET", "/rest/v1/fof_party_members?select=name,device,user_id&left_at=is.null&code=eq.$code") }.getOrNull() ?: return
         val a = runCatching { JSONArray(r.second) }.getOrNull() ?: return
         val list = (0 until a.length()).mapNotNull { a.optJSONObject(it) }.map { Member(it.optString("name"), it.optString("device"), it.optString("user_id")) }
+        if (state?.code != code) return
         memberInfo = list
         val names = list.mapNotNull { it.name.ifBlank { null } }
-        main.post { members.clear(); members.addAll(names) }
+        main.post { if (state?.code == code && members.toList() != names) { members.clear(); members.addAll(names) } }
         // A new guest learns whether everyone may control playback
         if (state?.host == true) cast(code, JSONObject().put("t", "cfg").put("shared", shared))
     }
@@ -233,6 +243,7 @@ object WatchParty {
         inviteTo.add(profileId ?: "*")
         if (profileId != null) invited[profileId] = System.currentTimeMillis()
         inviteAt = System.currentTimeMillis()
+        refreshAt = inviteAt
         Presence.soon()
         app?.let { Presence.publishParty(it) }
     }
@@ -390,6 +401,22 @@ object WatchParty {
         }
         player.addListener(l)
         follower = { s, latencyMs -> if (owns(itemId, season, ep)) apply(player, s, latencyMs) }
+        // A host waiting on pause sends no progress events. Apply the initial
+        // snapshot once the guest's stream is ready, even if the socket is quiet.
+        fun initialSync() {
+            val s = state ?: return
+            if (!s.host && owns(itemId, season, ep) && player.playbackState == Player.STATE_READY)
+                apply(player, s, WatchPartyLogic.ageMs(s.stateAt, System.currentTimeMillis()))
+        }
+        val initial = object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_READY) {
+                    player.removeListener(this)
+                    initialSync()
+                }
+            }
+        }
+        if (player.playbackState == Player.STATE_READY) initialSync() else player.addListener(initial)
         // Guest: keep within a fraction of a second of the host between its updates
         val drift = object : Runnable {
             override fun run() {
@@ -399,6 +426,7 @@ object WatchParty {
         }
         main.postDelayed(drift, 1_000)
         return {
+            player.removeListener(initial)
             player.removeListener(l)
             main.removeCallbacks(waitCheck); main.removeCallbacks(drift)
             if (waitSent) state?.let { cast(it.code, JSONObject().put("t", "wait").put("on", false)) }
@@ -443,6 +471,24 @@ object WatchParty {
         if (kotlin.math.abs(player.playbackParameters.speed - want) > 0.005f) player.setPlaybackSpeed(want)
     }
 
+    // Independent of progress saves, including while paused. Recover missed
+    // membership events and keep a pending invitation visible to the other TV.
+    private var rosterAt = 0L
+    private var refreshAt = 0L
+    fun maintain(c: Context) {
+        val s = state ?: return
+        val now = System.currentTimeMillis()
+        if (s.host && now - rosterAt >= 10000L) {
+            rosterAt = now
+            scope.launch { loadMembers(c.applicationContext, s.code) }
+        }
+        if (s.host && WatchPartyLogic.renewInvite(inviteTag, now - refreshAt)) {
+            refreshAt = now
+            Presence.publishParty(c)
+        }
+        if (!connected && !reconnecting && now - lastUpdate > 15000L) reconnect(c, s.code, "channel unavailable")
+    }
+
     /** Host: periodic state while playing (from the player's tick); guest: safety net for a silent connection. */
     fun tick(c: Context, player: Player, itemId: String, season: Int, ep: Int) {
         val s = state ?: return
@@ -471,6 +517,7 @@ object WatchParty {
     private fun apply(player: Player, s: State, latencyMs: Long) {
         if (s.host) return
         main.post {
+            if (bound !== player || state?.code != s.code || state?.host != false) return@post
             if (s.live) {
                 // Live: the same distance from the live edge as the host, where this stream can seek
                 if (s.posMs < 0 || !player.isCurrentMediaItemLive || !player.isCurrentMediaItemSeekable) return@post
@@ -704,6 +751,7 @@ object WatchParty {
     /** A new shared state arrived (live update or read). */
     private fun onState(c: Context, s: State, latencyMs: Long) {
         val cur = state ?: return
+        if (s.code != cur.code) return
         lastUpdate = System.currentTimeMillis()
         if (s.ended) {
             if (!cur.host) { main.post { error = "The host ended the watch party." }; leave(c) }
@@ -721,6 +769,7 @@ object WatchParty {
     }
 
     private fun listen(c: Context, code: String) {
+        if (state?.code != code) return
         runCatching { ws?.close(1000, null) }
         val token = FofAccount.tokenFor(c) ?: return
         lastUpdate = System.currentTimeMillis()
@@ -802,6 +851,9 @@ object WatchParty {
 
 /** Pure parts (tested). */
 object WatchPartyLogic {
+    fun renewInvite(tag: String, elapsed: Long): Boolean = tag.isNotBlank() && elapsed >= 20000L
+    fun startPosition(host: Long?, local: Long?): Long = (host ?: local ?: 0L).coerceAtLeast(0L)
+
     private val rnd = java.security.SecureRandom()
     fun newCode(): String = (100000 + rnd.nextInt(900000)).toString()
 

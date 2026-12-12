@@ -55,7 +55,7 @@ object Presence {
         val app = c.applicationContext
         val profile = Profiles.active
         val name = Profiles.list.firstOrNull { it.id == profile }?.let { Profiles.displayName(it) }.orEmpty()
-        sendResult = null
+        if (sendResult?.first != tag) sendResult = null
         scope.launch {
             val result = runCatching {
                 if (!sharing(app)) return@runCatching "Turn on sharing to invite"
@@ -86,11 +86,25 @@ object Presence {
     }
 
     @Volatile private var receipt = ""
-    fun acknowledge(w: Now, declined: Boolean = false) {
+    fun acknowledge(c: Context, w: Now, declined: Boolean = false) {
         val stamp = w.avatar.split(':').getOrNull(1)?.toLongOrNull() ?: return
         if (w.invite.isBlank()) return
         receipt = "${if (declined) "declined" else "seen"}:$stamp:${w.profileId}"
+        signal = ""
         soon()
+        // Acknowledge while paused without replacing title or playback position.
+        val app = c.applicationContext
+        val id = myId ?: return
+        val tag = receipt
+        scope.launch {
+            runCatching {
+                val token = FofAccount.tokenFor(app) ?: return@runCatching
+                if (!sharing(app) || receipt != tag || AccountCloud.cloudId(app, Profiles.active) != id ||
+                    WatchParty.state != null) return@runCatching
+                val body = JSONObject().put("avatar", tag).put("updated_at", PresenceLogic.iso(System.currentTimeMillis()))
+                FofAccount.call("PATCH", "/rest/v1/fof_presence?profile_id=eq.$id", body.toString(), token, "return=minimal")
+            }
+        }
     }
     private fun marker(): String = WatchParty.presenceTag.ifBlank {
         signal.takeIf { PresenceLogic.signalKind(it, it.substringAfterLast(':'), System.currentTimeMillis()).isNotEmpty() }.orEmpty().ifBlank { receipt }

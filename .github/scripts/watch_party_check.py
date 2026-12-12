@@ -146,6 +146,17 @@ async def main():
         row = rows[0] if c == 200 and rows else {}
         step(row.get("avatar") == mark and row.get("party") == code, "TV B reads TV A as online with the invitation for B", rows)
 
+        # A paused guest should be able to acknowledge without a playback save.
+        for status in ("seen", "declined"):
+            receipt = status + ":" + mark.split(":")[1] + ":" + prof_a
+            c, r = http("PATCH", "/rest/v1/fof_presence?profile_id=eq." + prof_b,
+                        {"avatar": receipt, "updated_at": now}, token=tok_b, prefer="return=minimal")
+            step(c in (200, 204), "TV B posts " + status + " while paused", r)
+            c, rows = http("GET", "/rest/v1/fof_presence?select=*&profile_id=eq." + prof_b, token=tok_a)
+            row = rows[0] if c == 200 and rows else {}
+            step(row.get("avatar") == receipt and row.get("item_id") == "",
+                 "TV A reads matching " + status + " receipt without a title change")
+
         # A starts the party, B joins with the code
         c, r = http("POST", "/rest/v1/fof_parties", {"code": code, "host_device": "ci-a", "host_name": "CI Host", "item_id": "stremio:tt0111161",
                     "title": "CI movie", "kind": "MOVIE", "season": 0, "ep": 0, "live": False, "playing": True, "pos_ms": 1000}, token=tok_a, prefer="return=minimal")

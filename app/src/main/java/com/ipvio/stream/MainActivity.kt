@@ -690,6 +690,8 @@ private fun AppContent() {
         val kind = runCatching { Kind.valueOf(p.kind) }.getOrDefault(Kind.MOVIE)
         if (p.itemId.startsWith("stremio:")) {
             val item = CatalogItems.get(p.itemId) ?: Item(p.itemId, kind, p.title.substringBefore(" S").ifBlank { p.title }, null, "", null, "")
+            // Joining from another stream must reveal the selected title.
+            playing = null
             AppNav.autoStream = p.itemId; AppNav.autoResume = Triple(p.season, p.ep, p.posMs); AppNav.autoResumeId = p.itemId
             pushTop(item)
         } else RemoteHub.playReq = RemoteHub.Play(p.itemId, p.season, p.ep)
@@ -701,19 +703,20 @@ private fun AppContent() {
         RemoteUi.show = false
         General.startupHandled = true
         top = null; trail.clear(); browse = null; cats = null; adding = false
+        val partyPos = WatchParty.state?.takeIf { !it.host && WatchParty.owns(r.id, r.season, r.ep) }?.posMs
         when (it.kind) {
             Kind.LIVE -> { ZapContext.list = emptyList(); ZapContext.key = null; start(it, it.title, it.url) }
             Kind.MOVIE -> {
                 // Already started? Then continue where you left off (as on the TV)
                 val we = WatchStore.entries.firstOrNull { w -> w.itemId == it.id && !w.next }
-                start(it, it.title, it.url, we?.pos ?: 0L)
+                start(it, it.title, it.url, WatchPartyLogic.startPosition(partyPos, we?.pos))
             }
             Kind.SERIES -> {
                 val ep = LazySeries.full(it).episodes.firstOrNull { e -> e.season == r.season && e.num == r.ep }
                 if (ep != null) {
                     // Same episode already started: continue at the remembered position
                     val we = WatchStore.entries.firstOrNull { w -> w.itemId == it.id && !w.next && w.season == ep.season && w.ep == ep.num }
-                    start(it, it.title + " S" + ep.season + "E" + ep.num, pickVariant(ep, null, null, null, PlaybackPrefs.cap(ctx)).url, we?.pos ?: 0L)
+                    start(it, it.title + " S" + ep.season + "E" + ep.num, pickVariant(ep, null, null, null, PlaybackPrefs.cap(ctx)).url, WatchPartyLogic.startPosition(partyPos, we?.pos))
                 }
             }
         }
@@ -723,10 +726,11 @@ private fun AppContent() {
     LaunchedEffect(FofAccount.signedInState, playing == null) {
         while (FofAccount.signedInState) {
             if (Presence.foreground && (!Ambient.on || playing != null)) {
+                if (playing != null) WatchParty.maintain(ctx)
                 if (playing == null) Presence.online(ctx)
                 Presence.refresh(ctx)
             }
-            kotlinx.coroutines.delay(10_000)
+            kotlinx.coroutines.delay(if (WatchParty.state != null) 4000L else 8000L)
         }
     }
     LaunchedEffect(RemoteHub.closeTick) { if (RemoteHub.closeTick > 0 && playing != null) playing = null }
