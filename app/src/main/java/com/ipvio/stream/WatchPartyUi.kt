@@ -424,16 +424,12 @@ fun PresencePin(modifier: Modifier) {
     val name = incoming?.name ?: target?.name.orEmpty()
     var expanded by remember(id, online) { mutableStateOf(online) }
     LaunchedEffect(id, online) { delay(8000); expanded = false }
-    val min = age / 60000
     val label = when {
         kind == "ready" -> "is ready"
         kind == "together" -> "invited you"
         online && expanded -> "just came online"
         online -> "· Online"
-        row == null || age < 0 -> "· Offline"
-        min < 60 -> "· Seen " + min + "m ago"
-        min < 1440 -> "· Seen " + min / 60 + "h ago"
-        else -> "· Seen " + min / 1440 + "d ago"
+        else -> "· " + PresenceLogic.lastSeen(row?.at ?: 0L, now)
     }
     var focus by remember { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
