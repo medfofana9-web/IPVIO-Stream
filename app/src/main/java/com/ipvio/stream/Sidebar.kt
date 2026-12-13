@@ -133,11 +133,6 @@ fun MenuIcon(id: Int, color: Color, modifier: Modifier = Modifier) {
                 drawArc(color, 200f, 140f, false, topLeft = Offset(.14f * s, .02f * s), size = Size(.72f * s, .5f * s), style = sw)
                 drawArc(color, 20f, 140f, false, topLeft = Offset(.14f * s, .48f * s), size = Size(.72f * s, .5f * s), style = sw)
             }
-            11 -> { // Calendar: page with rings and a row of days
-                rect(.14f, .22f, .72f, .64f, .08f)
-                line(.14f, .42f, .86f, .42f)
-                line(.34f, .12f, .34f, .3f); line(.66f, .12f, .66f, .3f)
-            }
             else -> {
                 for (y in listOf(.26f, .5f, .74f)) line(.12f, y, .88f, y)
             }
@@ -211,7 +206,7 @@ fun Sidebar(tab: Int, onTab: (Int) -> Unit, modifier: Modifier, activeFocus: Foc
     val scope = rememberCoroutineScope()
     // Kids profile: no Live TV and no Sports in the menu (only movies and shows, adult titles hidden by the profile lock)
     val kids = remember(Profiles.active) { Parental.isKids(ctxS, Profiles.active) }
-    val visible = AppSettings.menuOrder.filter { it !in AppSettings.menuHidden && !(kids && (it == 3 || it == MenuLogic.SPORT || it == MenuLogic.EPG)) }
+    val visible = AppSettings.menuOrder.filter { it in 0 until MenuLogic.COUNT && it !in AppSettings.menuHidden && !(kids && (it == 3 || it == MenuLogic.SPORT || it == MenuLogic.EPG)) }
     val activeVisible = tab in visible
     // Back into the content: the direction away from the bar
     val outKey = when (pos) { SidebarPrefs.RIGHT -> Key.DirectionLeft; SidebarPrefs.TOP -> Key.DirectionDown; else -> Key.DirectionRight }
