@@ -109,7 +109,7 @@ private fun Welcome(onSignIn: () -> Unit, onCreate: () -> Unit, onSkip: (() -> U
         }
         if (onSkip != null) {
             Spacer(Modifier.height(24.dp))
-            PillButton(if (BuildConfig.VERSION_NAME == "9.9.9-test") "Sample library" else "Guest access", raw = true) { onSkip() }
+            PillButton(if (BuildConfig.VERSION_NAME == "9.9.9-test") "Sample library" else "Guest", raw = true) { onSkip() }
         }
 
     }

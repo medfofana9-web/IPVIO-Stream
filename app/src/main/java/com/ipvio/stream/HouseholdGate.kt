@@ -14,7 +14,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
-private const val FAMILY_URL = "https://fof-family-sports.reliablechinchilla10.chatgpt.site/"
+// Guests use the FOF TV screens with the guest passcode (no account session; owner data stays locked by the database).
+private const val FAMILY_URL = "https://medfofana9-web.github.io/IPVIO-Stream/app/#guest"
 
 // The UI test jobs install a separate 9.9.9-test binary on a clean emulator.
 // They can open the local sample playlist without ever granting an account session.
@@ -72,16 +73,20 @@ private fun FamilyViewer(exit: () -> Unit) {
                 settings.allowContentAccess = false
                 settings.javaScriptEnabled = true
                 settings.domStorageEnabled = true
+                settings.mediaPlaybackRequiresUserGesture = false
                 settings.setSupportMultipleWindows(true)
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
                         val uri = request.url
                         if (uri.scheme != "https") return true
                         if (!request.isForMainFrame) return false
-                        return uri.host !in setOf(Uri.parse(FAMILY_URL).host, "chatgpt.com", "auth.openai.com", "auth0.openai.com", "accounts.google.com", "appleid.apple.com", "login.live.com", "login.microsoftonline.com")
+                        return uri.host != Uri.parse(FAMILY_URL).host
                     }
                 }
                 loadUrl(FAMILY_URL)
+                isFocusable = true
+                isFocusableInTouchMode = true
+                requestFocus()   // the remote moves through the page right away
             }
         }.getOrNull()
     }
