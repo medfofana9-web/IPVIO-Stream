@@ -358,7 +358,7 @@ private fun PhoneSearchItem(expanded: Boolean, modifier: Modifier, horizontal: B
         AppIcon(AIcon.Phone, ink, size = dpx(24))
         if (expanded) {
             Spacer(Modifier.width(dpx(18)))
-            Text("Handy-Suche", color = if (f) Color(0xFF0B0F19) else if (active) Color.White else Color(0xFFDADAE0), fontSize = spx(18),
+            Text("Handy-Suche", color = if (f) Color(0xFF0B0F19) else Color(0xFFCFCFD6), fontSize = spx(17),
                 fontWeight = if (f) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
         }
     }
@@ -386,7 +386,7 @@ private fun SideItem(id: Int, label: String, active: Boolean, expanded: Boolean,
         MenuIcon(id, ink, Modifier.size(dpx(24)))
         if (expanded) {
             Spacer(Modifier.width(dpx(18)))
-            Text(label, color = if (f) Color(0xFF0B0F19) else Color(0xFFCFCFD6), fontSize = spx(17),
+            Text(label, color = if (f) Color(0xFF0B0F19) else if (active) Color.White else Color(0xFFDADAE0), fontSize = spx(18),
                 fontWeight = if (active || f) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
         }
     }
