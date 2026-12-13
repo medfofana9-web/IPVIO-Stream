@@ -60,11 +60,19 @@ async function restoreSession(){
   try{const r=await sessionVault('read');if(r&&r.ok){vaultAvailable=true;if(r.value){const parsed=JSON.parse(r.value);if(parsed.access&&parsed.refresh){session=parsed;store.del('session');return;}}if(session)await persistSession(session);}}catch(e){}
 }
 
+async function ownerIdentity(user) {
+  if (!user?.id || !user.email_confirmed_at || !user.email) return false;
+  const bytes = new TextEncoder().encode(user.email.trim().toLowerCase());
+  const hash = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('') === 'bf4c92a18f28137597584034194d02a9fcdf63417a08b209fbf03aced64e79f3';
+}
 async function auth(path, body) {
   const epoch=sessionEpoch;
   const r = await fetch(SB + path, { method: 'POST', headers: { apikey: ANON, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error_description || j.msg || j.message || ('Sign-in failed (' + r.status + ')'));
+  if(epoch!==sessionEpoch)throw Error('Signed out');
+  if (!await ownerIdentity(j.user)) { await forgetLogin(); throw Error('Use Guest access with your invited email.'); }
   if(epoch!==sessionEpoch)throw Error('Signed out');
   session = { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000, email: (j.user && j.user.email) || (session && session.email) };
   await persistSession(session);
@@ -92,7 +100,8 @@ async function sb(path, opts = {}) {
   return txt ? JSON.parse(txt) : null;
 }
 const rpc = (name, args = {}) => sb('/rest/v1/rpc/' + name, { method: 'POST', body: args });
-async function signOut() { sessionEpoch++; session = null; store.del('session'); store.del('profile'); await persistSession(null); location.reload(); }
+async function forgetLogin() { sessionEpoch++; session = null; store.del('session'); store.del('profile'); await persistSession(null); }
+async function signOut() { await forgetLogin(); location.reload(); }
 
 function deviceId() {
   let id = store.get('device', null);
@@ -322,7 +331,7 @@ function showSignIn(err) {
       <input class="field" id="pw" type="password" placeholder="Password" autocomplete="current-password" required>
       <button class="btn-red" type="submit">Sign In</button>
       <div class="err" id="er">${esc(err || '')}</div>
-      <div class="note">Use the same Fof TV account as your TV. Your profiles, addons, playlist and Continue Watching come with it.</div>
+      <div class="note">Owner sign-in opens your household profiles. Invited viewers can watch movies, shows and sports below.</div><a class="btn" rel="noreferrer" href="https://fof-family-sports.reliablechinchilla10.chatgpt.site/">Guest access</a><div hidden></div>
     </form></div>`;
   if (!NATIVE) $('#em').focus();   // on the iPhone the keyboard would cover the screen before anything is tapped
   $('#f').onsubmit = async e => {
@@ -466,6 +475,15 @@ const ICONS = {
 };
 // The same screens run as the phone web app (no Mac shell there)
 const WEB = !window.fof && !NATIVE;
+const webPlayers = WEB && typeof WebSources !== 'undefined' ? WebSources : null;
+async function playbackChoices(req) {
+  if (!webPlayers) return streamsFor(req);
+  const [direct, embeds] = await Promise.all([
+    acct.addons.length || acct.playlist ? streamsFor(req) : [],
+    webPlayers.choices(req)
+  ]);
+  return direct.concat(embeds);
+}
 const HERE = NATIVE ? 'iPhone' : WEB ? 'phone' : 'Mac';
 const DL = window.fof && window.fof.downloads;
 const NAV = [['search', 'Search'], ['home', 'Home'], ['shows', 'TV Shows'], ['movies', 'Movies'], ['sports', 'Sports'], ['calendar', 'Calendar'], ['live', 'Live TV'], ['mylist', 'My List'], ['library', 'Library'], ...(DL ? [['downloads', 'Downloads']] : [])];
@@ -890,6 +908,12 @@ function lmHeroHtml() {
 function lmHeroWire(pg, slides) {
   clearInterval(lmHeroWire.t);
   const root = $('#lmh', pg); if (!root || !slides.length) { if (root) root.remove(); return; }
+  if(webPlayers){
+    root.insertAdjacentHTML('beforeend','<button class="fofSearch" aria-label="Search movies and shows">'+ICONS.search+' Search movies and shows</button><div class="fofPicks"></div>');
+    $('.fofSearch',root).onclick=()=>go('search');
+    root.insertAdjacentHTML('beforebegin','<div class="fofGlow"><div></div></div>');
+    $('#lminfo',root).insertAdjacentHTML('beforebegin','<button id="fofSave" class="sk"></button>');
+  }
   const layers = [...root.querySelectorAll('.lmh-bg')]; let front = 0, i = 0, hold = false;
   $('#lmdots', root).innerHTML = slides.length > 1 ? slides.map((_, k) => `<button data-k="${k}" aria-label="Show title ${k + 1}"></button>`).join('') : '';
   const show = k => {
@@ -900,6 +924,26 @@ function lmHeroWire(pg, slides) {
     const im = new Image(); im.decoding = 'async';
     im.onload = im.onerror = () => { if (!root.isConnected || slides[i] !== s) return; const n = layers[1 - front]; n.style.backgroundImage = `url("${bg}")`; n.classList.add('on'); layers[front].classList.remove('on'); front = 1 - front; };
     im.src = bg;
+    if(webPlayers){
+      $('.fofGlow div',pg).style.backgroundImage='url('+JSON.stringify(bg)+')';
+      const save=$('#fofSave',root);
+      save.textContent=acct.mylist.includes('stremio:'+tt)?'✓ In My List':'+ My List';
+      save.onclick=async()=>{
+        const on=await toggleMyList('stremio:'+tt);
+        if(slides[i]===s)save.textContent=on?'✓ In My List':'+ My List';
+      };
+      const picks=$('.fofPicks',root);
+      picks.replaceChildren();
+      for(let offset=1;offset<=Math.min(slides.length-1,3);offset++){
+        const j=(i+offset)%slides.length, other=slides[j].m;
+        const b=document.createElement('button'),photo=new Image(),logo=new Image();
+        b.title=other.name;b.setAttribute('aria-label','Show '+other.name);
+        photo.alt='';photo.src=other.background||bgOf(other.id);
+        logo.alt=other.name;logo.src=other.logo||logoOf(other.id);
+        logo.onerror=()=>{const label=document.createElement('b');label.textContent=other.name;logo.replaceWith(label);};
+        b.append(photo,logo); b.onclick=()=>show(j);picks.append(b);
+      }
+    }
     const rs = s.w || acct.watch.find(w => ttOf(w.id) === tt && !w.next);
     $('#lmk', root).textContent = s.w ? (s.w.s ? `Continue · S${s.w.s} E${s.w.e}` : 'Continue watching') : (s.label || (type === 'series' ? 'Series' : 'Movie'));
     const t = $('#lmt', root); t.textContent = '';
@@ -1080,6 +1124,14 @@ async function renderDetail(pg, { type, id, play }) {
     gEl.hidden = false; $('#sgall').classList.add('on');
     gEl.querySelectorAll('button').forEach(b => b.onclick = () => { season = +b.dataset.s; gEl.hidden = true; $('#sgall').classList.remove('on'); drawSeason(); });
   };
+  if (webPlayers) {
+    webPlayers.note(type,id,m);
+    const settings = document.createElement('button');
+    settings.className='btn sk';
+    settings.innerHTML='<span>Playback sources</span>';
+    settings.onclick=()=>webPlayers.panel(type,id);
+    $('#mlb').after(settings);
+  }
   $('#dplay').onclick = () => {
     if (type === 'series') { const s = resume && resume.s ? resume.s : season; const e = resume && resume.e ? resume.e : (epsOf(s)[0] || {}).episode || 1; watch({ type, id, name: m.name, season: s, episode: e, start: resume && !resume.next ? resume.pos : 0 }); }
     else watch({ type, id, name: m.name, start: resume ? resume.pos : 0 });
@@ -1167,7 +1219,7 @@ function streamsNow(req) {
   const all = [], t0 = Date.now();
   const good = store.get('goodSrc', {})[cidOf(req)];
   // DragonStreams is the main source for movies and shows, then Your IPTV, then every other addon
-  const isDragon = s => s.addon !== PV_ADDON && /dragon/i.test((s.addon || '') + ' ' + (s.name || ''));
+  const isDragon = s => s.addon !== PV_ADDON && (s.dragon || /dragon/i.test((s.addon || '') + ' ' + (s.name || '')));
   const rank = s => (isDragon(s) ? 1000 : s.addon === PV_ADDON ? 500 : 0) + (good && srcKey(s) === good ? 100 : 0) + (s.risky ? 0 : 10) + ({ '4K': 3, '1080p': 4, '720p': 2, 'SD': 1 }[s.quality] || 0) + (/\.mp4\b|mp4\)/i.test(s.name + s.title) ? 1 : 0);
   const sorted = () => all.slice().sort((a, b) => rank(b) - rank(a));
   const tidy = s => {
@@ -1208,7 +1260,7 @@ function streamsNow(req) {
       clearTimeout(t);
       const j = await r.json();
       const addon = base.replace(/^https?:\/\//, '').split('/')[0];
-      (j.streams || []).forEach(s => { if (s.url && /^https?:/.test(s.url) && !RETIRED.test(s.name || '')) all.push(tidy({ url: s.url, name: (s.name || addon).replace(/\n/g, ' '), title: s.title || s.description || '', addon, headers: s.behaviorHints && s.behaviorHints.proxyHeaders && s.behaviorHints.proxyHeaders.request })); });
+      (j.streams || []).forEach(s => { if (s.url && /^https?:/.test(s.url) && !RETIRED.test(s.name || '')) all.push(tidy({ dragon: webPlayers && isDragonAddon(base), url: s.url, name: (s.name || addon).replace(/\n/g, ' '), title: s.title || s.description || '', addon, headers: s.behaviorHints && s.behaviorHints.proxyHeaders && s.behaviorHints.proxyHeaders.request })); });
     } catch (e) {}
     if (dragonBases.includes(base)) { dragonLeft--; check(); }
   }).concat([new Promise(r => { const w = setInterval(() => { if (iptvDone) { clearInterval(w); r(); } }, 150); })])).then(() => { clearInterval(tick); finish(); return sorted(); });
@@ -1227,8 +1279,8 @@ async function sources(req) {
   bg.onclick = e => { if (e.target === bg || e.target.closest('.sx')) shut(); };
   const close = e => { if (e.key === 'Escape') shut(); };
   document.addEventListener('keydown', close);
-  if (!acct.addons.length) { $('.sheet', bg).innerHTML = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">Sources</small><h2>No addons yet</h2><div class="sub">Add Stremio addons on the TV (Settings › Stremio addons). They come to this ${HERE} through your account.</div>`; return; }
-  const list = await streamsFor(req);
+  if (!acct.addons.length && !webPlayers) { $('.sheet', bg).innerHTML = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">Sources</small><h2>No addons yet</h2><div class="sub">Add Stremio addons on the TV (Settings › Stremio addons). They come to this ${HERE} through your account.</div>`; return; }
+  const list = await playbackChoices(req);
   if (!document.body.contains(bg)) return;
   if (!list.length) { $('.sheet', bg).innerHTML = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">Sources</small><h2>${esc(label)}</h2><div class="sub">Nothing playable for this right now.</div>`; return; }
   $('.sheet', bg).innerHTML = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">Sources</small><h2>${esc(label)}</h2><div class="sub">${list.length} available · best first</div>${list.map((s, i) => `<div class="src" data-i="${i}"><span class="q">${esc(s.quality || '—')}</span><div class="nm2"><b>${esc(s.addonName)}</b><small>${esc(s.file)}</small></div>${s.risky ? '<span class="warn" title="Uses a format this player often cannot play">may not play</span>' : ''}<span class="sz">${esc(s.size)}</span>${DL && canDownload(s.url) ? `<button class="dl" data-d="${i}" title="Download to watch offline">&#x2B73;</button>` : ''}</div>`).join('')}`;
@@ -1244,7 +1296,7 @@ async function sources(req) {
 let startTok = 0;
 async function watch(req) {
   if (castTV) return castTitle(req);   // connected to a TV: the TV plays it
-  if (!acct.addons.length) return sources(req);
+  if (!acct.addons.length && !webPlayers) return sources(req);
   const tok = ++startTok;
   const tt = String(req.id).split(':')[0];
   const sub = req.type === 'series' ? `Season ${req.season} · Episode ${req.episode}` : '';
@@ -1256,9 +1308,16 @@ async function watch(req) {
   $('#pl-title').textContent = req.name || ''; $('#pl-sub').textContent = sub;
   $('#pl-src').classList.add('hidden');
   starting(true, { bg: /^tt\d+$/.test(tt) ? bgOf(tt) : '', title: req.name, sub, note: 'Getting it ready' });
-  const list = await streamsFor(req);
+  const list = await playbackChoices(req);
   if (tok !== startTok || $('#player').classList.contains('hidden')) return;
-  if (!list.length) { starting(true, { note: 'Nothing playable for this right now', stop: true }); return; }
+  if (!list.length) {
+    if (webPlayers) {
+      closePlayer();
+      toast('No playable source found. Check your providers and title ID.');
+      webPlayers.panel(req.type,req.id);
+    } else starting(true, { note: 'Nothing playable for this right now', stop: true });
+    return;
+  }
   starting(true, { note: 'Starting' + (list[0].quality ? ' · ' + list[0].quality : '') });
   play({ url: list[0].url, title: req.name, sub, start: req.start || 0, list, idx: 0, req, keepStart: true });
 }
@@ -2393,7 +2452,7 @@ function subtitleIdentity(req) {
   return '';
 }
 function parseSubtitleCues(text) {
-  const stamp = s => { const m = s.match(/(\d{1,2}):(\d{2}):(\d{2})[,.](\d{1,3})/); return m ? (+m[1]*3600 + +m[2]*60 + +m[3])*1000 + +m[4].padEnd(3,'0') : NaN; };
+  const stamp = s => { const m = s.match(/(?:(\d{1,2}):)?(\d{2}):(\d{2})[,.](\d{1,3})/); return m ? (+(m[1] || 0)*3600 + +m[2]*60 + +m[3])*1000 + +m[4].padEnd(3,'0') : NaN; };
   const out = [];
   for (const block of String(text || '').replace(/^\uFEFF/,'').replace(/\r/g,'').split(/\n\s*\n/)) {
     const lines = block.split('\n'), i = lines.findIndex(x => x.includes('-->'));
@@ -2499,7 +2558,8 @@ function startSubtitles(item) {
   subtitleStatus = 'loading'; updateEmbeddedCaptions();
   const ctl = subtitleRequest = new AbortController();
   const timer = setTimeout(()=>ctl.abort(),15000);
-  lookupEnglish(item,ctl.signal).then(cues=>{
+  const captions = webPlayers ? webPlayers.captions(item,ctl.signal) : lookupEnglish(item,ctl.signal);
+  captions.then(cues=>{
     if (gen !== subtitleGeneration || cur !== item) return;
     subtitleCues = cues; subtitleStatus = cues.length ? 'ready' : 'missing'; updateEmbeddedCaptions();
   }).catch(()=>{ if(gen===subtitleGeneration && cur===item){subtitleStatus='missing';updateEmbeddedCaptions();} }).finally(()=>clearTimeout(timer));
@@ -2603,7 +2663,7 @@ V.addEventListener('loadedmetadata',()=>{if(cur&&!cur.remux)fetchIntroWindows(cu
 V.addEventListener('durationchange',()=>{if(cur&&!cur.remux)fetchIntroWindows(cur);});
 V.addEventListener('timeupdate',updateIntro);
 V.addEventListener('seeked',updateIntro);
-function stopEngines() { resetIntro(); clearSubtitles(); clearTimeout(V.wt); clearTimeout(V.sndT); if (hls) { hls.destroy(); hls = null; } if (mts) { try { mts.destroy(); } catch (e) {} mts = null; } V.removeAttribute('src'); V.load(); }
+function stopEngines() { webPlayers?.stop(); resetIntro(); clearSubtitles(); clearTimeout(V.wt); clearTimeout(V.sndT); if (hls) { hls.destroy(); hls = null; } if (mts) { try { mts.destroy(); } catch (e) {} mts = null; } V.removeAttribute('src'); V.load(); }
 function msg(t) { const m = $('#pl-msg'); if (!t) return m.classList.add('hidden'); m.textContent = t; m.classList.remove('hidden'); }
 function play(item) {
   if (castTV && item.live && !item.here) return castLive(item);
@@ -2613,6 +2673,7 @@ function play(item) {
   clearTimeout(trailerIn.t); document.querySelectorAll('iframe.trailer').forEach(f => f.remove()); trailerIn.on = false;
   finishStall(); playbackHealth.starts++; playStartedAt=performance.now(); firstPicture=false;
   trackIntroSource(item);
+  webPlayers?.stop();
   cur = item; window.__fofNativePlaying = false; playTok++; stopEngines(); msg(''); frozenFor = 0; reconnects = 0; lastT = -1; vodWait = 0; vodFrozenFor = 0; vodLast = -1; lastSave = 0;
   if (!item.keepStart) starting(false);
   $('#player').classList.remove('mini');
@@ -2625,6 +2686,12 @@ function play(item) {
   V.onloadedmetadata = () => {
     if (tok === playTok && !item.remux && item.start > 0 && isFinite(V.duration)) V.currentTime = Math.min(Math.max(0, V.duration - 1), Math.max(0, item.start / 1000 - 5));
   };
+  const selected = item.list?.[item.idx];
+  if (webPlayers && selected?.webPlayer) {
+    V.onerror = null;
+    poke();
+    return webPlayers.launch(item, selected);
+  }
   startEngine(item, item.url, 0);
   startSubtitles(item);
   startScoreBar();
@@ -2701,7 +2768,7 @@ function recoveryPosition(item, video) {
   return Number.isFinite(p) && p > 0 ? Math.round(p * 1000) : Math.max(0, Number(item.start) || 0);
 }
 setInterval(() => {
-  if (!cur || cur.live || $('#player').classList.contains('hidden') || document.hidden) { vodWait = 0; vodFrozenFor = 0; vodLast = -1; return; }
+  if (!cur || cur.live || webPlayers?.active || $('#player').classList.contains('hidden') || document.hidden) { vodWait = 0; vodFrozenFor = 0; vodLast = -1; return; }
   if (cur.list && !cur.remembered && V.currentTime > 60) { cur.remembered = true; rememberSource(cur.req, cur.list[cur.idx]); }
   if (V.currentTime > 1 && !V.paused && !V.seeking && !V.ended) {
     vodFrozenFor = Math.abs(V.currentTime - vodLast) < 0.05 && V.readyState < 3 ? vodFrozenFor + 2 : 0;
@@ -2754,6 +2821,7 @@ function gameFailMsg(c) {
 }
 function fail(t, kind) {
   playbackHealth.errors++; finishStall();
+  if (webPlayers && cur?.list?.[cur.idx]?.dragon) webPlayers.record('DragonStreams',false);
   if (cur && cur.live && cur.game) {
     if (navigator.onLine === false) return gameFailMsg(cur);
     observeGame(cur, -6);
@@ -2792,6 +2860,10 @@ V.onplaying = () => { clearTimeout(V.wt); msg(''); starting(false); };
 // silent. A few seconds in, if no audio has been decoded, move on to the next source from the same spot.
 V.addEventListener('playing', () => {
   const it = cur; clearTimeout(V.sndT);
+  if (webPlayers && it?.list?.[it.idx]?.dragon && !it.loggedWebStart) {
+    it.loggedWebStart=true;
+    webPlayers.record('DragonStreams',true,performance.now()-playStartedAt);
+  }
   if (!it || it.live || NATIVE || V.webkitAudioDecodedByteCount == null) return;
   V.sndT = setTimeout(() => {
     if (cur !== it || V.paused || V.muted || V.currentTime < 3 || V.webkitAudioDecodedByteCount > 0) return;
@@ -2966,6 +3038,7 @@ $('#player').addEventListener('mousemove', poke);
 V.addEventListener('click', () => V.paused ? V.play() : V.pause());
 V.addEventListener('dblclick', () => $('#pl-full').click());
 document.addEventListener('keydown', e => {
+  if (webPlayers?.active) { if (e.key==='Escape') closePlayer(); return; }
   if ($('#player').classList.contains('hidden') || $('#player').classList.contains('mini') || e.target.tagName === 'INPUT') return;
   poke();
   if (e.key === ' ') { e.preventDefault(); V.paused ? V.play() : V.pause(); }
@@ -2985,7 +3058,15 @@ async function start() {
   await restoreSession();
   if (!session) return showSignIn();
   $('#app').innerHTML = '<div class="center"><div class="spin"></div></div>';
-  try { await loadAccount(); }
+  try {
+    const who = await sb('/auth/v1/user');
+    if (!await ownerIdentity(who)) {
+      await forgetLogin();
+      return showSignIn('Use Guest access with your invited email.');
+    }
+    session.email = who.email;
+    await loadAccount();
+  }
   catch (e) { if (!session) return showSignIn();
     $('#app').innerHTML='<div class="center"><h2>Connection unavailable</h2><p>Your sign-in is saved. Reconnect to continue.</p><button class="btn primary" id="retry-account">Try again</button><button class="btn" id="leave-account">Sign out</button></div>';
     $('#retry-account').onclick=start; $('#leave-account').onclick=signOut; return;

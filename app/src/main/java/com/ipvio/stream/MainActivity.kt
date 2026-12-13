@@ -98,16 +98,16 @@ class MainActivity : ComponentActivity() {
         }
         // Family account: take over the owner's setup (playlist, addons) shortly after start, then every 3 hours
         FofAccount.init(this)
-        if (FofAccount.signedIn) lifecycleScope.launch {
+        lifecycleScope.launch {
             kotlinx.coroutines.delay(10_000)
-            while (true) { runCatching { FofAccount.sync(this@MainActivity) }; kotlinx.coroutines.delay(3 * 3600_000L) }
+            while (true) { if (FofAccount.signedIn) runCatching { FofAccount.sync(this@MainActivity) }; kotlinx.coroutines.delay(3 * 3600_000L) }
         }
         // Sources of Continue watching and the addons are checked in the background (SourceCheck), so Resume starts a
         // source that works; never while something plays
         lifecycleScope.launch {
             kotlinx.coroutines.delay(90_000)
             while (true) {
-                if (Reminders.foreground && !AppNav.playing) runCatching { SourceCheck.maybeRun(applicationContext) }
+                if (FofAccount.signedIn && Reminders.foreground && !AppNav.playing) runCatching { SourceCheck.maybeRun(applicationContext) }
                 kotlinx.coroutines.delay(5 * 60_000L)
             }
         }
@@ -148,7 +148,7 @@ class MainActivity : ComponentActivity() {
         Catalog.init(this); Catalog.preload()
         CatalogItems.init(this); TmdbExtra.init(this)
         // Fof TV: the settings website is always reachable on the local network (address: phone icon in the menu)
-        RemoteHub.start(this)
+        RemoteHub.attach(this)
         SidebarPrefs.init(this)
         Config.init(this)
         LiveSettings.init(this)
@@ -207,7 +207,7 @@ class MainActivity : ComponentActivity() {
                 if (PlaylistStore.savedUrl(app) != u) PlaylistStore.load(app, u, true, ask = false)
             }
         }
-        setContent { App(pick) }
+        setContent { HouseholdGate(pick) }
         // The start picture behind the app (windowBackground) is covered by the app from the first frame on; without it
         // the screen is not filled once more on every frame
         window.decorView.post { window.decorView.postDelayed({ runCatching { window.setBackgroundDrawable(null) } }, 1500) }
