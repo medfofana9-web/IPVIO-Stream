@@ -45,3 +45,13 @@ assert.ok(blocked);
 assert.equal(opens.length,0);
 popup({url:'https://calendar.google.com/calendar/render?action=TEMPLATE'});
 assert.equal(opens.length,1);
+
+// CineSrc defaults to asking again when a start time is supplied.
+for(const req of [{type:'movie'},{type:'series',season:1,episode:1}]) {
+  const url=new URL(api.players.link('CineSrc',{...req,start:1160000},42));
+  assert.equal(url.searchParams.get('continueprompt'),'false');
+  assert.equal(url.searchParams.get('t'),'1160');
+  assert.equal(url.searchParams.get('prioritize'),'true');
+  assert.equal(new URL(api.players.link('CineSrc',req,42)).searchParams.has('t'),false);
+  assert.equal(new URL(api.players.link('Vidora',{...req,start:1160000},42)).searchParams.get('startAt'),'1160');
+}
