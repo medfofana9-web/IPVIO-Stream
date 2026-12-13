@@ -15,6 +15,8 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 
 // Guests use the FOF TV screens with the guest passcode (no account session; owner data stays locked by the database).
+// Web players the guest screens may open full screen (the four movie players and SportsBite)
+private val PLAYER_HOSTS = listOf("cinesrc.st", "vidora.ac", "vidlink.pro", "vidfast.vc", "sportsbite.org")
 private const val FAMILY_URL = "https://medfofana9-web.github.io/IPVIO-Stream/app/#guest"
 
 // The UI test jobs install a separate 9.9.9-test binary on a clean emulator.
@@ -66,6 +68,8 @@ fun HouseholdGate(pick: Boolean) {
 @Composable
 private fun FamilyViewer(exit: () -> Unit) {
     val context = LocalContext.current
+    // A web player the guest screens asked to open (window.FofTV.play): full screen, controlled by the remote
+    var player by remember { mutableStateOf<String?>(null) }
     val viewer = remember {
         runCatching {
             WebView(context).apply {
@@ -75,6 +79,15 @@ private fun FamilyViewer(exit: () -> Unit) {
                 settings.domStorageEnabled = true
                 settings.mediaPlaybackRequiresUserGesture = false
                 settings.setSupportMultipleWindows(true)
+                settings.userAgentString = settings.userAgentString + " FOFTV"   // the screens switch to remote control
+                addJavascriptInterface(object {
+                    @android.webkit.JavascriptInterface
+                    fun play(url: String) {
+                        val h = runCatching { Uri.parse(url) }.getOrNull()?.takeIf { it.scheme == "https" }?.host ?: return
+                        if (PLAYER_HOSTS.none { h == it || h.endsWith(".$it") }) return
+                        post { player = url }
+                    }
+                }, "FofTV")
                 webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
                         val uri = request.url
@@ -90,16 +103,19 @@ private fun FamilyViewer(exit: () -> Unit) {
             }
         }.getOrNull()
     }
-    BackHandler { if (viewer?.canGoBack() == true) viewer.goBack() else exit() }
+    // Back closes what is open on the screens first (panel, player, title page); on Home it returns to sign-in
+    BackHandler(enabled = player == null) {
+        val v = viewer ?: return@BackHandler exit()
+        v.evaluateJavascript("(window.fofBack && window.fofBack()) ? 1 : 0") { r -> if (r != "1") exit() }
+    }
+    player?.let { u -> WebPlayerScreen(u) { player = null; viewer?.requestFocus() } }
     DisposableEffect(viewer) { onDispose { viewer?.stopLoading(); viewer?.destroy() } }
-    Column(Modifier.fillMaxSize()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
-            PillButton("Back to sign-in", raw = true) { exit() }
-            PillButton("Open in browser", raw = true) {
-                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(FAMILY_URL))) }
-                    .onFailure { android.widget.Toast.makeText(context, "A web browser is required on this TV.", android.widget.Toast.LENGTH_LONG).show() }
-            }
+    if (viewer != null) AndroidView(factory = { viewer }, modifier = Modifier.fillMaxSize())
+    else Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+        PillButton("Back to sign-in", raw = true) { exit() }
+        PillButton("Open in browser", raw = true) {
+            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(FAMILY_URL))) }
+                .onFailure { android.widget.Toast.makeText(context, "A web browser is required on this TV.", android.widget.Toast.LENGTH_LONG).show() }
         }
-        if (viewer != null) AndroidView(factory = { viewer }, modifier = Modifier.fillMaxSize())
     }
 }

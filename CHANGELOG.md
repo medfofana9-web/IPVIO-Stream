@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased – Guests on the TV with the remote (13 Dec 2026)
+
+- TV guest screens: the remote's arrows move between cards and buttons with a clear focus ring, OK opens, Back closes the
+  top panel, the player or the title page (on Home it returns to sign-in). The web view's user agent ends in "FOFTV".
+- Web players and SportsBite games open in the TV's full-screen web player (`window.FofTV.play`, only the five player
+  sites), where OK pauses and plays and Left/Right jump 10 s. The bar above the guest screens is gone (full screen).
+
 ## Unreleased – Guest profiles, Picked by Med, faster starts (13 Dec 2026)
 
 - One passcode per guest (`docs/supabase/guest_profiles.sql`): the passcode says who the guest is, and their Continue
