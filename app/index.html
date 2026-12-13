@@ -20,9 +20,26 @@
   var DIR = '/desktop/renderer/';
   function load(ref) {
     var base = CDN + ref + DIR;
-    ['styles.css', 'mobile.css'].forEach(function (f) { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = base + f; document.head.appendChild(l); });
-    var s = ['vendor/hls.min.js', 'vendor/mpegts.js', 'app.js'];
-    (function next() { var f = s.shift(); if (!f) { document.body.style.visibility = 'visible'; return; } var e = document.createElement('script'); e.src = base + f; e.onload = next; e.onerror = next; document.body.appendChild(e); })();
+    // The app's own page at the same commit: its styles, screens and scripts, so the website always matches the app
+    fetch(base + 'index.html').then(function (r) { if (!r.ok) throw 0; return r.text(); }).then(function (html) {
+      var doc = new DOMParser().parseFromString(html, 'text/html');
+      var css = [].map.call(doc.querySelectorAll('link[rel=stylesheet]'), function (l) { return l.getAttribute('href'); }).filter(function (h) { return h && !/^https?:/.test(h); });
+      var js = [].map.call(doc.querySelectorAll('script[src]'), function (e) { return e.getAttribute('src'); }).filter(function (h) { return h && !/^https?:/.test(h); });
+      [].forEach.call(doc.body.querySelectorAll('script'), function (e) { e.remove(); });
+      var bh = document.createElement('base'); bh.href = base; document.head.insertBefore(bh, document.head.firstChild);   // the logo and other app files resolve to the app's folder
+      document.body.innerHTML = doc.body.innerHTML;
+      start(base, css, js);
+    }).catch(function () { start(base, ['styles.css', 'mobile.css', 'look.css', 'guest.css'], ['vendor/hls.min.js', 'vendor/mpegts.js', 'web-sources.js', 'app.js']); });
+  }
+  function start(base, css, js) {
+    var left = css.length, shown = false;
+    function run() { if (shown) return; shown = true;
+      (function next() { var f = js.shift(); if (!f) { document.body.style.visibility = 'visible'; return; } var e = document.createElement('script'); e.src = base + f; e.onload = next; e.onerror = next; document.body.appendChild(e); })();
+    }
+    // Scripts start once the styles are in, so the first screen never shows unstyled
+    css.forEach(function (f) { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = base + f; l.onload = l.onerror = function () { if (--left <= 0) run(); }; document.head.appendChild(l); });
+    if (!left) run();
+    setTimeout(run, 4000);
   }
   function go() {
     var last = null; try { last = JSON.parse(localStorage.getItem('fofWebRef') || 'null'); } catch (e) {}
