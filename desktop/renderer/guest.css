@@ -36,3 +36,6 @@ body.guest .lmadd,body.guest #mlb,body.guest #fofSave,body.guest #shr,body.guest
 .gpass .btn{height:46px;padding:0 22px}
 .gpass small{display:block;margin-top:10px;color:#b9bac6;font-size:13px;min-height:18px}
 body.guest #boxsettings{display:none!important}
+.wsor{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
+.sheet .gpass{padding:4px 0 0}
+.wv .wsor{position:relative;z-index:1}.wsor .wso{margin-top:60px}

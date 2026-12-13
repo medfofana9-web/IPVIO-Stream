@@ -363,9 +363,9 @@ function showWho() {
   const lockOf = p => acct.pins[p.id] && acct.pins[p.id].pin_set;
   $('#app').innerHTML = `<div class="center who wv"><div class="wwall" id="wwall"></div><div class="wshade"></div><div class="wordmark">FOF TV</div><h1>Who's watching?</h1>
     <div class="tiles">${acct.profiles.map((p, i) => `<button class="tile" data-i="${i}"><div class="av">${avatarHtml(p, i)}</div><span class="wn">${esc(p.name || 'Profile')}</span>${lockOf(p) ? '<div class="lock"><i class=ic-lock></i>PIN</div>' : ''}<div class="wc" data-p="${esc(p.id)}"></div></button>`).join('')}</div>
-    <button class="wso" id="so">Sign out</button></div>`;
+    <div class="wsor"><button class="wso" id="gpb">Guest passcode</button><button class="wso" id="so">Sign out</button></div></div>`;
   document.querySelectorAll('.tile').forEach(b => b.onclick = () => pickProfile(acct.profiles[+b.dataset.i]));
-  $('#so').onclick = signOut;
+  $('#so').onclick = signOut; $('#gpb').onclick = guestPassSheet;
   // Apple TV look (6 Dec 2026): a soft wash of the focused profile's color glides behind the circles
   const AVC = typeof AV_COLORS !== 'undefined' ? AV_COLORS : ['#7f77dd'];
   const washOf = i => { const p = acct.profiles[i] || {}; return AVC[(p.slot != null ? p.slot : i) % AVC.length]; };
@@ -560,6 +560,23 @@ function renderLibrary(pg) {
   pg.querySelectorAll('.lrow[data-k]').forEach(b => b.onclick = () => go(b.dataset.k));
   $('#lshare').onclick = () => { const s = $('#shr'); if (s) s.click(); setTimeout(() => current === 'library' && renderLibrary(pg), 50); };
   $('#lwho').onclick = () => $('#me').click();
+}
+// The guest passcode: on Who's watching (the Mac has no Library tab) and in Library › Your devices on phones
+function guestPassSheet() {
+  const bg = document.createElement('div'); bg.className = 'sheet-bg';
+  bg.innerHTML = `<div class="sheet"><button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">Guests</small><h2>Guest passcode</h2><form class="gpass" id="gps"><p>Guests choose Guest on the sign-in screen and enter this passcode. They get movies, TV shows and sports, never your profiles or sources. Changing it signs every guest out.</p><div class="gprow"><input class="field" id="gpsn" type="password" minlength="4" maxlength="64" placeholder="New passcode (4 or more characters)" autocomplete="new-password" required><button class="btn" type="submit">Save</button></div><small id="gpsm"></small></form></div>`;
+  document.body.appendChild(bg); requestAnimationFrame(() => bg.classList.add('on'));
+  const shut = () => { bg.remove(); document.removeEventListener('keydown', esc2); };
+  const esc2 = e => { if (e.key === 'Escape') shut(); };
+  document.addEventListener('keydown', esc2);
+  bg.onclick = e => { if (e.target === bg || e.target.closest('.sx')) shut(); };
+  $('#gpsn', bg).focus();
+  $('#gps', bg).onsubmit = async e => {
+    e.preventDefault(); const b = $('#gps button', bg), m = $('#gpsm', bg); b.disabled = true; m.textContent = '';
+    try { await rpc('fof_guest_set', { p_code: $('#gpsn', bg).value }); $('#gpsn', bg).value = ''; m.textContent = 'Saved. Guests now use the new passcode.'; }
+    catch (x) { m.textContent = /4 to 64/.test(x.message) ? 'Use 4 to 64 characters.' : 'Could not save the passcode. Try again when online.'; }
+    b.disabled = false;
+  };
 }
 async function renderDevices(pg) {
   pg.innerHTML='<div class="lib"><button class="btn" id="device-back">Back to Library</button><h1>Your devices</h1><div id="device-list" class="lgrp">Loading…</div><h1 style="margin-top:34px">Guest passcode</h1><form class="lgrp gpass" id="gpass"><p>Guests choose Guest on the sign-in screen and enter this passcode. They get movies and TV shows only. Changing it signs every guest out.</p><div class="gprow"><input class="field" id="gpnew" type="password" minlength="4" maxlength="64" placeholder="New passcode (4 or more characters)" autocomplete="new-password" required><button class="btn" type="submit">Save</button></div><small id="gpmsg"></small></form></div>';
