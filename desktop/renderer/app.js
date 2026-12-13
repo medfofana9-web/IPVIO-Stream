@@ -512,13 +512,56 @@ const WEB = !window.fof && !NATIVE;
 const webLook = WEB && typeof WebSources !== 'undefined' && !!document.querySelector('link[href*="web-sources.css"]');
 // The four web players back up DragonStreams for everyone (owner and guests) wherever the screens load them
 let webPlayers = typeof WebSources !== 'undefined' ? WebSources : null;
-async function playbackChoices(req) {
+// Play starts on a ready direct source without waiting for web metadata.
+// Give direct providers a short head start if an embed is already available.
+// Late results only append, so they can never replace the active player.
+function playbackChoices(req, fast = false) {
   if (!webPlayers) return streamsFor(req);
-  const [direct, embeds] = await Promise.all([
-    acct.addons.length || acct.playlist ? streamsFor(req) : [],
-    webPlayers.choices(req)
-  ]);
-  return direct.concat(embeds);
+  const direct = acct.addons.length || acct.playlist ? streamsFor(req).catch(() => []) : Promise.resolve([]);
+  const embeds = webPlayers.choices(req).catch(() => []);
+  if (!fast) return Promise.all([direct, embeds]).then(([d,e]) => d.concat(e));
+  return new Promise(resolve => {
+    let ready, backups, started = false, expired = false;
+    const list = [];
+    const timer = setTimeout(() => { expired = true; check(); }, 1600);
+    function check() {
+      if (started) return;
+      if (!ready?.length && !(backups?.length && (ready || expired)) && !(ready && backups)) return;
+      started = true;
+      clearTimeout(timer);
+      list.push(...(ready || []), ...(backups || []));
+      if (!backups) {
+        const pending = embeds.then(() => {
+          delete list.pendingWeb;
+          if (cur?.list === list && list.length > 1) $('#pl-src').classList.remove('hidden');
+        });
+        Object.defineProperty(list,'pendingWeb',{value:pending,configurable:true});
+      }
+      resolve(list);
+    }
+    direct.then(rows => { ready = rows; if (started) list.push(...rows); else check(); });
+    embeds.then(rows => { backups = rows; if (started) list.push(...rows); else check(); });
+  });
+}
+// Resolve just the focused title. No player, autoplay or progress writes.
+function warmVod(card, request) {
+  let timer;
+  const cancel = () => clearTimeout(timer);
+  const prepare = () => {
+    cancel();
+    if (navigator.connection?.saveData) return;
+    timer = setTimeout(() => {
+      if (!card.isConnected || document.hidden) return;
+      const req = request();
+      if (!req) return;
+      if (acct.addons.length || acct.playlist) streamsFor(req).catch(() => {});
+      if (webPlayers) metaOf(req.type,req.id).then(m => webPlayers.note(req.type,req.id,m)).catch(() => {});
+    }, 240);
+  };
+  card.onpointerenter = prepare;
+  card.addEventListener('focusin', prepare);
+  card.onpointerleave = cancel;
+  card.addEventListener('focusout', cancel);
 }
 const HERE = NATIVE ? 'iPhone' : WEB ? 'phone' : 'Mac';
 const DL = window.fof && window.fof.downloads;
@@ -726,6 +769,10 @@ const posterOfId = tt => `https://images.metahub.space/poster/medium/${tt}/img`;
 function wireContinue(root) {
   // A click resumes right away (fresh sources for the same episode and spot, the source that worked first); Details opens
   // the title page. Up next starts the next episode from the beginning.
+  root.querySelectorAll('[data-w]').forEach(c => warmVod(c, () => {
+    const w = acct.watch[+c.dataset.w], id = w && ttOf(w.id);
+    return id ? cwReq(w,id) : null;
+  }));
   root.querySelectorAll('[data-w]').forEach(c => c.onclick = ev => {
     const w = acct.watch[+c.dataset.w]; if (!w) return; const tt = ttOf(w.id);
     const series = !!(w.s || w.e);
@@ -1029,6 +1076,7 @@ function lmHeroWire(pg, slides) {
     $('#lmp', root).innerHTML = pr ? `<i><b style="width:${pr}%"></b></i><span>${Math.max(1, Math.round((rs.dur - rs.pos) / 60000))} min left</span>` : '';
     $('#lmd', root).textContent = m.description || '';
     $('#lmplay', root).innerHTML = `<span><i class=ic-play></i>${rs ? (rs.s ? `Resume S${rs.s} E${rs.e}` : 'Resume') : 'Play'}</span>`;
+    if (rs) warmVod($('#lmplay', root), () => cwReq(rs,tt));
     $('#lmplay', root).onclick = () => rs ? watch(cwReq(rs, tt)) : openTitle(type, m.id, true);
     $('#lminfo', root).onclick = () => openTitle(type, m.id);
     root.querySelectorAll('#lmdots button').forEach((b, k) => b.classList.toggle('on', k === i));
@@ -1150,7 +1198,7 @@ async function renderDetail(pg, { type, id, play }) {
   $('#back').onclick = () => go(navStack.pop() || 'home');
   trailerIn($('.detail .hero', pg), type, id);
   // Instant Play: look up the sources of what Play would start (the movie, or the episode to resume / the first one)
-  if (acct.addons.length) {
+  if (acct.addons.length || acct.playlist) {
     const ep = type === 'series' ? (resume && resume.s ? { season: resume.s, episode: resume.e } : (m.videos || []).filter(v => v.season === season).sort((a, b) => a.episode - b.episode)[0]) : null;
     if (type !== 'series' || ep) setTimeout(() => streamsFor({ type, id, season: ep && ep.season, episode: ep && ep.episode }).catch(() => {}), 300);
   }
@@ -1186,6 +1234,7 @@ async function renderDetail(pg, { type, id, play }) {
     document.querySelectorAll('#eplist .ep2').forEach(e => {
       const v = eps.find(x => x.episode === +e.dataset.e);
       e.onclick = () => watch({ type, id, name: m.name, season, episode: +e.dataset.e, start: resume && resume.s === season && resume.e === +e.dataset.e ? resume.pos : 0 });
+      warmVod(e, () => ({type,id,season,episode:+e.dataset.e}));
       e.onmouseenter = e.onfocus = () => showInfo(v);
     });
     const strip = $('.epc .strip'), t = $('#eplist');
@@ -1279,7 +1328,7 @@ async function providerSource(req) {
 // Asked ahead when a title page opens, so Play has its sources at once (kept 10 minutes, one lookup at a time)
 const streamCache = new Map();
 function streamsFor(req) {
-  const k = [req.type, req.id, req.season || 0, req.episode || 0, acct.addons.join(';')].join('|');
+  const k = [req.type, req.id, req.season || 0, req.episode || 0, acct.profile?.id, acct.playlist, acct.addons.join(';')].join('|');
   const c = streamCache.get(k);
   if (c && Date.now() - c.t < 10 * 60 * 1000) return c.p;
   const q = streamsNow(req);
@@ -1391,7 +1440,7 @@ async function watch(req) {
   $('#pl-title').textContent = req.name || ''; $('#pl-sub').textContent = sub;
   $('#pl-src').classList.add('hidden');
   starting(true, { bg: /^tt\d+$/.test(tt) ? bgOf(tt) : '', title: req.name, sub, note: 'Getting it ready' });
-  const list = await playbackChoices(req);
+  const list = await playbackChoices(req, true);
   if (tok !== startTok || $('#player').classList.contains('hidden')) return;
   if (!list.length) {
     if (webPlayers) {
@@ -2967,7 +3016,7 @@ function recoveryPosition(item, video) {
 setInterval(() => {
   if (!cur || cur.live || webPlayers?.active || $('#player').classList.contains('hidden') || document.hidden) { vodWait = 0; vodFrozenFor = 0; vodLast = -1; return; }
   if (cur.list && !cur.remembered && V.currentTime > 60) { cur.remembered = true; rememberSource(cur.req, cur.list[cur.idx]); }
-  if (V.currentTime > 1 && !V.paused && !V.seeking && !V.ended) {
+  if (firstPicture && V.currentTime > 1 && !V.paused && !V.seeking && !V.ended) {
     vodFrozenFor = Math.abs(V.currentTime - vodLast) < 0.05 && V.readyState < 3 ? vodFrozenFor + 2 : 0;
     vodLast = V.currentTime;
     if (vodFrozenFor >= 14) {
@@ -2980,9 +3029,9 @@ setInterval(() => {
       return fail('Playback stalled. Try another source.');
     }
   } else { vodFrozenFor = 0; vodLast = -1; }
-  if (V.currentTime > 1 || V.paused && V.readyState >= 2) { vodWait = 0; return; }
+  if ((firstPicture && V.currentTime > 1) || V.paused && V.readyState >= 2) { vodWait = 0; return; }
   vodWait += 2;
-  if (vodWait >= 14) { vodWait = 0; fail('This source does not start.'); }
+  if (vodWait >= (!firstPicture && cur.list?.[cur.idx+1] && !cur.noFallback && !cur.remux ? 8 : 14)) { vodWait = 0; fail('This source does not start.'); }
 }, 2000);
 
 // Live watchdog: a channel frozen for 12 s reconnects by itself (up to 3 times in a row)
@@ -3017,6 +3066,14 @@ function gameFailMsg(c) {
   $('#pl-pick').onclick = () => { closePlayer(); watchGame(g); };
 }
 function fail(t, kind) {
+  // A direct source can reject before the fallback catalogue finishes.
+  if (!firstPicture && cur?.list?.pendingWeb && !cur.list[cur.idx+1] && !cur.noFallback) {
+    const token = playTok, item = cur;
+    item.list.pendingWeb.then(() => {
+      if (cur === item && token === playTok && !firstPicture) fail(t, kind);
+    });
+    return;
+  }
   playbackHealth.errors++; finishStall();
   if (webPlayers && cur?.list?.[cur.idx]?.dragon) webPlayers.record('DragonStreams',false);
   if (cur && cur.live && cur.game) {
@@ -3557,6 +3614,7 @@ function bbShow(m) {
   const type = m.type === 'series' ? 'series' : 'movie';
   const rs = acct.watch.find(w => ttOf(w.id) === tt);
   $('#bbplay', b).innerHTML = '<i class=ic-play></i>' + (rs ? (rs.s ? `Resume S${rs.s} E${rs.e}` : 'Resume') : 'Play');
+  if (rs) warmVod($('#bbplay', b), () => cwReq(rs,tt));
   $('#bbplay', b).onclick = () => rs ? watch(cwReq(rs, tt)) : openTitle(type, m.id, true);
   $('#bbinfo', b).onclick = () => openTitle(type, m.id);
 }

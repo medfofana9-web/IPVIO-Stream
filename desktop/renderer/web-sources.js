@@ -91,9 +91,11 @@ const WebSources = (() => {
     back.onclick=closePlayer;
     // Sources opens over the playing title; it keeps playing until another source is picked
     pick.onclick=()=>sources({...item.req,start:Math.round(a.position*1000)});
-    next.disabled=item.idx+1>=item.list.length;
+    const refreshNext=()=>{ next.disabled=item.idx+1>=item.list.length; };
+    refreshNext();
     const advance=()=>{
       if(active!==a)return;
+      refreshNext();
       if(next.disabled){ if(typeof GUEST!=='undefined'&&GUEST){closePlayer();toast('This one is not available right now. Try another title.',3200);return;} pick.onclick();return;}
       const idx=item.idx+1;
       play({...item,idx,url:item.list[idx].url,start:Math.round(a.position*1000)});
@@ -122,8 +124,9 @@ const WebSources = (() => {
     };
     window.addEventListener('message',a.handler);
     a.timer=setInterval(()=>{
-      // A player that never answers within 25 s (blocked, empty or stuck loading) hands over to the next one
-      if(name!=='Videasy' && !heard && !document.hidden && performance.now()-t>25000){heard=true;error();return;}
+      refreshNext();
+      // Allow slower players to finish once they signal play. Avoid switching a paused video.
+      if(name!=='Videasy' && !heard && !document.hidden && performance.now()-t>(next.disabled?25000:10000)){heard=true;error();return;}
       if(document.hidden||paused||!started){latest=performance.now();return;}
       if(performance.now()-latest>30000 && !next.disabled)error();
     },2000);
