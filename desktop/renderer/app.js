@@ -1707,10 +1707,18 @@ const LEAGUES = [
   ['nba', 'NBA', 'basketball/nba'], ['wnba', 'WNBA', 'basketball/wnba'], ['nfl', 'NFL', 'football/nfl'],
   ['epl', 'Premier League', 'soccer/eng.1'], ['ucl', 'Champions League', 'soccer/uefa.champions'], ['laliga', 'La Liga', 'soccer/esp.1'],
   ['bund', 'Bundesliga', 'soccer/ger.1'], ['seriea', 'Serie A', 'soccer/ita.1'], ['ligue1', 'Ligue 1', 'soccer/fra.1'],
-  ['uel', 'Europa League', 'soccer/uefa.europa'], ['mls', 'MLS', 'soccer/usa.1'], ['boxing', 'Boxing', 'boxing/feed']
+  ['uel', 'Europa League', 'soccer/uefa.europa'], ['mls', 'MLS', 'soccer/usa.1'],
+  // Same leagues as the TV app (Dec 2026): PSV, Benfica, Celtic, Galatasaray, Club America and the cups were missing here
+  ['uecl', 'Conference League', 'soccer/uefa.europa.conf'], ['ned', 'Eredivisie', 'soccer/ned.1'], ['por', 'Liga Portugal', 'soccer/por.1'],
+  ['sco', 'Scottish Premiership', 'soccer/sco.1'], ['tur', 'Süper Lig', 'soccer/tur.1'], ['bel', 'Belgian Pro League', 'soccer/bel.1'],
+  ['champ', 'Championship', 'soccer/eng.2'], ['facup', 'FA Cup', 'soccer/eng.fa'], ['eflcup', 'Carabao Cup', 'soccer/eng.league_cup'],
+  ['cdr', 'Copa del Rey', 'soccer/esp.copa_del_rey'], ['coppa', 'Coppa Italia', 'soccer/ita.coppa_italia'], ['pokal', 'DFB-Pokal', 'soccer/ger.dfb_pokal'],
+  ['cdf', 'Coupe de France', 'soccer/fra.coupe_de_france'], ['mex', 'Liga MX', 'soccer/mex.1'], ['ksa', 'Saudi Pro League', 'soccer/ksa.1'],
+  ['bra', 'Brasileirão', 'soccer/bra.1'], ['arg', 'Liga Profesional', 'soccer/arg.1'], ['nwsl', 'NWSL', 'soccer/usa.nwsl'],
+  ['boxing', 'Boxing', 'boxing/feed']
 ];
 const SPORT_TABS = [['all', 'All'], ['basketball', 'Basketball'], ['soccer', 'Soccer'], ['nfl', 'NFL'], ['boxing', 'Boxing']];
-const sportForLeague = l => l[2].startsWith('basketball/') ? 'basketball' : l[2].startsWith('soccer/') ? 'soccer' : l[2] === 'football/nfl' ? 'nfl' : l[2] === 'boxing/feed' ? 'boxing' : '';
+const sportForLeague = l => l[2].startsWith('basketball/') ? 'basketball' : l[2].startsWith('soccer/') ? 'soccer' : l[2].startsWith('football/') ? 'nfl' : l[2] === 'boxing/feed' ? 'boxing' : '';
 const leaguesForSport = sport => LEAGUES.filter(l => sport === 'all' || sportForLeague(l) === sport);
 const normalizeSportPick = pick => SPORT_TABS.some(([k]) => k === pick) ? pick : sportForLeague(LEAGUES.find(l => l[0] === pick) || ['', '', '']) || (pick === 'ncaaf' ? 'nfl' : 'all');
 let sportPick = normalizeSportPick(store.get('sport', 'all'));
