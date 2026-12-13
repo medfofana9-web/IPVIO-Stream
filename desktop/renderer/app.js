@@ -204,8 +204,6 @@ function readProfile(files) {
   // Synced with the TVs: pinned Sports channels and "Share what I'm watching"
   const pins = strOf(files, 'fof_sport', 'pins'); acct.sportPins = pins == null ? null : pins.split('\n').filter(Boolean);
   const sh = files && files.fof_share && files.fof_share.watching; acct.shareW = sh && sh[0] === 'b' ? !!sh[1] : null;
-  // Calendar "Following": shows picked there (none picked yet = My List) and favorite teams (same store as the TV's Sports)
-  const cs = strOf(files, 'fof_calendar', 'shows'); acct.calShows = cs == null ? null : cs.split('\n').filter(Boolean);
   acct.favTeams = (strOf(files, 'ipvio_sportfavs', 'k') || '').split('|').filter(Boolean);
   acct.searches = (strOf(files, 'fof_search', 'hist') || strOf(files, 'ipvio_settings', 'search_hist') || '').split('\n').filter(Boolean);
   acct.teamInfo = {}; (strOf(files, 'ipvio_sporthub', 't') || '').split('\n').forEach(l => { const x = l.split('\t'); if (x.length >= 6) acct.teamInfo[x[0]] = { name: x[1], short: x[2], logo: x[3], path: x[4], id: x[5] }; });
@@ -504,7 +502,6 @@ const ICONS = {
   movies: '<svg viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M6 3h12a3 3 0 0 1 3 3v12a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3zm-.5 3.5v2h2v-2zm0 4.5v2h2v-2zm0 4.5v2h2v-2zm11-9v2h2v-2zm0 4.5v2h2v-2zm0 4.5v2h2v-2z"/></svg>',
   sports: '<svg viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm-1 2.1a8 8 0 0 0-4.3 1.8A9.9 9.9 0 0 1 9 11h2zm2 0V11h2a9.9 9.9 0 0 1 2.3-5.1A8 8 0 0 0 13 4.1zM18.7 7.3A7.9 7.9 0 0 0 17 11h2.9a8 8 0 0 0-1.2-3.7zM5.3 7.3A8 8 0 0 0 4.1 11H7a7.9 7.9 0 0 0-1.7-3.7zM4.1 13a8 8 0 0 0 1.2 3.7A7.9 7.9 0 0 0 7 13zm2.6 5.1A8 8 0 0 0 11 19.9V13H9a9.9 9.9 0 0 1-2.3 5.1zM13 19.9a8 8 0 0 0 4.3-1.8A9.9 9.9 0 0 1 15 13h-2zm5.7-3.2a8 8 0 0 0 1.2-3.7H17a7.9 7.9 0 0 0 1.7 3.7z"/></svg>',
   mylist: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 2.5h10A2.5 2.5 0 0 1 19.5 5v15.6c0 .8-.9 1.3-1.6.8L12 17.3l-5.9 4.1c-.7.5-1.6 0-1.6-.8V5A2.5 2.5 0 0 1 7 2.5z"/></svg>',
-  calendar: '<svg viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M7 2.5a1 1 0 0 1 1 1V5h8V3.5a1 1 0 1 1 2 0V5h.5A2.5 2.5 0 0 1 21 7.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18.5v-11A2.5 2.5 0 0 1 5.5 5H6V3.5a1 1 0 0 1 1-1zM5 10v8.5c0 .3.2.5.5.5h13c.3 0 .5-.2.5-.5V10z"/></svg>',
   live: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="2.4" fill="currentColor" stroke="none"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19.1 4.9a10 10 0 0 1 0 14.2M4.9 19.1a10 10 0 0 1 0-14.2"/></svg>',
   library: '<svg viewBox="0 0 24 24" fill="currentColor"><rect x="3" y="9" width="18" height="12" rx="2.6"/><rect x="5" y="5.5" width="14" height="2" rx="1"/><rect x="7" y="2.5" width="10" height="1.8" rx=".9"/></svg>',
   downloads: '<svg viewBox="0 0 24 24" fill="currentColor"><path fill-rule="evenodd" d="M12 2a10 10 0 1 1 0 20 10 10 0 0 1 0-20zm1 5.5a1 1 0 1 0-2 0v6.1l-2.3-2.3a1 1 0 0 0-1.4 1.4l4 4a1 1 0 0 0 1.4 0l4-4a1 1 0 0 0-1.4-1.4L13 13.6z"/></svg>'
@@ -569,11 +566,11 @@ function warmVod(card, request) {
 }
 const HERE = NATIVE ? 'iPhone' : WEB ? 'phone' : 'Mac';
 const DL = window.fof && window.fof.downloads;
-const NAV = [['search', 'Search'], ['home', 'Home'], ['shows', 'TV Shows'], ['movies', 'Movies'], ['sports', 'Sports'], ['calendar', 'Calendar'], ['live', 'Live TV'], ['mylist', 'My List'], ['library', 'Library'], ...(DL ? [['downloads', 'Downloads']] : [])];
+const NAV = [['search', 'Search'], ['home', 'Home'], ['shows', 'TV Shows'], ['movies', 'Movies'], ['sports', 'Sports'], ['live', 'Live TV'], ['mylist', 'My List'], ['library', 'Library'], ...(DL ? [['downloads', 'Downloads']] : [])];
 let current = 'home';
 const navStack = [];
 
-const GUEST_HIDE = ['calendar', 'live', 'mylist', 'library', 'downloads'];
+const GUEST_HIDE = ['live', 'mylist', 'library', 'downloads'];
 function renderShell(tab) {
   document.body.classList.toggle('noScores',!!store.get('hideScores:'+acct.profile?.id,false));
   const p = acct.profile;
@@ -605,7 +602,6 @@ function go(tab, arg) {
   else if (tab === 'shows') renderCategory(pg, 'series');
   else if (tab === 'live') renderLive(pg);
   else if (tab === 'sports') renderSports(pg);
-  else if (tab === 'calendar') renderCalendar(pg);
   else if (tab === 'mylist') renderMyList(pg);
   else if (tab === 'search') renderSearch(pg);
   else if (tab === 'downloads') renderDownloads(pg);
@@ -617,12 +613,12 @@ function go(tab, arg) {
 // Provider category names often carry emoji ("USA | Sports ⚽"): shown without them, the name itself is unchanged
 const noEmoji = s => String(s || '').replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '').replace(/\s{2,}/g, ' ').trim();
 // Phones keep five tabs (Home, Sports, Live TV, Library, Search); Library holds the rest, like the Apple TV app
-const LIB_TABS = ['movies', 'shows', 'mylist', 'calendar', 'downloads', 'devices', 'health'];
+const LIB_TABS = ['movies', 'shows', 'mylist', 'downloads', 'devices', 'health'];
 function renderLibrary(pg) {
   const row = (k, l, sub) => `<button class="lrow" data-k="${k}"><span class="li">${ICONS[k] || ''}</span><span class="lt"><b>${l}</b>${sub ? `<small>${sub}</small>` : ''}</span><i class=ic-chevr></i></button>`;
   const p = acct.profile || {};
   pg.innerHTML = `<div class="lib"><h1>Library</h1>
-    <div class="lgrp">${row('movies', 'Movies')}${row('shows', 'TV Shows')}${row('mylist', 'My List', acct.mylist.length ? acct.mylist.length + ' saved' : '')}${row('calendar', 'Calendar')}${DL ? row('downloads', 'Downloads') : ''}${row('devices', 'Your devices', 'Manage account access')}${row('health', 'Playback health', 'Local performance information')}</div>
+    <div class="lgrp">${row('movies', 'Movies')}${row('shows', 'TV Shows')}${row('mylist', 'My List', acct.mylist.length ? acct.mylist.length + ' saved' : '')}${DL ? row('downloads', 'Downloads') : ''}${row('devices', 'Your devices', 'Manage account access')}${row('health', 'Playback health', 'Local performance information')}</div>
     <div class="lgrp"><button class="lrow" id="lshare"><span class="li"><i class=ic-eye></i></span><span class="lt"><b>Share what I watch</b><small>${sharing() ? 'On · other profiles can see it' : 'Off'}</small></span><span class="sw ${sharing() ? 'on' : ''}"><i></i></span></button>
     <button class="lrow" id="lwho"><span class="li av">${avatarHtml(p, 0)}</span><span class="lt"><b>${esc(p.name || 'Profile')}</b><small>Switch profile</small></span><i class=ic-chevr></i></button></div></div>`;
   pg.querySelectorAll('.lrow[data-k]').forEach(b => b.onclick = () => go(b.dataset.k));
@@ -2513,10 +2509,9 @@ async function watchGame(g, playing = null, checked = null) {
   }
   bg.querySelectorAll('.src').forEach(el => el.onclick = () => { const i = +el.dataset.i; const same=list[i].url===currentUrl(); close(); if(same)return; if (GUEST) return guestGame(g, list, i); if (castTV) store.set('castGame', g.id); playGame(g, list, i); });
   // Follow a team (its games first, a score bar while you watch something else, a notification when they start),
-  // Add to Calendar for later games, and a second game in the corner of the player
   const tools = document.createElement('div'); tools.className = 'gtools';
   const teamBtn = t => `<button class="btn" data-team="${esc(teamKey(g, t))}">${followed(teamKey(g, t)) ? '<i class=ic-star></i>Following ' : '<i class=ic-staro></i>Follow '}${esc(t.short)}</button>`;
-  tools.innerHTML = teamBtn(g.away) + teamBtn(g.home) + (g.state === 'pre' ? '<button class="btn" data-cal="1"><i class=ic-cal></i>Add to Calendar</button>' : '') +
+  tools.innerHTML = teamBtn(g.away) + teamBtn(g.home) +
     `<button class="btn" data-sco="1">Score in player: ${scoreOverlayOn() ? 'On' : 'Off'}</button>`;
   tools.querySelector('[data-sco]').onclick = ev => { store.set('scoreOverlay', !scoreOverlayOn()); ev.currentTarget.textContent = 'Score in player: ' + (scoreOverlayOn() ? 'On' : 'Off'); };
   $('.sheet', bg).appendChild(tools);
@@ -2548,11 +2543,6 @@ async function watchGame(g, playing = null, checked = null) {
   }
   addBackupPicker(g, $('.sheet', bg), close, !list.length);
   tools.querySelectorAll('[data-team]').forEach(b => b.onclick = () => { toggleFollow(b.dataset.team); close(); watchGame(g,playing); });
-  const cal = tools.querySelector('[data-cal]');
-  if (cal) cal.onclick = () => {
-    const t = new Date(g.date), e = new Date(t.getTime() + 3 * 3600 * 1000), f = d => d.toISOString().replace(/[-:]|\.\d{3}/g, '');
-    window.open(`https://calendar.google.com/calendar/render?action=TEMPLATE&text=${encodeURIComponent(g.away.short + ' at ' + g.home.short)}&dates=${f(t)}/${f(e)}&details=${encodeURIComponent(g.league + (g.nets.length ? ' · On ' + g.nets.join(', ') : '') + ' · Watch in Fof TV')}`);
-  };
   if (cur && cur.live && !$('#player').classList.contains('hidden') && list.length) {
     bg.querySelectorAll('.src').forEach(el => {
       if(el.getAttribute('aria-current')==='true')return;
@@ -2564,12 +2554,12 @@ async function watchGame(g, playing = null, checked = null) {
 }
 
 // ------------------------------------------------------------------ game day: followed teams, score bar, notifications
-// Followed teams: the account's favorite teams (synced with the TVs and the Calendar)
+// Followed teams: the account's favorite teams (synced with the TVs)
 const teamKey = (g, t) => favKey(t.name);
 const followed = k => (acct.favTeams || []).includes(k);
 function toggleFollow(k) {
   const was = followed(k);
-  followTeam(k, null).then(() => { cal.data = null; pollTeams(); });
+  followTeam(k, null).then(() => { pollTeams(); });
   acct.favTeams = was ? (acct.favTeams || []).filter(x => x !== k) : (acct.favTeams || []).concat(k);
   toast(was ? 'Unfollowed' : 'Following – you get a notification when their games start', 2400);
 }
@@ -3673,84 +3663,8 @@ async function start() {
 }
 start();
 
-// ------------------------------------------------------------------ Calendar (same as the TV): your shows' new episodes
-// (My List, dates from the catalog), and big games of the next 7 days on national TV. Month, week or list.
-const cal = { tab: 0, filter: 0, view: 2, day: null, data: null };
-const dkey = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-async function calData() {
-  if (cal.data && Date.now() - cal.data.t < 30 * 60 * 1000) return cal.data.l;
-  const out = [];
-  const ids = [...new Set((acct.calShows || acct.mylist).map(ttOf).filter(Boolean))].slice(0, 40);
-  const favs = new Set(acct.favTeams || []);
-  const from = Date.now() - 45 * 864e5, to = Date.now() + 75 * 864e5;
-  await Promise.all(ids.map(async tt => {
-    const m = await metaOf('series', tt);
-    if (!m || !m.videos) {   // a followed movie: its release date
-      const mv = await metaOf('movie', tt); if (!mv) return;
-      (cal.kind = cal.kind || {})[tt] = 'movie';
-      const t = Date.parse(mv.released || ''); if (!(t > from && t < to + 300 * 864e5)) return;
-      out.push({ day: dkey(new Date(t)), t, kind: 1, title: mv.name, sub: 'Movie · out ' + new Date(t).toLocaleDateString([], { month: 'short', day: 'numeric' }), img: mv.background || mv.poster, open: () => openTitle('movie', mv.id) });
-      return;
-    }
-    for (const v of m.videos) {
-      const t = Date.parse(v.released || ''); if (!(t > from && t < to) || !v.season) continue;
-      out.push({ day: dkey(new Date(t)), t, kind: 0, title: m.name, sub: 'S' + v.season + ' · E' + v.episode, img: v.thumbnail || m.background, open: () => openTitle('series', m.id) });
-    }
-  }));
-  const days = [...Array(7)].map((_, i) => { const d = new Date(Date.now() + i * 864e5); return d.getFullYear() + String(d.getMonth() + 1).padStart(2, '0') + String(d.getDate()).padStart(2, '0'); });
-  const lgs = favs.size ? LEAGUES : [];
-  await Promise.all(lgs.flatMap(l => days.map(async ds => {
-    const j = await getJson(`https://site.api.espn.com/apis/site/v2/sports/${l[2]}/scoreboard?dates=${ds}`, 30 * 60 * 1000).catch(() => null);
-    for (const e of (j && j.events) || []) {
-      const c = (e.competitions || [])[0] || {}; const nets = (c.broadcasts || []).flatMap(b => b.names || []);
-      const side = h => ((c.competitors || []).find(k => k.homeAway === h) || {}).team || {};
-      const a = side('away'), hm = side('home'), t = Date.parse(e.date);
-      const fav = favs.has(favKey(a.displayName)) || favs.has(favKey(hm.displayName));
-      if (!fav) continue;   // only games of teams you follow (same as the TV)
-      out.push({ day: dkey(new Date(t)), t, kind: 2, fav, title: (a.shortDisplayName || '') + ' at ' + (hm.shortDisplayName || ''), sub: l[1] + (nets.length ? ' · ' + nets.join(' · ') : ''),
-        colors: ['#' + (a.color || '2a3142'), '#' + (hm.color || '2a3142')], open: () => go('sports') });
-    }
-  })));
-  out.sort((x, y) => x.t - y.t);
-  cal.data = { t: Date.now(), l: out };
-  return out;
-}
+// Shared sports favorites and onboarding team directory
 const favKey = s => String(s || '').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/ß/g, 'ss').replace(/[^a-z0-9 ]/g, ' ').replace(/\s+/g, ' ').trim();
-const teamCase = k => k.replace(/\b\w/g, c => c.toUpperCase());
-function calFollowShows() { return [...new Set((acct.calShows || acct.mylist).filter(id => ttOf(id)))]; }
-function followRailHtml() {
-  const teams = acct.favTeams || [], shows = calFollowShows();
-  const ini = n => esc(String(n).replace(/[^A-Za-z0-9 ]/g, '').split(' ').filter(Boolean).map(w => w[0]).join('').slice(0, 2).toUpperCase());
-  const col = n => ['#1D428A', '#C8102E', '#2E9D5B', '#F08C2B', '#7C4DFF', '#00A3A3', '#552583'][[...String(n)].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 0) % 7];
-  const isMovie = id => { const c = (acct.catItems || {})[id]; return (c && c.s === false) || ((cal.kind || {})[ttOf(id)] === 'movie'); };
-  const sh = shows.filter(id => !isMovie(id)), mv = shows.filter(isMovie);
-  const tRow = k => { const t = (acct.teamInfo || {})[k], nm = t ? t.name : teamCase(k); return `<div class="fr" title="${esc(nm)}"><i style="background:${col(nm)}">${t && t.logo ? `<img src="${esc(t.logo)}" onerror="this.remove()">` : ini(nm)}</i><b>${esc(nm)}</b><button class="fx" data-ut="${esc(k)}" title="Unfollow"><i class=ic-x></i></button></div>`; };
-  const sRow = id => { const tt = ttOf(id), c = (acct.catItems || {})[id], nm = (c && c.t) || (cal.names && cal.names[tt]) || 'Show'; return `<div class="fr s" title="${esc(nm)}"><i style="background:${col(nm)}"><img src="${esc(posterOfId(tt))}" onerror="this.remove()"></i><b data-nm="${esc(tt)}">${esc(nm)}</b><button class="fx" data-us="${esc(id)}" title="Unfollow"><i class=ic-x></i></button></div>`; };
-  return `<aside class="frail"><h3>Following</h3><button class="fadd fadd1">+ Follow</button><div class="fh">TEAMS</div>${teams.length ? teams.map(tRow).join('') : '<div class="fn">No teams yet</div>'}<div class="fh">SHOWS</div>${sh.length ? sh.map(sRow).join('') : '<div class="fn">No shows yet</div>'}<div class="fh">MOVIES</div>${mv.length ? mv.map(sRow).join('') : '<div class="fn">No movies yet</div>'}<button class="fadd">+ Follow a team, show or movie</button></aside>`;
-}
-function followRailWire(box, changed) {
-  box.querySelectorAll('[data-nm]').forEach(async el => { if (el.textContent !== 'Show') return; const m = (await metaOf('series', el.dataset.nm)) || (await metaOf('movie', el.dataset.nm)); if (m) { (cal.names = cal.names || {})[el.dataset.nm] = m.name; el.textContent = m.name; el.parentNode.title = m.name; } });
-  box.querySelectorAll('[data-ut]').forEach(b => b.onclick = e => { e.stopPropagation(); followTeam(b.dataset.ut, null).then(changed); });
-  box.querySelectorAll('[data-us]').forEach(b => b.onclick = e => { e.stopPropagation(); followShow(b.dataset.us, null).then(changed); });
-  box.querySelectorAll('.fadd').forEach(b => b.onclick = () => followPicker(changed));
-}
-function followShow(id, meta) {
-  const on = !calFollowShows().includes(id);
-  return saveProfile(files => {
-    const raw = strOf(files, 'fof_calendar', 'shows');
-    let l = raw == null ? (strOf(files, 'ipvio_lib', 'watch') || '').split('\n').filter(x => ttOf(x)) : raw.split('\n').filter(Boolean);
-    l = l.filter(x => x !== id); if (on) l.push(id);
-    setStr(files, 'fof_calendar', 'shows', l.join('\n'));
-    if (on) {   // a followed show is a favorite everywhere (same list as the TV's Favorites)
-      const fv = (strOf(files, 'ipvio_lib', 'favs') || '').split('\n').filter(Boolean);
-      if (!fv.includes(id)) { setStr(files, 'ipvio_lib', 'favs', [id, ...fv].join('\n')); editMark(files, 'ipvio_lib', 'favs_edits', id, true); }
-    }
-    if (on && meta) {   // so the TV knows the title too
-      let a = []; try { a = JSON.parse(strOf(files, 'fof_catalog_items', 'a') || '[]'); } catch (e) {}
-      if (!a.some(o => o.i === id)) { a.unshift({ i: id, t: meta.name, s: meta.type !== 'movie', p: meta.poster || '' }); setStr(files, 'fof_catalog_items', 'a', JSON.stringify(a.slice(0, 400))); }
-    }
-  }).then(ok => { if (!ok) toast('Could not save to your account.'); return on; });
-}
 function followTeam(key, t) {
   const on = !(acct.favTeams || []).includes(key);
   return saveProfile(files => {
@@ -3763,7 +3677,7 @@ function followTeam(key, t) {
   }).then(ok => { if (!ok) toast('Could not save to your account.'); return on; });
 }
 async function allTeams() {
-  if (cal.teams) return cal.teams;
+  if (allTeams.cache) return allTeams.cache;
   // The main leagues ship with the app (teams.js): websites cannot read ESPN's team lists. Others are asked live.
   const built = typeof FOF_TEAMS !== 'undefined' ? FOF_TEAMS : [];
   const have = new Set(built.map(t => t.path)), seenT = new Set();
@@ -3775,127 +3689,7 @@ async function allTeams() {
       out.push({ name: t.displayName, short: t.shortDisplayName || t.displayName, logo: ((t.logos || [])[0] || {}).href || '', path: l[2], id: String(t.id || ''), league: l[1] });
     }
   }));
-  return (cal.teams = out);
-}
-function followPicker(changed) {
-  const bg = document.createElement('div'); bg.className = 'sheet-bg'; let tab = 0, dirty = false, q = '', seq = 0;
-  bg.innerHTML = `<div class="sheet fpk"><button class="sx" title="Close"><i class=ic-x></i></button><h2>Follow a team, show or movie</h2><div class="ftabs"><button data-t="0" class="on">Teams</button><button data-t="1">Shows</button><button data-t="2">Movies</button></div><input class="pinq" placeholder="Search teams" style="width:100%;padding:10px 14px;border-radius:10px;border:1px solid #333;background:#141a26;color:#fff;font-size:15px;margin:0 0 12px"><div class="chlist"><div class="sub">Loading…</div></div></div>`;
-  document.body.appendChild(bg);
-  const close = () => { bg.remove(); if (dirty) changed(); };
-  bg.onclick = e => { if (e.target === bg || e.target.closest('.sx')) close(); };
-  const row = (img, nm, sub, on, i) => `<div class="src" data-i="${i}">${img ? `<img loading="lazy" src="${esc(img)}" onerror="this.style.visibility='hidden'">` : ''}<div class="nm2"><b>${esc(nm)}</b>${sub ? `<small>${esc(sub)}</small>` : ''}</div><span class="st${on ? ' on' : ''}">${on ? '<i class=ic-check></i>Following' : '<i class=ic-plus></i>Follow'}</span></div>`;
-  const draw = async () => {
-    const my = ++seq, list = $('.chlist', bg);
-    let l;
-    if (tab === 0) {
-      const all = await allTeams(); if (my !== seq) return;
-      const n = q.toLowerCase(); l = (n ? all.filter(t => t.name.toLowerCase().includes(n) || t.league.toLowerCase().includes(n)) : all).slice(0, 120);
-      list.innerHTML = l.map((t, i) => row(t.logo, t.name, t.league, (acct.favTeams || []).includes(favKey(t.name)), i)).join('') || '<div class="sub">No teams match.</div>';
-    } else {
-      const ty = tab === 1 ? 'series' : 'movie';
-      if (q.length > 1) { const j = await getJson(`${CM}/catalog/${ty}/top/search=${encodeURIComponent(q)}.json`, 3600 * 1000).catch(() => null); if (my !== seq) return; l = ((j && j.metas) || []).slice(0, 40).map(m => ({ id: 'stremio:' + m.id, meta: Object.assign({ type: ty }, m) })); }
-      else if (tab === 1) l = await Promise.all(acct.mylist.filter(id => ttOf(id)).slice(0, 60).map(async id => ({ id, meta: await metaOf('series', ttOf(id)) }))).then(a => a.filter(x => x.meta && x.meta.type !== 'movie'));
-      else { const j = await getJson(`${CM}/catalog/movie/top.json`, 6 * 3600 * 1000).catch(() => null); if (my !== seq) return; l = ((j && j.metas) || []).slice(0, 40).map(m => ({ id: 'stremio:' + m.id, meta: Object.assign({ type: 'movie' }, m) })); }
-      if (my !== seq) return;
-      const fs = calFollowShows();
-      list.innerHTML = l.map((x, i) => row(x.meta.poster, x.meta.name, x.meta.releaseInfo || '', fs.includes(x.id), i)).join('') || '<div class="sub">Type a show name to search.</div>';
-    }
-    list.querySelectorAll('.src').forEach(el => el.onclick = async () => {
-      const x = l[+el.dataset.i]; dirty = true;
-      const on = tab === 0 ? await followTeam(favKey(x.name), x) : await followShow(x.id, x.meta);
-      const st = $('.st', el); st.className = 'st' + (on ? ' on' : ''); st.innerHTML = on ? '<i class=ic-check></i>Following' : '<i class=ic-plus></i>Follow';
-    });
-  };
-  bg.querySelectorAll('[data-t]').forEach(b => b.onclick = () => { tab = +b.dataset.t; bg.querySelectorAll('[data-t]').forEach(x => x.classList.toggle('on', x === b)); $('.pinq', bg).placeholder = ['Search teams', 'Search shows', 'Search movies'][tab]; draw(); });
-  let tm; $('.pinq', bg).oninput = e => { q = e.target.value.trim(); clearTimeout(tm); tm = setTimeout(draw, 250); };
-  draw();
-}
-function calCard(e) {
-  const tm = e.kind === 2 ? new Date(e.t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '';
-  const bg = e.kind === 2 ? `background:linear-gradient(90deg,${e.colors[0]},${e.colors[1]})` : (e.img ? `background:#1a2030 url('${esc(e.img)}') center/cover` : 'background:#1a2030');
-  return `<div class="calcard" tabindex="0" style="${bg}">${tm ? `<span class="calt">${tm}</span>` : ''}<div class="calb"><b>${esc(e.title)}</b><small>${esc(e.sub)}</small></div></div>`;
-}
-async function renderCalendar(pg) {
-  if (!$('#calstyle')) { const st = document.createElement('style'); st.id = 'calstyle'; st.textContent = `
-.calp{padding:40px 56px 60px}.calp h1{font-size:40px;margin:0}.calp .tz{color:#999;font-size:15px;margin-left:12px}
-.calbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:18px 0 10px}.calbar button{padding:8px 16px;border-radius:20px;background:#1a2030;color:#ccc;font-weight:600;font-size:15px}
-.calbar button.on{background:#fff;color:#000}.calbar .v.on{background:#4d8bff;color:#fff}.calbar .sp{flex:1}
-.calrow{display:flex;gap:14px;overflow-x:auto;padding:6px 0 14px;scrollbar-width:none}.calrow::-webkit-scrollbar{display:none}
-.calcard{flex:none;width:280px;aspect-ratio:16/9;border-radius:12px;position:relative;overflow:hidden;cursor:pointer;outline:3px solid transparent}.calcard:hover,.calcard:focus{outline-color:#fff}
-.calcard:after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,transparent 40%,#000d)}.calb{position:absolute;left:12px;right:12px;bottom:10px;z-index:1}
-.calb b{display:block;font-size:17px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.calb small{color:#ddd;font-size:12px}.calt{position:absolute;left:10px;top:8px;z-index:1;background:#0009;border-radius:5px;padding:2px 7px;font-size:12px;font-weight:800}
-.calh{font-size:22px;font-weight:800;margin:14px 0 6px}.calh small{color:#999;font-size:14px;font-weight:500;margin-left:8px}
-.calgrid{display:grid;grid-template-columns:repeat(7,1fr);gap:8px}.calgrid .dn{color:#999;font-size:12px}
-.calday{height:76px;border-radius:10px;background:#151a25 center/cover;position:relative;cursor:pointer;outline:3px solid transparent;overflow:hidden}.calday.sel{outline-color:#4d8bff}.calday:hover{outline-color:#fff}
-.calday:after{content:'';position:absolute;inset:0;background:linear-gradient(180deg,#0006,#000b)}.calday .n{position:absolute;left:8px;top:4px;font-weight:800;z-index:1}.calday .f{opacity:.4}
-.calday .x{position:absolute;left:8px;right:8px;bottom:5px;z-index:1;font-size:12px;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.calwrap{display:grid;grid-template-columns:270px minmax(0,1fr);gap:34px;align-items:start}
-.frail{position:sticky;top:20px;background:#0f1218cc;border-radius:16px;padding:18px 12px}.frail h3{font-size:22px;margin:0 0 4px 8px}
-.frail .fh{color:#8a8f99;font-size:11px;font-weight:800;letter-spacing:1.6px;margin:16px 8px 4px}.frail .fn{color:#777;font-size:13px;margin:0 8px}
-.fr{display:flex;align-items:center;gap:10px;padding:6px 8px;border-radius:10px;cursor:pointer;position:relative}.fr:hover{background:#ffffff14}
-.fr i{width:30px;height:30px;flex:none;border-radius:50%;display:flex;align-items:center;justify-content:center;overflow:hidden;font-style:normal;font-size:11px;font-weight:900}.fr i img{width:24px;height:24px;object-fit:contain}
-.fr.s i{border-radius:6px;width:24px;height:34px}.fr.s i img{width:24px;height:34px;object-fit:cover}
-.fr b{flex:1;min-width:0;font-size:14px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fr .fx{opacity:0;border:0;background:none;color:#999;cursor:pointer;font-size:15px}.fr:hover .fx{opacity:1}
-.fadd{width:100%;margin-top:14px;padding:10px;border-radius:12px;border:1px dashed #ffffff33;background:none;color:#aaa;font-size:14px;cursor:pointer}.fadd:hover{background:#fff;color:#000}
-.fadd1{display:none}.calday.fv:before{content:'';position:absolute;right:7px;top:7px;width:8px;height:8px;border-radius:50%;background:#ffd34d;z-index:2}
-.fpk .ftabs{display:flex;gap:8px;margin:6px 0 10px}.fpk .ftabs button{padding:8px 16px;border-radius:20px;background:#1a2030;color:#ccc;font-weight:600;border:0;cursor:pointer}.fpk .ftabs button.on{background:#fff;color:#000}
-.fpk .src .st{margin-left:auto;font-size:13px;font-weight:700;color:#aaa;flex:none}.fpk .src .st.on{color:#7be39a}
-@media (max-width: 820px){.calwrap{display:block}.frail{position:static;display:flex;align-items:center;gap:8px;overflow-x:auto;padding:8px 10px;margin:0 0 4px;scrollbar-width:none}.frail::-webkit-scrollbar{display:none}
-.frail h3,.frail .fh,.frail .fn{display:none}.fr{flex:none;background:#1a2030;border-radius:20px;padding:4px 12px 4px 4px}.fr b{max-width:120px}.fr .fx{display:none}.fadd{flex:none;width:auto;margin:0;padding:7px 14px;border-radius:20px}.fadd:last-child{display:none}.fadd1{display:block;background:#fff;color:#000;border:0;font-weight:700}}
-@media (max-width: 820px){.calp{padding:20px 14px 30px}.calp h1{font-size:30px}.calday{height:54px}.calday .x{display:none}.calcard{width:220px}}`; document.head.appendChild(st); }
-  if (!cal.day) cal.day = new Date();
-  pg.innerHTML = '<div class="calp"><div style="display:flex;align-items:baseline"><h1>Calendar</h1><span class="tz">Times in your time zone</span></div><div id="calbody"><div class="spin"></div></div></div>';
-  const all = await calData();
-  if (current !== 'calendar' || !$('#calbody')) return;
-  const draw = () => {
-    const list = all.filter(e => cal.filter === 0 || (cal.filter === 1 && e.kind !== 2) || (cal.filter === 2 && e.kind === 2));
-    const today = dkey(new Date()), sel = dkey(cal.day);
-    const btn = (k, i, t, cls = '') => `<button data-${k}="${i}" class="${cls}${cal[k] === i ? ' on' : ''}">${t}</button>`;
-    let h = `<div class="calbar">${['My calendar', 'Airing today', 'Following'].map((t, i) => btn('tab', i, t)).join('')}<span class="sp"></span>${cal.tab === 0 ? ['List', 'Week', 'Month'].map((t, i) => btn('view', i, t, 'v')).join('') : ''}</div>`;
-    if (cal.tab !== 2) h += `<div class="calbar">${['All', 'Shows & movies', 'Sports'].map((t, i) => btn('filter', i, t)).join('')}</div>`;
-    const byDay = {}; list.forEach(e => (byDay[e.day] = byDay[e.day] || []).push(e));
-    const dayName = d => (dkey(d) === today ? 'Today · ' : '') + d.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' });
-    const rowOf = l => `<div class="calrow">${l.map(calCard).join('')}</div>`;
-    if (cal.tab === 1) h += `<div class="calh">Airing today</div>` + rowOf(byDay[today] || []) + ((byDay[today] || []).length ? '' : '<div class="empty">Nothing from your list or the big games today.</div>');
-    else if (cal.tab === 2) {
-      const next = {}; list.filter(e => e.kind !== 2 && e.day >= today).forEach(e => { if (!next[e.title]) next[e.title] = e; });
-      h += `<div class="calh">Coming up<small>${Object.keys(next).length} with a date</small></div>` + rowOf(Object.values(next));
-    } else if (cal.view === 0) {
-      Object.keys(byDay).filter(k => k >= today).sort().slice(0, 21).forEach(k => { h += `<div class="calh">${dayName(new Date(k + 'T12:00'))}<small>${byDay[k].length}</small></div>` + rowOf(byDay[k]); });
-    } else {
-      const sl = byDay[sel] || [];
-      h += `<div class="calh">${dayName(cal.day)}<small>${sl.length ? sl.length + ' on this day' : 'Nothing this day'}</small></div>` + (sl.length ? rowOf(sl) : '');
-      const d0 = new Date(cal.day); if (cal.view === 2) d0.setDate(1); d0.setDate(d0.getDate() - d0.getDay());
-      h += `<div class="calbar"><b style="font-size:18px">${cal.day.toLocaleDateString([], { month: 'long', year: 'numeric' })}</b><span class="sp"></span><button data-nav="-1">‹ Previous</button><button data-nav="0">Today</button><button data-nav="1">Next ›</button></div>`;
-      h += '<div class="calgrid">' + ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'].map(x => `<div class="dn">${x}</div>`).join('');
-      for (let i = 0; i < (cal.view === 1 ? 7 : 42); i++) {
-        const d = new Date(d0); d.setDate(d0.getDate() + i); const k = dkey(d), l = byDay[k] || [], f = l[0];
-        const bg = f ? (f.kind === 2 ? `background:linear-gradient(90deg,${f.colors[0]},${f.colors[1]})` : (f.img ? `background-image:url('${esc(f.img)}')` : '')) : '';
-        h += `<div class="calday${k === sel ? ' sel' : ''}${l.some(x => x.fav) ? ' fv' : ''}" data-d="${k}" style="${bg}"><span class="n${cal.view === 2 && d.getMonth() !== cal.day.getMonth() ? ' f' : ''}">${d.getDate()}</span>${f ? `<span class="x">${esc(f.title)}${l.length > 1 ? ' +' + (l.length - 1) : ''}</span>` : ''}</div>`;
-      }
-      h += '</div>';
-    }
-    const box = $('#calbody'); box.innerHTML = `<div class="calwrap">${followRailHtml()}<div class="calmain">${h}</div></div>`;
-    followRailWire(box, () => { cal.data = null; renderCalendar(pg); });
-    box.querySelectorAll('[data-tab]').forEach(b => b.onclick = () => { cal.tab = +b.dataset.tab; draw(); });
-    box.querySelectorAll('[data-view]').forEach(b => b.onclick = () => { cal.view = +b.dataset.view; draw(); });
-    box.querySelectorAll('[data-filter]').forEach(b => b.onclick = () => { cal.filter = +b.dataset.filter; draw(); });
-    box.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { cal.day = new Date(b.dataset.d + 'T12:00'); draw(); });
-    box.querySelectorAll('[data-nav]').forEach(b => b.onclick = () => {
-      const n = +b.dataset.nav, d = new Date(cal.day);
-      if (n === 0) cal.day = new Date(); else if (cal.view === 1) { d.setDate(d.getDate() + 7 * n); cal.day = d; } else { d.setDate(1); d.setMonth(d.getMonth() + n); cal.day = d; }
-      draw();
-    });
-    // Cards: the same order as drawn
-    const shown = [...box.querySelectorAll('.calcard')]; let i = 0;
-    const flat = [];
-    if (cal.tab === 1) flat.push(...(byDay[today] || []));
-    else if (cal.tab === 2) { const seen = {}; list.filter(e => e.kind === 0 && e.day >= today).forEach(e => { if (!seen[e.title]) { seen[e.title] = 1; flat.push(e); } }); }
-    else if (cal.view === 0) Object.keys(byDay).filter(k => k >= today).sort().slice(0, 21).forEach(k => flat.push(...byDay[k]));
-    else flat.push(...(byDay[sel] || []));
-    shown.forEach(el => { const e = flat[i++]; if (e) el.onclick = e.open; });
-  };
-  draw();
+  return (allTeams.cache = out);
 }
 
 // ------------------------------------------------------------------ Nuvio look (same as the TV): billboard and wide cards
@@ -4061,7 +3855,6 @@ body{--g1:#3a0b12;--g2:#161a2a;background:radial-gradient(ellipse 65% 75% at 82%
     chevl: `<path d="M15 4.5 7.5 12l7.5 7.5" ${S} stroke-width="2.6"/>`,
     chevr: `<path d="M9 4.5l7.5 7.5L9 19.5" ${S} stroke-width="2.6"/>`,
     lock: `<rect x="5" y="10.5" width="14" height="10.5" rx="2.8"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" ${S} stroke-width="2.2"/>`,
-    cal: '<path fill-rule="evenodd" d="M7 2.5a1 1 0 0 1 1 1V5h8V3.5a1 1 0 1 1 2 0V5h.5A2.5 2.5 0 0 1 21 7.5v11a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 18.5v-11A2.5 2.5 0 0 1 5.5 5H6V3.5a1 1 0 0 1 1-1zM5 10v8.5c0 .3.2.5.5.5h13c.3 0 .5-.2.5-.5V10z"/>',
     star: '<path d="M12 2.6l2.9 5.9 6.5.9-4.7 4.6 1.1 6.4L12 17.3l-5.8 3.1 1.1-6.4-4.7-4.6 6.5-.9z" stroke="#000" stroke-width="1.2" stroke-linejoin="round"/>',
     staro: `<path d="M12 3.4l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.6l-5.2 2.8 1-5.8-4.2-4.1 5.8-.8z" ${S} stroke-width="1.9"/>`,
     stop: '<rect x="6" y="6" width="12" height="12" rx="2.6"/>',
@@ -4274,7 +4067,7 @@ h1,h2,h3,.htitle,.bbt,.who h1{letter-spacing:-.022em!important}
   .rail .tabs a svg{display:block!important;width:24px!important;height:24px!important}
   .rail .tabs a span{display:block!important;font-size:10px!important}
   .rail .tabs a[data-k="search"]{order:99;padding:0!important}
-  .rail .tabs a[data-k="shows"],.rail .tabs a[data-k="movies"],.rail .tabs a[data-k="calendar"],.rail .tabs a[data-k="mylist"],.rail .tabs a[data-k="downloads"]{display:none!important}
+  .rail .tabs a[data-k="shows"],.rail .tabs a[data-k="movies"],.rail .tabs a[data-k="mylist"],.rail .tabs a[data-k="downloads"]{display:none!important}
   .rail .tabs a[data-k="library"]{display:flex!important}
   .rail .tabs a[data-k="search"] span{display:block!important}
   body::after{content:"";position:fixed;left:0;right:0;bottom:0;height:calc(110px + env(safe-area-inset-bottom));background:linear-gradient(0deg,rgba(0,0,0,.85),transparent);pointer-events:none;z-index:39}
