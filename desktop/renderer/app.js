@@ -508,7 +508,7 @@ const NAV = [['search', 'Search'], ['home', 'Home'], ['shows', 'TV Shows'], ['mo
 let current = 'home';
 const navStack = [];
 
-const GUEST_HIDE = ['sports', 'calendar', 'live', 'mylist', 'library', 'downloads'];
+const GUEST_HIDE = ['calendar', 'live', 'mylist', 'library', 'downloads'];
 function renderShell(tab) {
   const p = acct.profile;
   $('#app').innerHTML = `<div class="shell"><nav class="rail"><img class="mark" src="mark.png"><div class="tabs">
@@ -1013,7 +1013,7 @@ function lmSideWire(pg, lists) {
   draw('movie');
 }
 async function liveNowRow(el, valid) {
-  if (!el || GUEST) return;
+  if (!el) return;
   const lists = await Promise.all(leaguesForSport('all').map(l => scoreboard(l[2]).then(gs => (gs || []).map(g => Object.assign(g, { league: l[1] }))).catch(() => [])));
   if (!valid() || !el.isConnected) return;
   const seen = new Set(), live = lists.flat().filter(g => g.state === 'in' && g.home && g.away && !seen.has(g.id) && seen.add(g.id)).slice(0, 12);
@@ -1865,7 +1865,7 @@ async function renderSports(pg) {
   // Pins need the channel list: never hold the games back for it, draw again once it is there
   if (!live.loaded && acct.playlist && !renderSports.wait) { renderSports.wait = 1; loadLive().then(() => { renderSports.wait = 0; if (current === 'sports') renderSports(pg); }).catch(() => { renderSports.wait = 0; }); }
   const pins = pinList().map(p => ({ p, c: pinResolve(p) }));
-  const pinHtml = `<h3 class="spsec">Your Channels</h3>${pins.map((x, i) => `<div class="pinc" data-p="${i}" tabindex="0"><span class="pinlg" style="background:${pinCol(x.c ? x.c.name : x.p)}">${x.c && x.c.logo ? `<img src="${esc(x.c.logo)}" onerror="this.remove()">` : ''}<b>${esc(pinLabel(x.p, x.c))}</b></span><div class="pinnm"><b>${esc(pinLabel(x.p, x.c))}</b><small>${x.c ? esc(x.c.name) : live.loaded ? 'Not in your playlist' : 'Finding channel…'}</small></div><button class="pinx" title="Unpin"><i class=ic-x></i></button></div>`).join('')}<button class="pinadd">+ Pin a channel</button>`;
+  const pinHtml = GUEST ? "" : `<h3 class="spsec">Your Channels</h3>${pins.map((x, i) => `<div class="pinc" data-p="${i}" tabindex="0"><span class="pinlg" style="background:${pinCol(x.c ? x.c.name : x.p)}">${x.c && x.c.logo ? `<img src="${esc(x.c.logo)}" onerror="this.remove()">` : ''}<b>${esc(pinLabel(x.p, x.c))}</b></span><div class="pinnm"><b>${esc(pinLabel(x.p, x.c))}</b><small>${x.c ? esc(x.c.name) : live.loaded ? 'Not in your playlist' : 'Finding channel…'}</small></div><button class="pinx" title="Unpin"><i class=ic-x></i></button></div>`).join('')}<button class="pinadd">+ Pin a channel</button>`;
   const emptyBoxing = selectedSport === 'boxing' && !all.length ? '<div class="fof-state"><h2>No boxing matches found</h2><p>Refresh your TV guide or configure a boxing schedule feed.</p></div>' : '';
   const listHtml = emptyBoxing + groups.filter(([, l]) => l.length).map(([h, l]) => `<h3 class="spsec">${h === 'Live Now' ? '<i></i>' : ''}${h}<small>${l.length} ${l.length === 1 ? 'game' : 'games'}</small></h3>${l.map(g => { idx.push(g); return spCard(g, n++); }).join('')}`).join('') + pinHtml;
   if (!listHtml) { $('#sg').innerHTML = '<div class="fof-state"><h2>No games today</h2><p>Choose another league to see more upcoming games.</p></div>'; return; }
@@ -1896,7 +1896,7 @@ async function renderSports(pg) {
     };
     if (HOVER) el.onmouseenter = () => { clearTimeout(renderSports.h); renderSports.h = setTimeout(() => pinPanel(x, el), 250); };
   });
-  $('.pinadd', $('#sg')).onclick = () => pinPicker(() => renderSports(pg));
+  if ($('.pinadd', $('#sg'))) $('.pinadd', $('#sg')).onclick = () => pinPicker(() => renderSports(pg));
   const kept = idx.findIndex(g => g.id === keep);
   pick(kept >= 0 ? kept : Math.max(0, idx.findIndex(g => g.state === 'in')));
   // Live scores every 3 s, written into the cards and the big panel in place (no redraw: hover and the preview keep going)
@@ -2060,6 +2060,7 @@ const chShort = n => String(n || '').replace(/\s*@\s*\d{1,2}\s+[A-Za-z]{3,9}\.?\
 // click away (Sources in the player, or the game's sheet when nothing matches or the game has not started)
 async function quickGame(g) {
   if (g.state !== 'in') return watchGame(g);
+  if (GUEST) { const l = await sportsBiteFor(g).catch(() => []); return l.length ? guestGame(g, l, 0) : watchGame(g); }
   try { await loadLive(); } catch (e) {}
   const list = gameChannels(g);
   // A team channel or a network alone does not prove it carries this game: only a feed naming both teams starts by itself
@@ -2077,6 +2078,42 @@ function playGame(g, list, i, o = {}) {
   const c = list[i];
   play(Object.assign({ url: c.url, title: `${g.away.short}${g.lk === 'boxing' ? ' vs ' : ' at '}${g.home.short}`, sub: chShort(c.name) + (g.detail ? ' · ' + g.detail : ''), live: true, zap: list, zi: i, game: g, tried: [c.url] }, o));
 }
+// Guests watch games through SportsBite (public schedule API with embeddable players; no key). The game picked on the
+// Sports screen is matched to a SportsBite fixture by both teams, then plays inside FOF TV. Owners keep their IPTV.
+const SB_API = 'https://sportsbite.org/api/schedule';
+const sbWords = t => [t.nick, t.short, t.name, t.city].filter(Boolean).join(' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter(w => w.length > 2 && !['the','club','fc','cf','sc','afc'].includes(w));
+const sbHas = (words, name) => { const n = ' ' + String(name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ') + ' '; return words.some(w => n.includes(' ' + w + ' ')); };
+async function sportsBiteEvents(date) {
+  const day = new Date(date || Date.now()).toISOString().slice(0, 10);
+  const pages = await Promise.all([1, 2].map(p => getJson(`${SB_API}?date=${day}&limit=100&page=${p}`, 60 * 1000).catch(() => null)));
+  const live = await getJson(`${SB_API}?status=live&limit=100`, 60 * 1000).catch(() => null);
+  const seen = new Set();
+  return [live, ...pages].flatMap(j => (j && j.events) || []).filter(e => e && !seen.has(e.id) && seen.add(e.id));
+}
+async function sportsBiteFor(g) {
+  const hw = sbWords(g.home), aw = sbWords(g.away);
+  const evs = await sportsBiteEvents(g.date);
+  const e = evs.find(e => { const h = e.teams?.home?.name || '', a = e.teams?.away?.name || '', t = e.title || '';
+    return (sbHas(hw, h) && sbHas(aw, a)) || (sbHas(hw, a) && sbHas(aw, h)) || (sbHas(hw, t) && sbHas(aw, t)); });
+  if (!e) return [];
+  const ok = u => /^https:\/\/embed\.sportsbite\.org\//.test(u || '');
+  const list = (e.streams || []).filter(x => ok(x.embed_url)).map((x, i) => ({ url: x.embed_url, name: 'Server ' + (i + 1), detail: [x.quality, x.language].filter(Boolean).join(' · ') }));
+  if (!list.length && ok(e.embed_url)) list.push({ url: e.embed_url, name: 'Server 1', detail: '' });
+  return list;
+}
+function guestGame(g, list, i) {
+  closePlayer();
+  const box = document.createElement('div'); box.className = 'fofFrame sbFrame';
+  box.innerHTML = '<header><button>‹ Back</button><b></b><button>Next server</button></header><iframe title="Live game" sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; fullscreen; picture-in-picture" referrerpolicy="no-referrer"></iframe>';
+  const [back, next] = box.querySelectorAll('button');
+  $('b', box).textContent = `${g.away.short}${g.lk === 'boxing' ? ' vs ' : ' at '}${g.home.short} · ${list[i].name}`;
+  back.onclick = closePlayer;
+  next.disabled = list.length < 2;
+  next.onclick = () => guestGame(g, list, (i + 1) % list.length);
+  $('iframe', box).src = list[i].url;
+  $('#player').classList.remove('mini', 'hidden');
+  $('#player').append(box);
+}
 async function watchGame(g) {
   const bg = document.createElement('div'); bg.className = 'sheet-bg';
   const head = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">${esc(g.league || 'Watch')}</small><h2>${esc(g.away.short)}${g.lk === 'boxing' ? ' vs ' : ' at '}${esc(g.home.short)}</h2>`;
@@ -2085,8 +2122,8 @@ async function watchGame(g) {
   const close = () => { bg.remove(); document.removeEventListener('keydown', esck); };
   const esck = e => { if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', esck); bg.onclick = e => { if (e.target === bg || e.target.closest('.sx')) close(); };
-  try { await loadLive(); } catch (e) {}
-  const list = gameChannels(g);
+  if (!GUEST) { try { await loadLive(); } catch (e) {} }
+  const list = GUEST ? await sportsBiteFor(g).catch(() => []) : gameChannels(g);
   const lastK = [teamKey(g, g.home), teamKey(g, g.away)], picks = store.get('gamePick', {});
   const lastU = lastK.map(k => picks[k]).find(Boolean);
   const li = list.findIndex(c => c.url === lastU);
@@ -2096,12 +2133,12 @@ async function watchGame(g) {
   const live = g.state === 'in', pre = g.state === 'pre';
   const side = (t, dir) => `<div class="wh-t" style="background:linear-gradient(${dir},${teamCol(t.color)},${teamCol(t.color)}33)"><span class="wh-lg">${t.logo ? `<img src="${esc(t.logo)}" onerror="this.style.visibility='hidden'">` : esc(t.abbr || '')}</span><b>${esc(t.short || t.name)}</b><small>${esc(t.record || '')}</small></div>`;
   const mid = `<div class="wh-m">${live ? '<span class="live">LIVE</span>' : ''}<b>${pre ? esc(new Date(g.date).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) : esc((g.away.score || '0') + ' – ' + (g.home.score || '0'))}</b><small>${esc([live ? g.detail : g.state === 'post' ? 'Final' : new Date(g.date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }), g.nets.length ? 'On ' + g.nets.join(', ') : ''].filter(Boolean).join(' · '))}</small></div>`;
-  const why = c => sameGameFeed(c) ? 'This game' : c.sc >= 9 ? 'Team channel · may show something else' : 'National broadcast · check it carries this game';
+  const why = c => GUEST ? (c.detail || 'Plays in FOF TV') : sameGameFeed(c) ? 'This game' : c.sc >= 9 ? 'Team channel · may show something else' : 'National broadcast · check it carries this game';
   $('.sheet', bg).classList.add('wl');
   $('.sheet', bg).innerHTML = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">${esc(g.league || 'Watch')}</small><div class="wh">${side(g.away, '135deg')}${mid}${side(g.home, '225deg')}</div>` +
     (list.length ? `<div class="wl-h">Sources <small>${list.length} found · best first</small></div><div class="chlist">${list.map((c, i) => `<div class="src" data-i="${i}" tabindex="0"><span class="wl-lg">${c.logo ? `<img loading="lazy" src="${esc(c.logo)}" onerror="this.remove()">` : ''}</span><div class="nm2"><b>${esc(chShort(c.name))}</b><small>${why(c)}</small></div><span class="wl-cs">${i === 0 ? '<span class="wl-c best">Best pick</span>' : ''}${c.last ? '<span class="wl-c ok">Worked before</span>' : '<span class="wl-c">Available</span>'}</span></div>`).join('')}</div>`
-      : `<div class="sub">${!acct.playlist ? 'Add your IPTV playlist to watch games.' : !live.loaded ? 'Your playlist could not be loaded right now. Check the connection and open the game again.' : 'No reliable match for this game in your playlist. Try the league\'s category in Live TV.'}</div>`);
-  bg.querySelectorAll('.src').forEach(el => el.onclick = () => { close(); const i = +el.dataset.i; if (castTV) store.set('castGame', g.id); const pk = store.get('gamePick', {}); lastK.forEach(k => pk[k] = list[i].url); store.set('gamePick', pk); playGame(g, list, i); });
+      : `<div class="sub">${GUEST ? (pre ? 'Servers open about 30 minutes before the game starts.' : 'No stream for this game right now. Try again in a few minutes.') : !acct.playlist ? 'Add your IPTV playlist to watch games.' : !live.loaded ? 'Your playlist could not be loaded right now. Check the connection and open the game again.' : 'No reliable match for this game in your playlist. Try the league\'s category in Live TV.'}</div>`);
+  bg.querySelectorAll('.src').forEach(el => el.onclick = () => { close(); const i = +el.dataset.i; if (GUEST) return guestGame(g, list, i); if (castTV) store.set('castGame', g.id); const pk = store.get('gamePick', {}); lastK.forEach(k => pk[k] = list[i].url); store.set('gamePick', pk); playGame(g, list, i); });
   // Follow a team (its games first, a score bar while you watch something else, a notification when they start),
   // Add to Calendar for later games, and a second game in the corner of the player
   const tools = document.createElement('div'); tools.className = 'gtools';
@@ -2691,7 +2728,7 @@ V.addEventListener('loadedmetadata',()=>{if(cur&&!cur.remux)fetchIntroWindows(cu
 V.addEventListener('durationchange',()=>{if(cur&&!cur.remux)fetchIntroWindows(cur);});
 V.addEventListener('timeupdate',updateIntro);
 V.addEventListener('seeked',updateIntro);
-function stopEngines() { webPlayers?.stop(); resetIntro(); clearSubtitles(); clearTimeout(V.wt); clearTimeout(V.sndT); if (hls) { hls.destroy(); hls = null; } if (mts) { try { mts.destroy(); } catch (e) {} mts = null; } V.removeAttribute('src'); V.load(); }
+function stopEngines() { webPlayers?.stop(); document.querySelectorAll('.sbFrame').forEach(f => f.remove()); resetIntro(); clearSubtitles(); clearTimeout(V.wt); clearTimeout(V.sndT); if (hls) { hls.destroy(); hls = null; } if (mts) { try { mts.destroy(); } catch (e) {} mts = null; } V.removeAttribute('src'); V.load(); }
 function msg(t) { const m = $('#pl-msg'); if (!t) return m.classList.add('hidden'); m.textContent = t; m.classList.remove('hidden'); }
 function play(item) {
   if (castTV && item.live && !item.here) return castLive(item);

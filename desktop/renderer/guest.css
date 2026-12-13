@@ -35,3 +35,4 @@ body.guest .lmadd,body.guest #mlb,body.guest #fofSave,body.guest #shr,body.guest
 .gpass .field{margin:0;flex:1;max-width:380px;height:46px}
 .gpass .btn{height:46px;padding:0 22px}
 .gpass small{display:block;margin-top:10px;color:#b9bac6;font-size:13px;min-height:18px}
+body.guest #boxsettings{display:none!important}
