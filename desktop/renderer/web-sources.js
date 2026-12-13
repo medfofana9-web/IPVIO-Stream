@@ -1,9 +1,9 @@
 // Browser-only provider preferences. Never store media URLs, credentials or titles in the health log.
 const WebSources = (() => {
   // Fastest first: CineSrc started in about 3 s in testing, Vidora is slower to start (Dec 2026)
-  const players = { CineSrc:'https://cinesrc.st', Vidora:'https://vidora.ac', VidLink:'https://vidlink.pro', VidFast:'https://vidfast.vc' };
+  const players = { CineSrc:'https://cinesrc.st', Vidora:'https://vidora.ac', VidLink:'https://vidlink.pro', VidFast:'https://vidfast.vc', Videasy:'https://player.videasy.ws' };
   // Connect to the players as soon as the app loads, so Play does not wait for that
-  Object.values(players).forEach(u => { const l = document.createElement('link'); l.rel = 'preconnect'; l.href = u; document.head.appendChild(l); });
+  Object.values(players).slice(0,4).forEach(u => { const l = document.createElement('link'); l.rel = 'preconnect'; l.href = u; document.head.appendChild(l); });
   const key = () => 'webSources.v1.' + acct.profile?.id;
   // Every player starts on (after DragonStreams); Playback sources turns one off. Saved choices stay as they are.
   const prefs = () => Object.assign(Object.fromEntries(Object.keys(players).map(n => [n, true])), store.get(key(), {}));
@@ -23,10 +23,10 @@ const WebSources = (() => {
     if (!Object.hasOwn(players,name) || !/^\d{1,10}$/.test(String(id)) || !+id || !subtitleIdentity(req)) return null;
     const cine = name==='CineSrc', tv = req.type==='series';
     if (tv && ![req.season,req.episode].every(n => Number.isSafeInteger(+n) && +n>0)) return null;
-    const url = new URL((cine?'/embed':'')+'/'+(tv?'tv':'movie')+'/'+id,players[name]);
+    const url = new URL((cine||name==='Videasy'?'/embed':'')+'/'+(tv?'tv':'movie')+'/'+id,players[name]);
     if (tv && cine) { url.searchParams.set('s',req.season); url.searchParams.set('e',req.episode); }
     else if (tv) url.pathname += '/'+req.season+'/'+req.episode;
-    if (req.start>0) url.searchParams.set(cine?'t':'startAt',Math.floor(req.start/1000));
+    if (req.start>0 && name!=='Videasy') url.searchParams.set(cine?'t':'startAt',Math.floor(req.start/1000));
     return url.href;
   }
   const ids = new Map();
@@ -68,7 +68,7 @@ const WebSources = (() => {
     if (!id) { toast('No TMDB match. Enter the title ID in Playback sources.'); return []; }
     // Reliability first, then the fastest last start; untested players keep the fastest-first order above
     const ms=n=>stats()[n]?.ms||99999;
-    return names.sort((a,b)=>(Math.round(rating(b)*10)-Math.round(rating(a)*10))||(ms(a)-ms(b))).map(n=>({webPlayer:n,tmdb:id,addonName:n,file:'External player · provider captions',url:link(n,req,id)})).filter(s=>s.url);
+    return names.sort((a,b)=>Number(a==='Videasy')-Number(b==='Videasy')||(Math.round(rating(b)*10)-Math.round(rating(a)*10))||(ms(a)-ms(b))).map(n=>({webPlayer:n,tmdb:id,addonName:n,file:'External player · provider captions',url:link(n,req,id)})).filter(s=>s.url);
   }
   let active;
   function stop() {
@@ -104,17 +104,18 @@ const WebSources = (() => {
     const error=()=>{if(active===a){record(name,false);advance();}};
     a.handler=e=>{
       if(active!==a || e.source!==frame.contentWindow || e.origin!==players[name])return;
-      heard=true;
       const msg=e.data, data=msg?.data || msg;
       const event=name==='CineSrc' ? String(msg?.type).replace(/^cinesrc:/,'') : msg?.type==='PLAYER_EVENT' && data?.event;
       if(!event || !data || (data.tmdbId!=null && +data.tmdbId!==+src.tmdb))return;
       if(item.req.type==='series' && ((data.season!=null && +data.season!==+item.req.season)||(data.episode!=null && +data.episode!==+item.req.episode)))return;
+      if(['play','pause','ended'].includes(event))heard=true;
       if(event==='error')return error();
       if(event==='pause'||event==='ended'){paused=true;return;}
       if(event==='play'){paused=false;latest=performance.now();}
       if(!['timeupdate','seeked'].includes(event))return;
       const p=data.currentTime,d=data.duration;
       if(!Number.isFinite(p)||!Number.isFinite(d)||p<0||p>d||d<=0||d>86400)return;
+      heard=true;
       if(p!==a.position)latest=performance.now();
       if(p>0&&!started){started=true;record(name,true,performance.now()-t);}
       a.position=p;a.duration=d;saveResume(false,p,d);
@@ -122,7 +123,7 @@ const WebSources = (() => {
     window.addEventListener('message',a.handler);
     a.timer=setInterval(()=>{
       // A player that never answers within 25 s (blocked, empty or stuck loading) hands over to the next one
-      if(!heard && !document.hidden && performance.now()-t>25000){heard=true;error();return;}
+      if(name!=='Videasy' && !heard && !document.hidden && performance.now()-t>25000){heard=true;error();return;}
       if(document.hidden||paused||!started){latest=performance.now();return;}
       if(performance.now()-latest>30000 && !next.disabled)error();
     },2000);

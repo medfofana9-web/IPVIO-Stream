@@ -84,7 +84,7 @@ private fun FamilyViewer(exit: () -> Unit) {
                     @android.webkit.JavascriptInterface
                     fun play(url: String) {
                         val h = runCatching { Uri.parse(url) }.getOrNull()?.takeIf { it.scheme == "https" }?.host ?: return
-                        if (PLAYER_HOSTS.none { h == it || h.endsWith(".$it") }) return
+                        if (h !in setOf("player.videasy.ws", "strmfree.st", "strmfree.pk", "streamfree.top") && PLAYER_HOSTS.none { h == it || h.endsWith(".$it") }) return
                         post { player = url }
                     }
                 }, "FofTV")

@@ -236,8 +236,12 @@ fun StremioSourcesPopup(
                 }
             }
             // Web players: always offered, after the addon sources
-            Text("Web players · English subtitles", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, raw = true)
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { WebPlayers.names.forEach { n -> PillButton(n, raw = true) { playWeb(n) } } }
+            Text("Web players · Captions vary by provider", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, raw = true)
+            WebPlayers.names.chunked(4).forEach { group ->
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    group.forEach { n -> PillButton(n, raw = true) { playWeb(n) } }
+                }
+            }
             webMsg?.let { Text(it, color = DS.Gold, fontSize = 14.sp, raw = true) }
             // Your IPTV section (always shown, under the addon sources)
             Text("IPTV alternative", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, raw = true)

@@ -192,11 +192,17 @@ function createWindow() {
   });
   loadScreens();
   win.once('ready-to-show', () => win.show());
-  // Links to web pages open in the normal browser, never inside the player window
-  win.webContents.setWindowOpenHandler(({ url }) => { const safe = safeWebUrl(url); if(safe) shell.openExternal(safe); return { action: 'deny' }; });
+  // Never forward provider pop-ups or top-level redirects to the system browser.
+  // Preserve the app's explicit calendar and trailer actions.
+  win.webContents.setWindowOpenHandler(({ url }) => {
+    const safe = safeWebUrl(url);
+    if (safe && (safe.startsWith('https://calendar.google.com/calendar/render?') ||
+                 safe.startsWith('https://www.youtube.com/watch?v='))) shell.openExternal(safe);
+    return { action: 'deny' };
+  });
   win.webContents.on('will-navigate', (e, url) => {
     if (loadedDir && url === pathToFileURL(path.join(loadedDir, 'index.html')).href) return;
-    e.preventDefault(); const safe = safeWebUrl(url); if(safe) shell.openExternal(safe);
+    e.preventDefault();
   });
   // A downloaded version that fails to load falls back to the one inside the app
   function rollbackRenderer() {
