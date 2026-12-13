@@ -593,7 +593,7 @@ fun HomeScreen(
             // Card widths and height of the big picture from the available space (as in the design: everything at a glance)
             val grid = remember(maxWidth, Design.k, General.cardSize) { cardGrid(maxWidth - RowPadX * 2) }
             // Design: big picture 420 px high (start), 345 px (movies/series)
-            val heroH = dpx(if (tab == 0) 540 else 450)
+            val heroH = dpx(if (tab == 0) 570 else 470)
             // Settings always opens, also without a playlist (updates, account, playlist setup)
             val noPlaylistScreen = tab != MenuLogic.SETTINGS
             when {
@@ -1173,7 +1173,7 @@ private fun Hero(
     LaunchedEffect(featured.size, General.heroSec) {
         // Changes only while the big picture is fully in view: swapping a full-size picture while you move through the
         // rows below made scrolling stutter on Fire TV
-        while (featured.size > 1 && General.heroSec > 0) { delay(General.heroSec * 1000L); if (!Billboard.active && !trailerOn && atTop) idx = (idx + 1) % featured.size }
+        while (featured.size > 1 && General.heroSec > 0) { delay(General.heroSec * 1000L); if (!Billboard.active && !trailerOn && !heroHasFocus && atTop) idx = (idx + 1) % featured.size }
     }
     val item = featured[idx.coerceIn(0, featured.lastIndex)]
     val trailerKey = rememberFullMeta(item, rememberMeta(item))?.trailerKey
@@ -1243,7 +1243,7 @@ private fun Hero(
                     HeroTitle(c, m, if (home) 80 else 72, dpx(560), dpx(170))
                     HeroMetaLine(c, m, dots = !home)
                     m?.overview?.takeIf { it.isNotBlank() }?.let {
-                        Text(raw = true, text = TitleText.short(it, 250), color = Tok.TextMid, fontSize = spx(19), lineHeight = spx(27), maxLines = 3)
+                        Text(raw = true, text = TitleText.short(it, 165), color = Color(0xE6FFFFFF), fontSize = spx(20), lineHeight = spx(27), maxLines = 2)
                     }
                 }
             }
@@ -1256,10 +1256,17 @@ private fun Hero(
                 val resumeE = WatchStore.entries.firstOrNull { it.itemId == item.id && !it.next && it.pos > 60_000 && it.dur > it.pos }
                 HeroButton(if (resumeE != null) "Resume  ·  " + ((resumeE.dur - resumeE.pos) / 60_000).coerceAtLeast(1) + " min left" else "Play",
                     AIcon.Play, true, Modifier.focusRequester(ContentFocus.req), h) { onPlay(item) }
-                if (home) HeroButton("More Info", AIcon.Info, false, Modifier.focusRequester(HeroFocus.second), h = h) { onOpen(item) }
+                if (home) {
+                    var saved by remember(item.id, Library.isWatch(item.id)) { mutableStateOf(Library.isWatch(item.id)) }
+                    HeroButton(if (saved) "In My List" else "My List", if (saved) AIcon.Check else AIcon.Plus, false, Modifier.focusRequester(HeroFocus.second), h = h) {
+                        Library.toggleWatch(ctx, item.id)
+                        saved = Library.isWatch(item.id)
+                    }
+                    HeroButton("Details", AIcon.Info, false, Modifier, h = h) { onOpen(item) }
+                }
                 else {
                     val inList = Library.isWatch(item.id)
-                    HeroButton(if (inList) "In Meiner Liste" else "View List", if (inList) AIcon.Check else AIcon.Plus, false, Modifier.focusRequester(HeroFocus.second), h = h) { Library.toggleWatch(ctx, item.id) }
+                    HeroButton(if (inList) "In My List" else "My List", if (inList) AIcon.Check else AIcon.Plus, false, Modifier.focusRequester(HeroFocus.second), h = h) { Library.toggleWatch(ctx, item.id) }
                 }
             }
         }

@@ -212,7 +212,7 @@ internal fun SportSplit(games0: List<SportData.Game>, hub: HubCtx) {
                         Column(Modifier.weight(1f)) {
                             for (t in listOf(g.away, g.home)) Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(raw = true, text = t.short.ifBlank { t.name }, color = Color.White, fontSize = spx(30), fontWeight = FontWeight.SemiBold, maxLines = 1)
-                                if (g.state != 0) Text(raw = true, text = t.score ?: "0", color = Color.White, fontSize = spx(30), fontWeight = FontWeight.SemiBold,
+                                if (g.state != 0 && !SportPrefs.hideScores) Text(raw = true, text = t.score ?: "0", color = Color.White, fontSize = spx(30), fontWeight = FontWeight.SemiBold,
                                     modifier = Modifier.padding(start = dpx(16)))
                             }
                         }
@@ -246,13 +246,13 @@ private fun SplitGameCard(g: SportData.Game, modifier: Modifier, playing: Boolea
     var f by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(dpx(12))
     val lift by androidx.compose.animation.core.animateFloatAsState(if (f) focusScale(1.03f) else 1f, FocusMotion, label = "game")
-    val bg by androidx.compose.animation.animateColorAsState(if (f) Color.White else Color(0xFF16161A), androidx.compose.animation.core.tween(140), label = "gamebg")
-    val ink = if (f) Color(0xFF0B0B0D) else Color.White
-    val sub = if (f) Color(0xFF55555C) else Color(0xFF8E8E95)
-    val scores = g.state != 0
+    val bg by androidx.compose.animation.animateColorAsState(if (f) Color(0xFF232329) else Color(0xFF101014), androidx.compose.animation.core.tween(140), label = "gamebg")
+    val ink = Color.White
+    val sub = Color(0xFFCACAD1)
+    val scores = g.state != 0 && !SportPrefs.hideScores
     Row(
-        modifier.fillMaxWidth().height(dpx(92)).graphicsLayer { scaleX = lift; scaleY = lift }.clip(shape).background(bg)
-            .border(1.dp, if (f) Color.White else Color(0x14FFFFFF), shape)
+        modifier.fillMaxWidth().height(dpx(112)).graphicsLayer { scaleX = lift; scaleY = lift }.clip(shape).background(bg)
+            .border(if (f) 2.dp else 1.dp, if (f) Color.White else Color(0x20FFFFFF), shape)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocus() }
             .trackFocus()
             .combinedClickable(onClick = onClick, onLongClick = onLong)
@@ -260,8 +260,11 @@ private fun SplitGameCard(g: SportData.Game, modifier: Modifier, playing: Boolea
         verticalAlignment = Alignment.CenterVertically
     ) {
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dpx(6))) {
-            for (t in listOf(g.away, g.home)) Row(verticalAlignment = Alignment.CenterVertically) {
-                TeamLogo(t.logo, t.abbr, dpx(26))
+            for (t in listOf(g.away, g.home)) Row(Modifier.fillMaxWidth().height(dpx(42))
+                .clip(RoundedCornerShape(dpx(8)))
+                .background(Brush.horizontalGradient(listOf(splitColor(t).copy(alpha = .66f), Color(0xAA101014))))
+                .padding(horizontal = dpx(10)), verticalAlignment = Alignment.CenterVertically) {
+                TeamLogo(t.logo, t.abbr, dpx(29))
                 Spacer(Modifier.width(dpx(10)))
                 Text(raw = true, text = t.short.ifBlank { t.name }, color = ink, fontSize = spx(20),
                     fontWeight = if (g.state == 2 && t.winner) FontWeight.Bold else FontWeight.Medium,
@@ -276,6 +279,7 @@ private fun SplitGameCard(g: SportData.Game, modifier: Modifier, playing: Boolea
                 Text(raw = true, text = if (playing) "Playing" else whenText(g), color = ink, fontSize = spx(15), fontWeight = FontWeight.Medium,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            Text(raw = true, text = g.league, color = sub, fontSize = spx(14), maxLines = 1, overflow = TextOverflow.Ellipsis)
             val net = g.tv.ifBlank { g.nets.joinToString(" · ") }
             if (net.isNotBlank()) Text(raw = true, text = net, color = sub, fontSize = spx(13), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }

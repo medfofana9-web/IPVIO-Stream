@@ -2832,7 +2832,17 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                         .background(Brush.verticalGradient(0f to Color.Transparent, 0.45f to Color(0x85000000), 1f to PT.ScrimBottom))
                 )
 
-                // Title (top left) – for live the info block at the bottom takes over. Clean look: the title and one quiet
+                val playingGame = if (cur.live) SportSession.game(cur.itemId) else null
+                if (playingGame != null) {
+                    Column(Modifier.align(Alignment.TopStart).padding(start = PT.MarginX, top = PT.MarginY).fillMaxWidth(.72f),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                        Text(if (playingGame.solo) playingGame.title else playingGame.away.short.ifBlank { playingGame.away.name } + " vs " + playingGame.home.short.ifBlank { playingGame.home.name },
+                            color = Color.White, fontSize = 27.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis, raw = true)
+                        Text(listOf(playingGame.league, curItem?.title ?: cur.title).filter { it.isNotBlank() }.joinToString("  ·  "),
+                            color = Color(0xDEFFFFFF), fontSize = 16.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, raw = true)
+                    }
+                }
+                // Title and episode
                 // line ("S4 · E10 · Episode name"), no eyebrow and no boxed chips
                 if (!cur.live) {
                     val baseTitle = if (cur.season > 0 && cur.episode > 0) cur.title.substringBeforeLast(" S" + cur.season + "E" + cur.episode) else cur.title
@@ -2864,7 +2874,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                 ) {
                     if (cur.live && Recorder.isRecording(cur.itemId)) PChip("● REC", raw = true)
                     if (cur.live) PLiveChip(behindSec = behindSec)
-                    else if (badges.isNotEmpty()) Text(badges.joinToString("  ·  "), color = PT.T2, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
+                    else if (badges.isNotEmpty()) Text(badges.take(2).joinToString("  ·  "), color = PT.T2, fontSize = 15.sp, fontWeight = FontWeight.SemiBold,
                         letterSpacing = 0.5.sp, maxLines = 1, raw = true)
                 }
 
@@ -2875,7 +2885,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                         .padding(start = PT.MarginX, end = PT.MarginX, bottom = PT.MarginY)
                 ) {
                     if (cur.live) {
-                        FofEyebrow("LIVE TELEVISION", Modifier.padding(bottom = 14.dp), compact = true)
+                        if (playingGame == null)
                         LiveInfoBlock(curItem, cur.title, if (curIdx >= 0) curIdx + 1 else 0, epg)
                         Spacer(Modifier.height(20.dp))
                         val fav = Library.isFav(cur.itemId)
@@ -2885,10 +2895,10 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                             },
                             horizontalArrangement = Arrangement.spacedBy(PT.BtnGap), verticalAlignment = Alignment.CenterVertically
                         ) {
-                            PRoundButton(Modifier.focusRequester(liveFirst), label = "Senderliste", onLabel = setLabel, onClick = { openChannels() }) {
+                            PRoundButton(Modifier.focusRequester(liveFirst), label = "Channels", onLabel = setLabel, onClick = { openChannels() }) {
                                 PlayerIcon(PIcon.Channels, it)
                             }
-                            PRoundButton(label = "TV-Guide", onLabel = setLabel, onClick = { controls = false; showGuide = true }) {
+                            PRoundButton(label = "TV Guide", onLabel = setLabel, onClick = { controls = false; showGuide = true }) {
                                 PlayerIcon(PIcon.Guide, it)
                             }
                             // Only when behind live (otherwise it does nothing and just crowds the bar)
@@ -2950,7 +2960,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                             // Picture format, second picture, quality, score overlay and "open externally" live in Settings:
                             // the bar keeps what is used while watching
                             // Same game on another channel: every stream found for the game being watched (only while games are live)
-                            if (cur.live && cur.archive == null && (SportSession.owns(cur.itemId) || SportFeed.latest.values.any { it.state == 1 })) PRoundButton(label = "Other streams", onLabel = setLabel, onClick = {
+                            if (cur.live && cur.archive == null && (SportSession.owns(cur.itemId) || SportFeed.latest.values.any { it.state == 1 })) PRoundButton(label = "Sources", onLabel = setLabel, onClick = {
                                 val here = curItem
                                 fun nameOf(x: SportData.Game?) = x?.let { if (it.solo || it.away.name.isBlank()) it.title else it.away.name + " vs " + it.home.name } ?: here?.title ?: "This game"
                                 // Open at once with what is known for the game (found when it started); the rest comes in below
