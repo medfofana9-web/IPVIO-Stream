@@ -306,3 +306,51 @@ private fun teamTint(g: SportData.Game): androidx.compose.ui.graphics.Brush? {
         androidx.compose.ui.graphics.Brush.horizontalGradient(0f to ca, 0.45f to Color.Transparent, 0.55f to Color.Transparent, 1f to ch)
     }
 }
+
+/**
+ * Home "Live Now" card of the website (look.css .lmlive): small and flat. LIVE and the clock in red on top, one line per
+ * team (logo, name, score), league and network at the bottom. About a third of the matchup tile's area, so more games
+ * fit and the row draws less while scrolling.
+ */
+@Composable
+internal fun WebLiveCard(g: SportData.Game, modifier: Modifier = Modifier, place: String = "home-live", onClick: () -> Unit) {
+    val fkey = "$place:game:" + g.key
+    var f by remember { mutableStateOf(false) }
+    val sc by animateFloatAsState(if (f) focusScale(1.05f) else 1f, FocusMotion, label = "weblive")
+    val shape = RoundedCornerShape(dpx(12))
+    val live = g.state == 1
+    Column(
+        modifier.width(dpx(292)).height(dpx(160)).graphicsLayer { scaleX = sc; scaleY = sc }.clip(shape)
+            .background(if (f) Color(0xFF1C1C1F) else Color(0xFF0F0F11))
+            .border(if (f) 2.5.dp else 1.dp, if (f) Color.White else Color(0x17FFFFFF), shape)
+            .onFocusChanged { f = it.isFocused }
+            .trackFocus()
+            .restoreFocus(fkey)
+            .clickable { SportSession.lastTile = fkey; onClick() }
+            .padding(horizontal = dpx(16), vertical = dpx(14)),
+        verticalArrangement = Arrangement.spacedBy(dpx(8))
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dpx(7))) {
+            if (live) Box(Modifier.size(dpx(7)).clip(RoundedCornerShape(50)).background(Color(0xFFE50914)))
+            val clock = g.detail.takeIf { it.isNotBlank() }
+            Text(raw = true, text = if (live) "LIVE" + (clock?.let { " · $it" } ?: "") else (clock ?: SportShowcase.time(g.start)),
+                color = if (live) Color(0xFFFF4D55) else Color(0xB3FFFFFF), fontSize = spx(13), fontWeight = FontWeight.ExtraBold,
+                letterSpacing = 0.6.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        val showScore = g.state != 0 && !SportPrefs.hideScores
+        if (g.solo) Text(raw = true, text = g.title.ifBlank { g.league }, color = Color.White, fontSize = spx(16), fontWeight = FontWeight.Bold,
+            maxLines = 2, overflow = TextOverflow.Ellipsis)
+        else listOf(g.away, g.home).forEach { t ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dpx(10))) {
+                TeamLogo(t.logo, t.abbr.ifBlank { t.short }, dpx(24))
+                Text(raw = true, text = t.short.ifBlank { t.name }, color = Color.White, fontSize = spx(16), fontWeight = FontWeight.Bold,
+                    maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+                if (showScore && !t.score.isNullOrBlank()) Text(raw = true, text = t.score!!, color = Color.White, fontSize = spx(19), fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            }
+        }
+        Spacer(Modifier.weight(1f))
+        val net = g.nets.take(2).joinToString(", ").ifBlank { g.tv }
+        Text(raw = true, text = g.league + (if (net.isNotBlank()) " · $net" else ""), color = Color(0x6BFFFFFF), fontSize = spx(12),
+            maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}

@@ -364,13 +364,13 @@ private fun SideItem(id: Int, label: String, active: Boolean, expanded: Boolean,
     var fRaw by remember { mutableStateOf(false) }
     val f = fRaw && !ViewLive.active
     val shape = RoundedCornerShape(dpx(10))
-    // Same as the Mac app: active = Fof red icon on a red tint, focus = white surface with dark ink
-    val ink = if (f) Color(0xFF0B0F19) else if (active) (if (KidsMode.on) Look.accent1 else Color(0xFFE60023)) else SidebarInk
+    // Same as the website and Mac app (web-sources.css rail): active = white icon on a soft white tile, focus = white surface with dark ink
+    val ink = if (f) Color(0xFF0B0F19) else if (active) (if (KidsMode.on) Look.accent1 else Color.White) else SidebarInk
     Row(
         (if (horizontal) modifier.height(dpx(48)) else modifier.fillMaxWidth().height(dpx(48))).clip(shape)
             .background(
                 if (f) SolidColor(Color.White)
-                else if (active) SolidColor(if (KidsMode.on) Look.accent1.copy(alpha = .2f) else Color(0x32E60023))
+                else if (active) SolidColor(if (KidsMode.on) Look.accent1.copy(alpha = .2f) else Color(0x1FFFFFFF))
                 else SolidColor(Color.Transparent)
             )
             .onFocusChanged { fRaw = it.isFocused }
