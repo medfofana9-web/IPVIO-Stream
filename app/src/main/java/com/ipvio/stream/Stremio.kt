@@ -471,6 +471,7 @@ object Stremio {
         for (i in 0 until arr.length()) {
             val s = arr.optJSONObject(i) ?: continue
             val url = s.optString("url")
+            if (StremioLogic.failedVodHost(url)) continue
             val hash = s.optString("infoHash").takeIf { it.length >= 32 }
             // Torrent result: playable through Real-Debrid when a token is saved, otherwise skipped
             if (!url.startsWith("http") && (hash == null || !Debrid.on)) continue

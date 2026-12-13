@@ -140,3 +140,15 @@ testUI();
   assert.equal(a.remote('Back'),false);
   console.log('TV remote closes Sources before exiting playback');
 }
+
+{
+  const rules=src.slice(src.indexOf('const failedVodHost'),src.indexOf('const isDragonAddon'));
+  const ctx={store:{get:()=>({})}};
+  vm.runInNewContext(rules+';this.blocked=retiredAddon;this.host=failedVodHost;',ctx);
+  assert(ctx.blocked('https://ST.111477.XYZ:443/manifest.json'));
+  assert(ctx.blocked('st.111477.xyz'));
+  assert(ctx.host.test('https://st.111477.xyz/movie.mp4'));
+  assert(!ctx.blocked('https://st.111477.xyz.example.com'));
+  assert(!ctx.blocked('https://st.111478.xyz'));
+  assert(!ctx.blocked('DragonStreams'));
+}

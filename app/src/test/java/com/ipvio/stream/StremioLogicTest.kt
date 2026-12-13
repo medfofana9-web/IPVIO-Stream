@@ -6,6 +6,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class StremioLogicTest {
+    @Test fun failed_vod_host_is_excluded_without_removing_other_providers() {
+        assertTrue(StremioLogic.retired("st.111477.xyz"))
+        assertTrue(StremioLogic.retired("https://ST.111477.XYZ:443/a/manifest.json"))
+        assertTrue(StremioLogic.failedVodHost("https://st.111477.xyz/movie.mp4"))
+        assertTrue(!StremioLogic.retired("https://st.111477.xyz.example.com/movie.mp4"))
+        assertTrue(!StremioLogic.retired("DragonStreams"))
+    }
+
     @Test fun base_from_pasted_links() {
         assertEquals("https://addon.example.com/abc", StremioLogic.base("stremio://addon.example.com/abc/manifest.json"))
         assertEquals("https://addon.example.com", StremioLogic.base(" https://addon.example.com/manifest.json "))
