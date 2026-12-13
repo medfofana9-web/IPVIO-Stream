@@ -95,3 +95,12 @@ body.tv :focus{outline:3px solid #fff!important;outline-offset:3px;border-radius
 .onb-cta:disabled{opacity:.6}
 .onb button:hover{transform:translateY(-1px)}
 @media (max-width:820px){.onb-in{padding:28px 20px}.onb h1{font-size:30px}.onb-g2,.onb-g3{grid-template-columns:1fr 1fr}.onb-posters{grid-template-columns:repeat(4,minmax(0,1fr))}.onb-top{margin-bottom:32px}}
+.onb-lg{font-size:12px;letter-spacing:2px;color:#8b8b95;font-weight:600;text-transform:uppercase;margin:22px 0 10px}
+.onb-lg:first-child{margin-top:0}
+.onb-tgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}
+.onb-tgrid .onb-team{border-radius:14px;padding:10px 12px;min-width:0}
+.onb-tgrid .onb-team span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.onb-tgrid .onb-team img{background:none}
+.onb-teams{display:block}
+.onb-photo{background-size:cover;background-position:center 30%;min-height:150px}
+.onb-g2 .onb-photo{min-height:190px}
