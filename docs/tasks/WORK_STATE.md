@@ -1,5 +1,12 @@
 # Work state
 
+## 13 Dec 2026 – foftv.com and the website-style TV sign-in (branch claude/tv-login-foftv-domain)
+- foftv.com bought at Cloudflare (Med's account); DNS: four GitHub Pages A records on @, www CNAME, DNS only.
+  gh-pages has CNAME foftv.com (PR #268); root opens /app/, the account page also at /account/.
+- TV: `HouseholdGate.kt` FAMILY_URL on foftv.com plus `SITE_HOSTS`; `FofSignIn.kt` Welcome rebuilt as the web card.
+- Checks run: `node --check` app.js, `tools/check_compose_state.py` (pass). Gradle not run here; CI builds the APK.
+- Open: Enforce HTTPS in Pages settings (needs GitHub sign-in); new welcome not yet seen on the onn / Fire Stick.
+
 ## 12 Dec 2026 – Lemovie look and a faster Home (branch claude/lemovie-look-perf, PR #227)
 - Med picked Option B (lemovie.site look, FOF layout kept) and asked for the fastest possible app, above all on his onn 4K.
 - Evidence: emulator perf test (new phase breakdown) Home: input 0, anim 0.5, record 0.3, GPU 43.7 ms median; main thread

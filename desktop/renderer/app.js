@@ -634,7 +634,7 @@ function guestPassSheet() {
     <button class="btn" id="copySite">Copy website link</button><p>Choose Guest and enter your personal passcode.</p><div class="glist" id="gl"><div class="skel"></div></div>
     <form class="gpass" id="gadd"><div class="gk">Add a guest</div><div class="gprow"><input class="field" id="gan" maxlength="40" placeholder="Name" autocomplete="off" required><input class="field" id="gac" type="text" inputmode="numeric" minlength="4" maxlength="64" placeholder="Passcode" autocomplete="off" required><button class="btn" type="submit">Add</button></div><small id="gam"></small></form></div>`;
   document.body.appendChild(bg); requestAnimationFrame(() => bg.classList.add('on'));
-  $('#copySite',bg).onclick=async()=>{const url='https://medfofana9-web.github.io/IPVIO-Stream/app/';try{await navigator.clipboard.writeText(url);toast('Website link copied');}catch{$('#copySite',bg).textContent=url;}};
+  $('#copySite',bg).onclick=async()=>{const url='https://foftv.com/app/';try{await navigator.clipboard.writeText(url);toast('Website link copied');}catch{$('#copySite',bg).textContent=url;}};
   const shut = () => { bg.remove(); document.removeEventListener('keydown', esc2); };
   const esc2 = e => { if (e.key === 'Escape') shut(); };
   document.addEventListener('keydown', esc2);

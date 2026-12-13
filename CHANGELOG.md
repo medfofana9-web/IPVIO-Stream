@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased – foftv.com and the website's sign-in on the TV (13 Dec 2026)
+
+- The screens now live at foftv.com (GitHub Pages custom domain; the old github.io address forwards there).
+- TV Guest opens https://foftv.com/app/#guest and allows foftv.com, www.foftv.com and the old github.io host. Before this,
+  the forward from github.io to foftv.com was blocked inside the TV's guest screen.
+- TV welcome is the website's sign-in card: red FOF TV wordmark, Sign In (email, password), Guest; "Sign in with your
+  phone instead" opens the QR panel. The emulator test build keeps the earlier two-button welcome for the UI test jobs.
+- Mac/iPhone: Guests › Copy website link copies https://foftv.com/app/.
+
 ## Unreleased – First-time setup for guests (13 Dec 2026)
 
 - On a guest's first sign-in: six quick screens (who they watch with, moods, favorite shows and movies with search,

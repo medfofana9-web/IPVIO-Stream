@@ -17,7 +17,9 @@ import androidx.compose.ui.viewinterop.AndroidView
 // Guests use the FOF TV screens with the guest passcode (no account session; owner data stays locked by the database).
 // Web players the guest screens may open full screen (the four movie players and SportsBite)
 private val PLAYER_HOSTS = listOf("cinesrc.st", "vidora.ac", "vidlink.pro", "vidfast.vc", "sportsbite.org")
-private const val FAMILY_URL = "https://medfofana9-web.github.io/IPVIO-Stream/app/#guest"
+private const val FAMILY_URL = "https://foftv.com/app/#guest"
+// The screens moved from GitHub Pages to foftv.com (Dec 2026); the old address forwards there, so both stay allowed
+private val SITE_HOSTS = setOf("foftv.com", "www.foftv.com", "medfofana9-web.github.io")
 
 // The UI test jobs install a separate 9.9.9-test binary on a clean emulator.
 // They can open the local sample playlist without ever granting an account session.
@@ -93,7 +95,7 @@ private fun FamilyViewer(exit: () -> Unit) {
                         val uri = request.url
                         if (uri.scheme != "https") return true
                         if (!request.isForMainFrame) return false
-                        return uri.host != Uri.parse(FAMILY_URL).host
+                        return uri.host !in SITE_HOSTS
                     }
                 }
                 loadUrl(FAMILY_URL)
