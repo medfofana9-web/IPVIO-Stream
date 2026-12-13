@@ -40,6 +40,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.runtime.CompositionLocalProvider
@@ -1238,3 +1239,74 @@ fun matchPercent(c: android.content.Context, m: Meta): Int? {
  * they return false – so `runCatching { requestFocus() }.isFailure` missed failed requests (a "Down" that went nowhere).
  */
 internal fun FocusRequester.tryFocus(): Boolean = runCatching { val r: Any? = requestFocus(); r != false }.getOrDefault(false)
+
+// ------------------------------------------------------------------ Web look on the TV (Med, 13 Dec 2026)
+// The TV Home's top picture matches the website and Mac app (web-sources.css "Web cinema layout"): centered title,
+// one meta line, two lines of description, a white Play pill and grey pills, small centered dots and three more picks
+// stacked on the right. Everything stays native and cheap to draw: no blur, no shadows, no per-frame animation.
+
+/** "2026 · Movie · ★ 7.4 · Horror · 109 min", centered under the title like the website. */
+@Composable
+fun WebMetaLine(item: Item, m: Meta?) {
+    val parts = ArrayList<String>()
+    (m?.year ?: item.year?.toString())?.take(4)?.let { parts.add(it) }
+    parts.add(Lang.tr(if (item.kind == Kind.SERIES) "Series" else "Movie"))
+    m?.rating?.takeIf { it > 0.0 }?.let { parts.add("★ " + String.format(java.util.Locale.US, "%.1f", it)) }
+    m?.genres?.firstOrNull()?.let { parts.add(it) }
+    if (item.kind != Kind.SERIES) m?.runtime?.takeIf { it > 0 }?.let { parts.add("$it min") }
+    Text(raw = true, text = parts.joinToString("  ·  "), color = Color.White, fontSize = spx(17), fontWeight = FontWeight.SemiBold, maxLines = 1)
+}
+
+/** The website's hero buttons: rounded pills. Play is white; the others are light glass. The selected one is white,
+ *  slightly larger and ringed, so it is always clear where the remote is. */
+@Composable
+fun WebPill(text: String, icon: AIcon?, primary: Boolean, modifier: Modifier = Modifier, h: Int = 52, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    val s by animateFloatAsState(if (f) focusScale(1.07f) else 1f, if (Look.motion == 0) snap() else tween(120), label = "webpill")
+    val shape = RoundedCornerShape(50)
+    val ink = if (f || primary) Color(0xFF111111) else Color.White
+    val ringPad = with(androidx.compose.ui.platform.LocalDensity.current) { 4.dp.toPx() }
+    Row(
+        modifier.graphicsLayer { scaleX = s; scaleY = s }
+            .drawBehind {
+                if (f) drawRoundRect(Color(0x99FFFFFF), topLeft = Offset(-ringPad, -ringPad), size = Size(size.width + ringPad * 2, size.height + ringPad * 2),
+                    cornerRadius = CornerRadius(size.height / 2 + ringPad), style = Stroke(ringPad * 0.6f))
+            }
+            .height(dpx(h)).widthIn(min = dpx(120))
+            .background(if (f || primary) Color.White else Color(0x2BFFFFFF), shape)
+            .then(if (f || primary) Modifier else Modifier.border(1.dp, Color(0x2BFFFFFF), shape))
+            .onFocusChanged { f = it.isFocused }
+            .trackFocus()
+            .clickable(onClick = onClick)
+            .padding(horizontal = dpx(30)),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(dpx(10), Alignment.CenterHorizontally)
+    ) {
+        if (icon != null) AppIcon(icon, ink, size = dpx(h * 0.34f))
+        Text(raw = true, text = Lang.tr(text), color = ink, fontSize = spx(h * 0.34f), fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
+
+/** One of the three picks stacked at the right of the top picture: its scene, dimmed, with its title logo. */
+@Composable
+fun WebHeroPick(item: Item, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    val s by animateFloatAsState(if (f) focusScale(1.05f) else 1f, if (Look.motion == 0) snap() else tween(120), label = "webpick")
+    val shape = RoundedCornerShape(dpx(14))
+    val m = rememberMeta(item)
+    Box(
+        modifier.graphicsLayer { scaleX = s; scaleY = s }
+            .aspectRatio(2.32f).clip(shape).background(Color(0xFF13171C))
+            .border(if (f) 2.5.dp else 1.dp, if (f) Color.White else Color(0x17FFFFFF), shape)
+            .onFocusChanged { f = it.isFocused }
+            .trackFocus()
+            .clickable(onClick = onClick)
+    ) {
+        m?.backdrop?.let { AsyncImage(cardBackdrop(it), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        // Same dimming as the website (picture at 69 %), as one flat layer instead of image transparency
+        Box(Modifier.fillMaxSize().background(Color(0x4F000000)))
+        Box(Modifier.align(Alignment.BottomStart).padding(start = dpx(16), bottom = dpx(12))) {
+            HeroTitle(item, m, 20, dpx(190), dpx(52))
+        }
+    }
+}
