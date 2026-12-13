@@ -8,7 +8,7 @@ const posts = [], rows = [];
 const ctx = {
   acct:{profiles:[owner,other],profile:owner,shareW:true},
   document:{createElement:()=>({}),body:{appendChild(){}},head:{appendChild(){}},addEventListener(){}},
-  NATIVE:false, current:'home', cur:null, innerWidth:900, drawWatchNow(){}, esc:s=>s,
+  NATIVE:false, GUEST:null, current:'home', cur:null, innerWidth:900, drawWatchNow(){}, esc:s=>s,
   setInterval(){},setTimeout(){},clearTimeout(){},toast(){},
   sb:async (url,req)=>req ? posts.push(req.body) : rows
 };

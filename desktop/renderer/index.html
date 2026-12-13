@@ -4,11 +4,12 @@
 <meta charset="utf-8">
 <!-- Phones (iPhone app, web app) lay the screens out at the phone's own width; the Mac window ignores this -->
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self' https: http: data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-src https://www.youtube.com https://www.youtube-nocookie.com; media-src * blob: data:; img-src * data: blob:; connect-src *;">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self' https: http: data: blob:; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline' https:; worker-src 'self' blob:; object-src 'none'; base-uri 'none'; frame-src https://embed.sportsbite.org https://vidora.ac https://cinesrc.st https://vidlink.pro https://vidfast.vc https://www.youtube.com https://www.youtube-nocookie.com; media-src * blob: data:; img-src * data: blob:; connect-src *;">
 <title>Fof TV</title>
 <link rel="stylesheet" href="styles.css">
 <link rel="stylesheet" href="mobile.css">
 <link rel="stylesheet" href="look.css">
+<link rel="stylesheet" href="guest.css">
 </head>
 <body>
 <div id="drag"></div>
@@ -39,6 +40,7 @@
 <div id="toast" class="hidden"></div>
 <script src="vendor/hls.min.js"></script>
 <script src="vendor/mpegts.js"></script>
+<script src="web-sources.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

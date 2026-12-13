@@ -2,7 +2,8 @@
 const WebSources = (() => {
   const players = { Vidora:'https://vidora.ac', CineSrc:'https://cinesrc.st', VidLink:'https://vidlink.pro', VidFast:'https://vidfast.vc' };
   const key = () => 'webSources.v1.' + acct.profile?.id;
-  const prefs = () => store.get(key(), {});
+  // Guests have no account sources, so every player starts on for them; owners turn players on themselves.
+  const prefs = () => store.get(key(), typeof GUEST !== 'undefined' && GUEST ? Object.fromEntries(Object.keys(players).map(n => [n, true])) : {});
   const enabled = () => Object.keys(players).filter(n => prefs()[n] === true);
   const stats = () => store.get(key()+'.health', {});
   const rating = n => {
@@ -34,8 +35,8 @@ const WebSources = (() => {
     const d = document.createElement('dialog');
     d.className='fofProviders';
     const options=prefs(), health=stats();
-    d.innerHTML='<form method="dialog"><header><small>FOF TV  /  WEB</small><button aria-label="Close">×</button></header><h2>Playback sources</h2><p>DragonStreams goes first when connected. Enable only services you have permission to use. External players receive the title ID and may show ads.</p>'+
-      ['DragonStreams',...Object.keys(players)].map(n=>{
+    d.innerHTML='<form method="dialog"><header><small>FOF TV  /  WEB</small><button aria-label="Close">×</button></header><h2>Playback sources</h2><p>'+(typeof GUEST !== 'undefined' && GUEST ? '' : 'DragonStreams goes first when connected. ')+'Enable only services you have permission to use. External players receive the title ID and may show ads.</p>'+
+      [...(typeof GUEST !== 'undefined' && GUEST ? [] : ['DragonStreams']),...Object.keys(players)].map(n=>{
         const h=health[n], connected=acct.addons.some(isDragonAddon);
         return '<label><div><b>'+n+'</b><small>'+(h?h.ok+' starts · '+h.errors+' errors'+(h.ms?' · last start '+(h.ms/1000).toFixed(1)+'s':''):'No measurements yet')+'</small></div>'+
           (n==='DragonStreams'?(connected?'Connected':'Not connected'):'<input type="checkbox" name="'+n+'" '+(options[n]?'checked':'')+'>')+'</label>';

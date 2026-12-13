@@ -7,6 +7,7 @@ const ANON = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZ
 const CM = 'https://v3-cinemeta.strem.io';
 // The iPhone app runs these same screens in a native iOS shell (mobile/, Capacitor). There the shell fetches IPTV and
 // addon data natively (no CORS or http limits) and the native video player (AVPlayer) plays HLS and mp4, with AirPlay.
+let GUEST = null;   // set when someone enters with the guest passcode (see startGuest)
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 if (NATIVE) { window.Hls = undefined; window.mpegts = undefined; }   // their segment loaders would bypass the native fetch
 const VERSION = (window.fof && window.fof.version) || window.FOF_IOS_VERSION || '0.1';
@@ -72,7 +73,7 @@ async function auth(path, body) {
   const j = await r.json().catch(() => ({}));
   if (!r.ok) throw new Error(j.error_description || j.msg || j.message || ('Sign-in failed (' + r.status + ')'));
   if(epoch!==sessionEpoch)throw Error('Signed out');
-  if (!await ownerIdentity(j.user)) { await forgetLogin(); throw Error('Use Guest access with your invited email.'); }
+  if (!await ownerIdentity(j.user)) { await forgetLogin(); throw Error('This email is not the owner. Tap Guest and use the passcode.'); }
   if(epoch!==sessionEpoch)throw Error('Signed out');
   session = { access: j.access_token, refresh: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000, email: (j.user && j.user.email) || (session && session.email) };
   await persistSession(session);
@@ -88,6 +89,7 @@ async function token() {
   return session.access;
 }
 async function sb(path, opts = {}) {
+  if (GUEST) throw new Error('guest');   // guests never read or write account data
   const t = await token();
   const r = await fetch(SB + path, {
     method: opts.method || 'GET',
@@ -331,8 +333,22 @@ function showSignIn(err) {
       <input class="field" id="pw" type="password" placeholder="Password" autocomplete="current-password" required>
       <button class="btn-red" type="submit">Sign In</button>
       <div class="err" id="er">${esc(err || '')}</div>
-      <div class="note">Owner sign-in opens your household profiles. Invited viewers can watch movies, shows and sports below.</div><a class="btn" rel="noreferrer" href="https://fof-family-sports.reliablechinchilla10.chatgpt.site/">Guest access</a><div hidden></div>
+      <button class="btn-guest" type="button" id="gst">Guest</button>
+    </form>
+    <form class="signin" id="gf" hidden><h1>Guest</h1>
+      <input class="field" id="gpc" type="password" placeholder="Guest passcode" autocomplete="off" required>
+      <button class="btn-red" type="submit">Continue</button>
+      <div class="err" id="ger"></div>
+      <button class="btn-guest" type="button" id="own">Owner sign in</button>
     </form></div>`;
+  const pick = g => { $('#f').hidden = g; $('#gf').hidden = !g; if (!NATIVE) $(g ? '#gpc' : '#em').focus(); };
+  $('#gst').onclick = () => pick(true); $('#own').onclick = () => pick(false);
+  if (location.hash === '#guest') pick(true);   // the TV opens these screens straight on the guest passcode
+  $('#gf').onsubmit = async e => {
+    e.preventDefault(); $('#ger').textContent = '';
+    try { await enterGuest($('#gpc').value); }
+    catch (x) { $('#ger').textContent = x.message; }
+  };
   if (!NATIVE) $('#em').focus();   // on the iPhone the keyboard would cover the screen before anything is tapped
   $('#f').onsubmit = async e => {
     e.preventDefault(); $('#er').textContent = '';
@@ -475,7 +491,9 @@ const ICONS = {
 };
 // The same screens run as the phone web app (no Mac shell there)
 const WEB = !window.fof && !NATIVE;
-const webPlayers = WEB && typeof WebSources !== 'undefined' ? WebSources : null;
+// The website look comes with web-sources.css (web/build-watch.py). The Mac and the phone app keep their own look.
+const webLook = WEB && typeof WebSources !== 'undefined' && !!document.querySelector('link[href*="web-sources.css"]');
+let webPlayers = webLook ? WebSources : null;
 async function playbackChoices(req) {
   if (!webPlayers) return streamsFor(req);
   const [direct, embeds] = await Promise.all([
@@ -490,16 +508,18 @@ const NAV = [['search', 'Search'], ['home', 'Home'], ['shows', 'TV Shows'], ['mo
 let current = 'home';
 const navStack = [];
 
+const GUEST_HIDE = ['calendar', 'live', 'mylist', 'library', 'downloads'];
 function renderShell(tab) {
   const p = acct.profile;
   $('#app').innerHTML = `<div class="shell"><nav class="rail"><img class="mark" src="mark.png"><div class="tabs">
-    ${NAV.map(([k, l]) => `<a data-k="${k}" class="${k === tab ? 'on' : ''}" title="${l}">${ICONS[k]}<span>${l}</span></a>`).join('')}</div><div class="tend">
+    ${NAV.filter(([k]) => !GUEST || !GUEST_HIDE.includes(k)).map(([k, l]) => `<a data-k="${k}" class="${k === tab ? 'on' : ''}" title="${l}">${ICONS[k]}<span>${l}</span></a>`).join('')}</div><div class="tend">
     <a class="shr" id="shr"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg><span></span></a>
     <a class="me" id="me" title="Switch profile"><div class="av">${avatarHtml(p, 0)}</div><span>${esc(p.name)}</span></a></div></nav>
     <main class="page" id="page"></main></div>`;
   document.querySelectorAll('.rail a[data-k]').forEach(a => a.onclick = () => go(a.dataset.k));
   // The bar turns to frosted glass once the page scrolls under it
   $('#page').addEventListener('scroll', e => { const n = $('.rail'); if (n) n.classList.toggle('solid', e.target.scrollTop > 8); }, { passive: true });
+  if (GUEST) { $('#me').title = 'Leave guest'; $('#me').onclick = () => { if (cur) closePlayer(); leaveGuest(); }; go(tab); return; }
   $('#me').onclick = () => { if(cur)closePlayer(); if(multi.length){multi.splice(0);multiDraw();} resetPin(null); acct.profile = null; store.del('profile'); showWho(); };
   const shr = () => { const on = sharing(), a = $('#shr'); a.classList.toggle('off', !on); a.title = on ? 'Sharing what you watch with your other profiles. Click to stop.' : 'Not sharing what you watch. Click to share.'; $('span', a).textContent = on ? 'Sharing' : 'Private'; };
   shr(); $('#shr').onclick = () => { const on = !sharing(); store.set(shareKey(), on); acct.shareW = on; if (!on) pinSignal = ""; idleAt = presAt = 0; saveProfile(files => { (files.fof_share = files.fof_share || {}).watching = ['b', on]; }).catch(() => {}); if (!on && acct.profile) sb('/rest/v1/fof_presence?profile_id=eq.' + acct.profile.id, { method: 'DELETE' }).catch(() => {}); shr(); toast(on ? 'Others on your account can see what you watch' : 'What you watch is private now'); };
@@ -507,6 +527,7 @@ function renderShell(tab) {
   go(tab);
 }
 function go(tab, arg) {
+  if (GUEST && (GUEST_HIDE.includes(tab) || tab === 'devices' || tab === 'health')) tab = 'home';
   current = tab; setGlow(null);
   document.querySelectorAll('.rail a[data-k]').forEach(a => a.classList.toggle('on', a.dataset.k === tab || (a.dataset.k === 'library' && LIB_TABS.includes(tab))));
   const pg = $('#page'); pg.scrollTop = 0; pg.dataset.tab = tab;
@@ -541,8 +562,14 @@ function renderLibrary(pg) {
   $('#lwho').onclick = () => $('#me').click();
 }
 async function renderDevices(pg) {
-  pg.innerHTML='<div class="lib"><button class="btn" id="device-back">Back to Library</button><h1>Your devices</h1><div id="device-list" class="lgrp">Loading…</div></div>';
+  pg.innerHTML='<div class="lib"><button class="btn" id="device-back">Back to Library</button><h1>Your devices</h1><div id="device-list" class="lgrp">Loading…</div><h1 style="margin-top:34px">Guest passcode</h1><form class="lgrp gpass" id="gpass"><p>Guests choose Guest on the sign-in screen and enter this passcode. They get movies and TV shows only. Changing it signs every guest out.</p><div class="gprow"><input class="field" id="gpnew" type="password" minlength="4" maxlength="64" placeholder="New passcode (4 or more characters)" autocomplete="new-password" required><button class="btn" type="submit">Save</button></div><small id="gpmsg"></small></form></div>';
   $('#device-back',pg).onclick=()=>go('library');
+  $('#gpass',pg).onsubmit=async e=>{
+    e.preventDefault();const b=$('#gpass button',pg),m=$('#gpmsg',pg);b.disabled=true;m.textContent='';
+    try{await rpc('fof_guest_set',{p_code:$('#gpnew',pg).value});$('#gpnew',pg).value='';m.textContent='Saved. Guests now use the new passcode.';}
+    catch(x){m.textContent=/4 to 64/.test(x.message)?'Use 4 to 64 characters.':'Could not save the passcode. Try again when online.';}
+    b.disabled=false;
+  };
   const box=$('#device-list',pg);
   try {
     const rows=await sb('/rest/v1/fof_devices?select=id,name,kind,app_version,last_seen,revoked&order=last_seen.desc');
@@ -810,7 +837,7 @@ function drawPin() {
 }
 async function pollPin() {
   const me = pinOwner;
-  if (!me || document.hidden || pinBusy) return;
+  if (!me || GUEST || document.hidden || pinBusy) return;
   pinBusy = true;
   try {
     await idleBeat().catch(() => {});
@@ -908,7 +935,7 @@ function lmHeroHtml() {
 function lmHeroWire(pg, slides) {
   clearInterval(lmHeroWire.t);
   const root = $('#lmh', pg); if (!root || !slides.length) { if (root) root.remove(); return; }
-  if(webPlayers){
+  if(webLook){
     root.insertAdjacentHTML('beforeend','<button class="fofSearch" aria-label="Search movies and shows">'+ICONS.search+' Search movies and shows</button><div class="fofPicks"></div>');
     $('.fofSearch',root).onclick=()=>go('search');
     root.insertAdjacentHTML('beforebegin','<div class="fofGlow"><div></div></div>');
@@ -924,7 +951,7 @@ function lmHeroWire(pg, slides) {
     const im = new Image(); im.decoding = 'async';
     im.onload = im.onerror = () => { if (!root.isConnected || slides[i] !== s) return; const n = layers[1 - front]; n.style.backgroundImage = `url("${bg}")`; n.classList.add('on'); layers[front].classList.remove('on'); front = 1 - front; };
     im.src = bg;
-    if(webPlayers){
+    if(webLook){
       $('.fofGlow div',pg).style.backgroundImage='url('+JSON.stringify(bg)+')';
       const save=$('#fofSave',root);
       save.textContent=acct.mylist.includes('stremio:'+tt)?'✓ In My List':'+ My List';
@@ -1279,6 +1306,7 @@ async function sources(req) {
   bg.onclick = e => { if (e.target === bg || e.target.closest('.sx')) shut(); };
   const close = e => { if (e.key === 'Escape') shut(); };
   document.addEventListener('keydown', close);
+  if (GUEST && !webPlayers) { $('.sheet', bg).innerHTML = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">Sources</small><h2>Update this app</h2><div class="sub">Guest playback needs the newest version of FOF TV.</div>`; return; }
   if (!acct.addons.length && !webPlayers) { $('.sheet', bg).innerHTML = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">Sources</small><h2>No addons yet</h2><div class="sub">Add Stremio addons on the TV (Settings › Stremio addons). They come to this ${HERE} through your account.</div>`; return; }
   const list = await playbackChoices(req);
   if (!document.body.contains(bg)) return;
@@ -1837,7 +1865,7 @@ async function renderSports(pg) {
   // Pins need the channel list: never hold the games back for it, draw again once it is there
   if (!live.loaded && acct.playlist && !renderSports.wait) { renderSports.wait = 1; loadLive().then(() => { renderSports.wait = 0; if (current === 'sports') renderSports(pg); }).catch(() => { renderSports.wait = 0; }); }
   const pins = pinList().map(p => ({ p, c: pinResolve(p) }));
-  const pinHtml = `<h3 class="spsec">Your Channels</h3>${pins.map((x, i) => `<div class="pinc" data-p="${i}" tabindex="0"><span class="pinlg" style="background:${pinCol(x.c ? x.c.name : x.p)}">${x.c && x.c.logo ? `<img src="${esc(x.c.logo)}" onerror="this.remove()">` : ''}<b>${esc(pinLabel(x.p, x.c))}</b></span><div class="pinnm"><b>${esc(pinLabel(x.p, x.c))}</b><small>${x.c ? esc(x.c.name) : live.loaded ? 'Not in your playlist' : 'Finding channel…'}</small></div><button class="pinx" title="Unpin"><i class=ic-x></i></button></div>`).join('')}<button class="pinadd">+ Pin a channel</button>`;
+  const pinHtml = GUEST ? "" : `<h3 class="spsec">Your Channels</h3>${pins.map((x, i) => `<div class="pinc" data-p="${i}" tabindex="0"><span class="pinlg" style="background:${pinCol(x.c ? x.c.name : x.p)}">${x.c && x.c.logo ? `<img src="${esc(x.c.logo)}" onerror="this.remove()">` : ''}<b>${esc(pinLabel(x.p, x.c))}</b></span><div class="pinnm"><b>${esc(pinLabel(x.p, x.c))}</b><small>${x.c ? esc(x.c.name) : live.loaded ? 'Not in your playlist' : 'Finding channel…'}</small></div><button class="pinx" title="Unpin"><i class=ic-x></i></button></div>`).join('')}<button class="pinadd">+ Pin a channel</button>`;
   const emptyBoxing = selectedSport === 'boxing' && !all.length ? '<div class="fof-state"><h2>No boxing matches found</h2><p>Refresh your TV guide or configure a boxing schedule feed.</p></div>' : '';
   const listHtml = emptyBoxing + groups.filter(([, l]) => l.length).map(([h, l]) => `<h3 class="spsec">${h === 'Live Now' ? '<i></i>' : ''}${h}<small>${l.length} ${l.length === 1 ? 'game' : 'games'}</small></h3>${l.map(g => { idx.push(g); return spCard(g, n++); }).join('')}`).join('') + pinHtml;
   if (!listHtml) { $('#sg').innerHTML = '<div class="fof-state"><h2>No games today</h2><p>Choose another league to see more upcoming games.</p></div>'; return; }
@@ -1868,7 +1896,7 @@ async function renderSports(pg) {
     };
     if (HOVER) el.onmouseenter = () => { clearTimeout(renderSports.h); renderSports.h = setTimeout(() => pinPanel(x, el), 250); };
   });
-  $('.pinadd', $('#sg')).onclick = () => pinPicker(() => renderSports(pg));
+  if ($('.pinadd', $('#sg'))) $('.pinadd', $('#sg')).onclick = () => pinPicker(() => renderSports(pg));
   const kept = idx.findIndex(g => g.id === keep);
   pick(kept >= 0 ? kept : Math.max(0, idx.findIndex(g => g.state === 'in')));
   // Live scores every 3 s, written into the cards and the big panel in place (no redraw: hover and the preview keep going)
@@ -2032,6 +2060,7 @@ const chShort = n => String(n || '').replace(/\s*@\s*\d{1,2}\s+[A-Za-z]{3,9}\.?\
 // click away (Sources in the player, or the game's sheet when nothing matches or the game has not started)
 async function quickGame(g) {
   if (g.state !== 'in') return watchGame(g);
+  if (GUEST) { const l = await sportsBiteFor(g).catch(() => []); return l.length ? guestGame(g, l, 0) : watchGame(g); }
   try { await loadLive(); } catch (e) {}
   const list = gameChannels(g);
   // A team channel or a network alone does not prove it carries this game: only a feed naming both teams starts by itself
@@ -2049,6 +2078,42 @@ function playGame(g, list, i, o = {}) {
   const c = list[i];
   play(Object.assign({ url: c.url, title: `${g.away.short}${g.lk === 'boxing' ? ' vs ' : ' at '}${g.home.short}`, sub: chShort(c.name) + (g.detail ? ' · ' + g.detail : ''), live: true, zap: list, zi: i, game: g, tried: [c.url] }, o));
 }
+// Guests watch games through SportsBite (public schedule API with embeddable players; no key). The game picked on the
+// Sports screen is matched to a SportsBite fixture by both teams, then plays inside FOF TV. Owners keep their IPTV.
+const SB_API = 'https://sportsbite.org/api/schedule';
+const sbWords = t => [t.nick, t.short, t.name, t.city].filter(Boolean).join(' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter(w => w.length > 2 && !['the','club','fc','cf','sc','afc'].includes(w));
+const sbHas = (words, name) => { const n = ' ' + String(name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ') + ' '; return words.some(w => n.includes(' ' + w + ' ')); };
+async function sportsBiteEvents(date) {
+  const day = new Date(date || Date.now()).toISOString().slice(0, 10);
+  const pages = await Promise.all([1, 2].map(p => getJson(`${SB_API}?date=${day}&limit=100&page=${p}`, 60 * 1000).catch(() => null)));
+  const live = await getJson(`${SB_API}?status=live&limit=100`, 60 * 1000).catch(() => null);
+  const seen = new Set();
+  return [live, ...pages].flatMap(j => (j && j.events) || []).filter(e => e && !seen.has(e.id) && seen.add(e.id));
+}
+async function sportsBiteFor(g) {
+  const hw = sbWords(g.home), aw = sbWords(g.away);
+  const evs = await sportsBiteEvents(g.date);
+  const e = evs.find(e => { const h = e.teams?.home?.name || '', a = e.teams?.away?.name || '', t = e.title || '';
+    return (sbHas(hw, h) && sbHas(aw, a)) || (sbHas(hw, a) && sbHas(aw, h)) || (sbHas(hw, t) && sbHas(aw, t)); });
+  if (!e) return [];
+  const ok = u => /^https:\/\/embed\.sportsbite\.org\//.test(u || '');
+  const list = (e.streams || []).filter(x => ok(x.embed_url)).map((x, i) => ({ url: x.embed_url, name: 'Server ' + (i + 1), detail: [x.quality, x.language].filter(Boolean).join(' · ') }));
+  if (!list.length && ok(e.embed_url)) list.push({ url: e.embed_url, name: 'Server 1', detail: '' });
+  return list;
+}
+function guestGame(g, list, i) {
+  closePlayer();
+  const box = document.createElement('div'); box.className = 'fofFrame sbFrame';
+  box.innerHTML = '<header><button>‹ Back</button><b></b><button>Next server</button></header><iframe title="Live game" sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; fullscreen; picture-in-picture" referrerpolicy="no-referrer"></iframe>';
+  const [back, next] = box.querySelectorAll('button');
+  $('b', box).textContent = `${g.away.short}${g.lk === 'boxing' ? ' vs ' : ' at '}${g.home.short} · ${list[i].name}`;
+  back.onclick = closePlayer;
+  next.disabled = list.length < 2;
+  next.onclick = () => guestGame(g, list, (i + 1) % list.length);
+  $('iframe', box).src = list[i].url;
+  $('#player').classList.remove('mini', 'hidden');
+  $('#player').append(box);
+}
 async function watchGame(g) {
   const bg = document.createElement('div'); bg.className = 'sheet-bg';
   const head = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">${esc(g.league || 'Watch')}</small><h2>${esc(g.away.short)}${g.lk === 'boxing' ? ' vs ' : ' at '}${esc(g.home.short)}</h2>`;
@@ -2057,8 +2122,8 @@ async function watchGame(g) {
   const close = () => { bg.remove(); document.removeEventListener('keydown', esck); };
   const esck = e => { if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', esck); bg.onclick = e => { if (e.target === bg || e.target.closest('.sx')) close(); };
-  try { await loadLive(); } catch (e) {}
-  const list = gameChannels(g);
+  if (!GUEST) { try { await loadLive(); } catch (e) {} }
+  const list = GUEST ? await sportsBiteFor(g).catch(() => []) : gameChannels(g);
   const lastK = [teamKey(g, g.home), teamKey(g, g.away)], picks = store.get('gamePick', {});
   const lastU = lastK.map(k => picks[k]).find(Boolean);
   const li = list.findIndex(c => c.url === lastU);
@@ -2068,12 +2133,12 @@ async function watchGame(g) {
   const live = g.state === 'in', pre = g.state === 'pre';
   const side = (t, dir) => `<div class="wh-t" style="background:linear-gradient(${dir},${teamCol(t.color)},${teamCol(t.color)}33)"><span class="wh-lg">${t.logo ? `<img src="${esc(t.logo)}" onerror="this.style.visibility='hidden'">` : esc(t.abbr || '')}</span><b>${esc(t.short || t.name)}</b><small>${esc(t.record || '')}</small></div>`;
   const mid = `<div class="wh-m">${live ? '<span class="live">LIVE</span>' : ''}<b>${pre ? esc(new Date(g.date).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) : esc((g.away.score || '0') + ' – ' + (g.home.score || '0'))}</b><small>${esc([live ? g.detail : g.state === 'post' ? 'Final' : new Date(g.date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }), g.nets.length ? 'On ' + g.nets.join(', ') : ''].filter(Boolean).join(' · '))}</small></div>`;
-  const why = c => sameGameFeed(c) ? 'This game' : c.sc >= 9 ? 'Team channel · may show something else' : 'National broadcast · check it carries this game';
+  const why = c => GUEST ? (c.detail || 'Plays in FOF TV') : sameGameFeed(c) ? 'This game' : c.sc >= 9 ? 'Team channel · may show something else' : 'National broadcast · check it carries this game';
   $('.sheet', bg).classList.add('wl');
   $('.sheet', bg).innerHTML = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">${esc(g.league || 'Watch')}</small><div class="wh">${side(g.away, '135deg')}${mid}${side(g.home, '225deg')}</div>` +
     (list.length ? `<div class="wl-h">Sources <small>${list.length} found · best first</small></div><div class="chlist">${list.map((c, i) => `<div class="src" data-i="${i}" tabindex="0"><span class="wl-lg">${c.logo ? `<img loading="lazy" src="${esc(c.logo)}" onerror="this.remove()">` : ''}</span><div class="nm2"><b>${esc(chShort(c.name))}</b><small>${why(c)}</small></div><span class="wl-cs">${i === 0 ? '<span class="wl-c best">Best pick</span>' : ''}${c.last ? '<span class="wl-c ok">Worked before</span>' : '<span class="wl-c">Available</span>'}</span></div>`).join('')}</div>`
-      : `<div class="sub">${!acct.playlist ? 'Add your IPTV playlist to watch games.' : !live.loaded ? 'Your playlist could not be loaded right now. Check the connection and open the game again.' : 'No reliable match for this game in your playlist. Try the league\'s category in Live TV.'}</div>`);
-  bg.querySelectorAll('.src').forEach(el => el.onclick = () => { close(); const i = +el.dataset.i; if (castTV) store.set('castGame', g.id); const pk = store.get('gamePick', {}); lastK.forEach(k => pk[k] = list[i].url); store.set('gamePick', pk); playGame(g, list, i); });
+      : `<div class="sub">${GUEST ? (pre ? 'Servers open about 30 minutes before the game starts.' : 'No stream for this game right now. Try again in a few minutes.') : !acct.playlist ? 'Add your IPTV playlist to watch games.' : !live.loaded ? 'Your playlist could not be loaded right now. Check the connection and open the game again.' : 'No reliable match for this game in your playlist. Try the league\'s category in Live TV.'}</div>`);
+  bg.querySelectorAll('.src').forEach(el => el.onclick = () => { close(); const i = +el.dataset.i; if (GUEST) return guestGame(g, list, i); if (castTV) store.set('castGame', g.id); const pk = store.get('gamePick', {}); lastK.forEach(k => pk[k] = list[i].url); store.set('gamePick', pk); playGame(g, list, i); });
   // Follow a team (its games first, a score bar while you watch something else, a notification when they start),
   // Add to Calendar for later games, and a second game in the corner of the player
   const tools = document.createElement('div'); tools.className = 'gtools';
@@ -2663,7 +2728,7 @@ V.addEventListener('loadedmetadata',()=>{if(cur&&!cur.remux)fetchIntroWindows(cu
 V.addEventListener('durationchange',()=>{if(cur&&!cur.remux)fetchIntroWindows(cur);});
 V.addEventListener('timeupdate',updateIntro);
 V.addEventListener('seeked',updateIntro);
-function stopEngines() { webPlayers?.stop(); resetIntro(); clearSubtitles(); clearTimeout(V.wt); clearTimeout(V.sndT); if (hls) { hls.destroy(); hls = null; } if (mts) { try { mts.destroy(); } catch (e) {} mts = null; } V.removeAttribute('src'); V.load(); }
+function stopEngines() { webPlayers?.stop(); document.querySelectorAll('.sbFrame').forEach(f => f.remove()); resetIntro(); clearSubtitles(); clearTimeout(V.wt); clearTimeout(V.sndT); if (hls) { hls.destroy(); hls = null; } if (mts) { try { mts.destroy(); } catch (e) {} mts = null; } V.removeAttribute('src'); V.load(); }
 function msg(t) { const m = $('#pl-msg'); if (!t) return m.classList.add('hidden'); m.textContent = t; m.classList.remove('hidden'); }
 function play(item) {
   if (castTV && item.live && !item.here) return castLive(item);
@@ -3053,16 +3118,48 @@ document.addEventListener('keydown', e => {
   else if (e.key === 'm' || e.key === 'M') V.muted = !V.muted;
 });
 
+// ------------------------------------------------------------------ guest: one shared passcode, checked by the server
+// Guests get no account session. They see the public catalog and play through the external players only, so your
+// profiles, My List, Live TV, DragonStreams and settings never load. Continue Watching stays on the guest's device.
+const GUEST_PROFILE = { id: 'guest', name: 'Guest', slot: 0 };
+async function guestRpc(name, args = {}) {
+  const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
+  try {
+    const r = await fetch(SB + '/rest/v1/rpc/' + name, { method: 'POST', signal: ctl.signal, headers: { apikey: ANON, Authorization: 'Bearer ' + ANON, 'Content-Type': 'application/json' }, body: JSON.stringify(args) });
+    if (!r.ok) throw Error('Guest access is not available right now.');
+    return r.json();
+  } finally { clearTimeout(t); }
+}
+async function enterGuest(code) {
+  const v = await guestRpc('fof_guest_check', { p_code: String(code || '') });
+  if (v === -1) throw Error('Too many tries. Wait 10 minutes and try again.');
+  if (!(v > 0)) throw Error('That passcode is not right.');
+  store.set('guest', { v, at: Date.now() });
+  await startGuest();
+}
+async function leaveGuest() { GUEST = null; store.del('guest'); store.del('profile'); location.reload(); }
+async function startGuest() {
+  const g = store.get('guest', null); if (!g) return showSignIn();
+  // A changed passcode signs every guest out. Offline: keep watching.
+  const v = await guestRpc('fof_guest_version').catch(() => null);
+  if (v != null && v !== g.v) { store.del('guest'); return showSignIn('The guest passcode changed. Enter the new one.'); }
+  GUEST = g; document.body.classList.add('guest');
+  acct.addons = []; acct.playlist = ''; acct.profiles = [GUEST_PROFILE]; acct.pins = {};
+  webPlayers = typeof WebSources !== 'undefined' ? WebSources : null;
+  return openProfile(GUEST_PROFILE);
+}
+
 // ------------------------------------------------------------------ start
 async function start() {
   await restoreSession();
+  if (!session && store.get('guest', null)) return startGuest();
   if (!session) return showSignIn();
   $('#app').innerHTML = '<div class="center"><div class="spin"></div></div>';
   try {
     const who = await sb('/auth/v1/user');
     if (!await ownerIdentity(who)) {
       await forgetLogin();
-      return showSignIn('Use Guest access with your invited email.');
+      return showSignIn('This email is not the owner. Tap Guest and use the passcode.');
     }
     session.email = who.email;
     await loadAccount();

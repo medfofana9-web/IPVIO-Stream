@@ -1,5 +1,21 @@
 # Changelog
 
+## Unreleased – One FOF TV with a guest passcode (13 Dec 2026)
+
+- Sign-in now offers Owner (email and password) or Guest (one shared passcode). Guests get the same screens as the
+  owner (Home, TV Shows, Movies, Sports, Search, title pages) and play through the external players. They do not see
+  My List, profiles, Calendar, Library, DragonStreams, settings, casting or Watch Together, and they never load
+  account data. Their Continue Watching stays on their own device.
+- Guest Sports: the same Sports screen; a game is matched by both teams to the SportsBite schedule API
+  (sportsbite.org/api, no key) and plays inside FOF TV, with Next server. Your Channels and the boxing feed setting stay
+  owner-only. Owners still watch through their IPTV.
+- The passcode is checked by the database (`docs/supabase/guest_passcode.sql`): 20 wrong tries in 10 minutes lock guest
+  sign-in for 10 minutes. The owner sets or changes it in Library › Your devices › Guest passcode. A change signs
+  every guest out.
+- The separate ChatGPT-hosted guest site is retired. The Mac guest window is removed; the TV's Guest button opens the
+  FOF TV screens on the guest passcode.
+- Mac: the external players and their styles (`guest.css`) load with the screens. The Mac's own look is unchanged.
+
 ## Unreleased – title page, Option A (12 Dec 2026)
 
 - TV title page (Med chose Option A): the poster stands beside the title with a red SERIES / MOVIE tag, the header is

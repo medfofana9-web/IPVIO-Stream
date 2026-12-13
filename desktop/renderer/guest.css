@@ -1,0 +1,38 @@
+/* Guest mode and the external players (Mac, phone and web). The website look stays in web-sources.css. */
+.fofProviders{width:min(92vw,490px);max-height:90dvh;overflow:auto;margin:auto;border:1px solid #ffffff26;background:linear-gradient(145deg,#20212c,#101014);color:white;padding:24px;border-radius:24px;box-shadow:0 24px 80px #0009;font:15px/1.45 system-ui}
+.fofProviders::backdrop{background:#000a;backdrop-filter:blur(10px)}
+.fofProviders header,.fofFrame header,.fofProviders label{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.fofProviders h2{margin:4px 0 8px;font-size:27px;letter-spacing:-1px}
+.fofProviders p,.fofProviders small{display:block;color:#b9bac6;font-size:13px;margin:6px 0 12px}
+.fofProviders header small{letter-spacing:2px;color:#ff888b;font-weight:700}
+.fofProviders label{border-top:1px solid #ffffff19;padding:11px 0;cursor:pointer}
+.fofProviders label small{margin:2px 0}
+.fofProviders input{max-width:120px;border-radius:8px;padding:8px;background:#272733;color:white;border:1px solid #ffffff24;accent-color:#e22c42}
+.fofProviders input[type=checkbox]{width:21px;height:21px}
+.fofProviders button,.fofFrame button{color:white;background:#ffffff18;padding:9px 14px;border:0;border-radius:16px;cursor:pointer;font-weight:600}
+.fofProviders .save{width:100%;background:white;color:black;padding:14px;margin-top:10px}
+.fofFrame{display:flex;flex-direction:column;position:absolute;inset:0;z-index:9999;background:black;pointer-events:auto;cursor:auto}
+.fofFrame header{padding:12px;background:#111116;color:white}
+.fofFrame b{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.fofFrame iframe{flex:1;width:100%;border:none}
+.fofFrame button:disabled{opacity:.4}
+.fofProviders{max-height:88dvh;padding:20px 24px}
+.fofProviders label{padding:7px 0}
+.fofProviders input[type=checkbox]{appearance:none;position:relative;width:40px;height:23px;border-radius:20px;background:#484951}
+.fofProviders input[type=checkbox]:checked{background:#df3142}
+.fofProviders input[type=checkbox]:before{position:absolute;top:3px;left:3px;content:'';background:white;width:15px;height:15px;border-radius:50%}
+.fofProviders input[type=checkbox]:checked:before{left:20px}
+
+/* Guest (Dec 2026): same screens as the owner, without personal features. Guests never load account data. */
+.btn-guest{width:100%;height:44px;margin-top:12px;border-radius:9px;border:1px solid #ffffff2e;background:transparent;color:#fff;font-weight:600;font-size:15px;cursor:pointer;transition:background-color .15s}
+.btn-guest:hover,.btn-guest:focus-visible{background:#ffffff14;outline:none}
+.signin[hidden]{display:none}
+body.guest .lmadd,body.guest #mlb,body.guest #fofSave,body.guest #shr,body.guest #presence-pin,body.guest #castbtn,body.guest #castbar,body.guest #watchnow{display:none!important}
+@media (max-width:820px),(hover:none) and (pointer:coarse){body.guest .rail .me{display:flex}}
+.gpass{padding:18px 20px}
+.gpass p{margin:0 0 14px;color:#b9bac6;font-size:14px;line-height:1.5}
+.gpass .gprow{display:flex;gap:10px;align-items:center}
+.gpass .field{margin:0;flex:1;max-width:380px;height:46px}
+.gpass .btn{height:46px;padding:0 22px}
+.gpass small{display:block;margin-top:10px;color:#b9bac6;font-size:13px;min-height:18px}
+body.guest #boxsettings{display:none!important}
