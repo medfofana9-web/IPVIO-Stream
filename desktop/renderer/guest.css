@@ -251,3 +251,13 @@ body.macShell:has(#player:not(.hidden)) #drag{display:none!important}
  body.macShell:not(:fullscreen) #player:not(:fullscreen) #pl-ui .pl-top{padding-left:max(92px,4vw)}
 body.tv #player .cinema :focus-visible{outline:3px solid white;outline-offset:3px}
 body.tv #player .cinema :is([data-action=full],.cinemaVolume){display:none}
+
+#profileMenu #presence-pin{max-width:100%;margin:14px 0}
+#profileMenu .field{width:100%;margin:8px 0}
+#profileMenu .gtools{display:flex;gap:10px;flex-wrap:wrap}
+#me.hasInvite{box-shadow:0 0 0 3px #54e3a0}
+#page .viewsw button.on{background:#fff!important;color:#111!important}
+.sheet .nm2 small[hidden]{display:none!important}
+.sheet .btn:focus-visible,#me:focus-visible{outline:2px solid #fff;outline-offset:3px}
+
+body.noScores :is(.spt>b,.spr>b,.lml-t>b,#tvr-sc,.wh-m:has(.live)>b,#scorebar){visibility:hidden!important}

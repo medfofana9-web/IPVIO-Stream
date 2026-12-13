@@ -2,6 +2,8 @@
 const assert = require('node:assert/strict');
 const vm = require('node:vm');
 const src = require('node:fs').readFileSync(__dirname + '/../renderer/app.js','utf8');
+assert(!src.includes('document.body.appendChild(pin)'));
+assert(src.includes('select.after(pin)'));
 const logic = src.slice(src.indexOf('let presAt ='), src.indexOf('function drawWatchNow()'));
 const owner = {id:'a', name:'Owner'}, other = {id:'b', name:'Naya'};
 const posts = [], rows = [];
