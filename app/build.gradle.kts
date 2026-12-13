@@ -34,7 +34,7 @@ val copyPlayerAssets by tasks.registering(Sync::class) {
 tasks.named("preBuild").configure { dependsOn(copyPlayerAssets) }
 
 android {
-    sourceSets.getByName("main").assets.srcDir(playerAssets)
+    sourceSets.getByName("main").assets.srcDir(playerAssets.get().asFile)
     namespace = "com.ipvio.stream"
     compileSdk {
         version = release(37)

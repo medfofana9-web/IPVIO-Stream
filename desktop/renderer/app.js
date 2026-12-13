@@ -2299,6 +2299,21 @@ function addBackupPicker(g, panel, close, empty) {
 }
 // The provider owns its video controls. Float just the two FOF actions above
 // the frame and leave the centre, cast buttons and transport row unobstructed.
+// Older iPhone shells update app.js alone. Keep their existing header
+// buttons wired until the matching player script arrives in a new IPA.
+if (typeof window.frameActions !== 'function') {
+  window.frameActions = (box,back,pick,next)=>{
+    const head=box.querySelector('header'), menu=document.createElement('details');
+    head.className='screenBar';
+    back.className='screenBack';
+    back.setAttribute('aria-label','Back');
+    back.textContent='‹';
+    menu.className='screenMenu';
+    menu.innerHTML='<summary>Sources</summary><div class="screenPanel"></div>';
+    menu.querySelector('div').append(next,pick);
+    head.replaceChildren(back,menu);
+  };
+}
 function guestGame(g, list, i) {
   closePlayer();
   if (window.FofTV && window.FofTV.play) { window.FofTV.play(list[i].url); watchGame(g); return; }   // TV: full screen in FOF TV
