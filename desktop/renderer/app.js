@@ -1404,7 +1404,7 @@ async function sources(req) {
   const label = req.type === 'series' ? `${req.name} · S${req.season} E${req.episode}` : req.name;
   const skel = '<div class="skel"></div>'.repeat(6);
   bg.innerHTML = `<div class="sheet"><button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">Sources</small><h2>${esc(label)}</h2><div class="sub">Looking…</div>${skel}</div>`;
-  document.body.appendChild(bg);
+  (document.fullscreenElement || document.body).appendChild(bg);
   requestAnimationFrame(() => bg.classList.add('on'));
   const shut = () => { bg.remove(); document.removeEventListener('keydown', close); };
   bg.onclick = e => { if (e.target === bg || e.target.closest('.sx')) shut(); };
@@ -1416,6 +1416,15 @@ async function sources(req) {
   if (!document.body.contains(bg)) return;
   if (!list.length) { $('.sheet', bg).innerHTML = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">Sources</small><h2>${esc(label)}</h2><div class="sub">Nothing playable for this right now.</div>`; return; }
   $('.sheet', bg).innerHTML = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">Sources</small><h2>${esc(label)}</h2><div class="sub">${list.length} available · best first</div>${list.map((s, i) => `<div class="src" data-i="${i}"><span class="q">${esc(s.quality || '—')}</span><div class="nm2"><b>${esc(s.addonName)}</b><small>${esc(s.file)}</small></div>${s.risky ? '<span class="warn" title="Uses a format this player often cannot play">may not play</span>' : ''}<span class="sz">${esc(s.size)}</span>${DL && canDownload(s.url) ? `<button class="dl" data-d="${i}" title="Download to watch offline">&#x2B73;</button>` : ''}</div>`).join('')}`;
+  if(cur?.req && cidOf(req)===cidOf(cur.req) && cur.list){
+    const active=cur.list[cur.idx];
+    const selected=list.findIndex(s=>s.webPlayer ? s.webPlayer===active?.webPlayer : s.url===active?.url);
+    if(selected>=0){
+      const row=bg.querySelector('[data-i="'+selected+'"]');
+      row?.setAttribute('aria-current','true');
+      if(row) $('.sz',row).textContent='Playing';
+    }
+  }
   bg.querySelectorAll('.dl').forEach(b => b.onclick = e => {
     e.stopPropagation(); const s = list[+b.dataset.d];
     DL.start(s.url, label, req.id); b.disabled = true; b.innerHTML = '<i class=ic-check></i>';
@@ -2287,6 +2296,51 @@ function addBackupPicker(g, panel, close, empty) {
   };
   if(empty)button.click();
 }
+// The provider owns its video controls. Float just the two FOF actions above
+// the frame and leave the centre, cast buttons and transport row unobstructed.
+function frameActions(box, back, pick, next, provider, label) {
+  const head=box.querySelector('header');
+  head.className='screenBar';
+  head.replaceChildren();
+  const menu=document.createElement('details');
+  menu.className='screenMenu';
+  menu.innerHTML='<summary aria-label="Sources"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg><span>Sources</span><i></i></summary><div class="screenPanel"><small>NOW PLAYING</small><strong></strong><span class="screenProvider"></span></div>';
+  const panel=menu.querySelector('.screenPanel');
+  panel.querySelector('strong').textContent=label;
+  panel.querySelector('.screenProvider').textContent=provider;
+  pick.textContent='All sources';
+  next.textContent=box.classList.contains('sbFrame')?'Next server':'Try next source';
+  panel.append(next,pick);
+  back.className='screenBack';
+  back.setAttribute('aria-label','Back');
+  back.title='Back';
+  back.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>';
+  const wake=document.createElement('button');
+  wake.className='screenWake';
+  wake.setAttribute('aria-label','Show player controls');
+  wake.innerHTML='<span></span>';
+  head.append(back,menu);
+  box.append(wake);
+  let timer;
+  function show(){
+    box.classList.remove('resting');
+    clearTimeout(timer);
+    timer=setTimeout(()=>{
+      if(!box.isConnected || menu.open || head.querySelector(':focus-visible'))return;
+      if(head.contains(document.activeElement))document.activeElement.blur();
+      box.classList.add('resting');
+    },3000);
+  }
+  wake.onpointerenter=e=>{if(e.pointerType==='mouse')show();};
+  wake.onfocus=()=>{if(wake.matches(':focus-visible')){show();back.focus();}};
+  wake.onclick=()=>{show();menu.querySelector('summary').focus();};
+  head.onpointermove=head.onpointerleave=head.onfocusout=head.onfocusin=show;
+  menu.ontoggle=show;
+  panel.addEventListener('click',()=>{menu.open=false;},true);
+  head.onkeydown=e=>{if(e.key==='Escape'&&menu.open){e.stopPropagation();menu.open=false;menu.querySelector('summary').focus();}};
+  box.querySelector('iframe').addEventListener('focus',()=>{menu.open=false;show();});
+  show();
+}
 function guestGame(g, list, i) {
   closePlayer();
   if (window.FofTV && window.FofTV.play) { window.FofTV.play(list[i].url); watchGame(g); return; }   // TV: full screen in FOF TV
@@ -2298,6 +2352,7 @@ function guestGame(g, list, i) {
   back.onclick = closePlayer;
   next.disabled = list.length < 2;
   next.onclick = () => guestGame(g, list, (i + 1) % list.length);
+  frameActions(box,back,pick,next,list[i].name,g.away.short+' vs '+g.home.short);
   $('iframe', box).src = list[i].url;
   $('#player').classList.remove('mini', 'hidden');
   $('#player').append(box);
@@ -2846,7 +2901,7 @@ ccTiming.onclick = () => {
   sheet.innerHTML='<div class="sheet"><button class="sx" aria-label="Close">×</button><h2>Subtitle timing</h2><p>Adjust dialogue timing without restarting playback.</p><div class="btns"><button class="btn" data-step="-500">−0.5 s</button><button class="btn" data-step="500">+0.5 s</button><button class="btn" data-step="0">Reset</button></div><p id="cc-offset"></p></div>';
   const item=cur, label=sheet.querySelector('#cc-offset'), refresh=()=>{label.textContent=(subtitleOffset/1000).toFixed(1)+' s';};
   sheet.querySelectorAll('[data-step]').forEach(btn=>btn.onclick=()=>{if(cur!==item){sheet.remove();return;}const step=+btn.dataset.step;subtitleOffset=step?Math.max(-60000,Math.min(60000,subtitleOffset+step)):0;store.set(captionOffsetKey(item),subtitleOffset);refresh();});
-  sheet.onclick=e=>{if(e.target===sheet||e.target.closest('.sx'))sheet.remove();};document.body.appendChild(sheet);refresh();
+  sheet.onclick=e=>{if(e.target===sheet||e.target.closest('.sx'))sheet.remove();};(document.fullscreenElement || document.body).appendChild(sheet);refresh();
 };
 if (V.textTracks && V.textTracks.addEventListener) {
   V.textTracks.addEventListener('addtrack', updateEmbeddedCaptions);
@@ -2947,6 +3002,7 @@ function play(item) {
     return webPlayers.launch(item, selected);
   }
   startEngine(item, item.url, 0);
+  directLayout(item);
   startSubtitles(item);
   startScoreBar();
   V.onerror = () => { if (tok === playTok && !hls && !mts) fail('This source does not play on the ' + HERE + ' (format). Trying the next one.'); };
@@ -3100,9 +3156,9 @@ function fail(t, kind) {
   if (!$('#pl-start').classList.contains('hidden')) return starting(true, { note: 'This one will not start right now. Try Sources on the title page.', stop: true });
   msg(t);
 }
-function closePlayer() { finishStall(); startTok++; playTok++; starting(false); stopCorner(); clearScoreBar(); saveResume(true); if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {}); stopEngines(); cur = null; $('#player').classList.add('hidden'); if (document.fullscreenElement) document.exitFullscreen(); }
+function closePlayer() { videoOptions.open=false; finishStall(); startTok++; playTok++; starting(false); stopCorner(); clearScoreBar(); saveResume(true); if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {}); stopEngines(); cur = null; $('#player').classList.add('hidden'); if (document.fullscreenElement) document.exitFullscreen(); }
 function fmt(s) { if (!isFinite(s)) return 'LIVE'; s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); }
-function poke() { $('#player').classList.remove('idle'); updateIntro(); clearTimeout(idleT); idleT = setTimeout(() => { if (!V.paused) $('#player').classList.add('idle'); updateIntro(); }, 3000); }
+function poke() { $('#player').classList.remove('idle'); updateIntro(); clearTimeout(idleT); idleT = setTimeout(() => { if (!V.paused && !videoOptions.open && !$('#pl-ui :focus-visible')) $('#player').classList.add('idle'); updateIntro(); }, 3000); }
 V.ontimeupdate = () => {
   saveResume(false);
   const d = pD(), p = seekWant != null ? seekWant : pT();
@@ -3289,17 +3345,84 @@ async function endOfTitle() {
   box.innerHTML = `<div class="morelike"><small>${esc(req.name)}</small><h2>More Like This</h2><div class="mlrow">${l.map(x => cardHtml(x, req.type, { poster: true })).join('')}</div></div>`;
   box.querySelectorAll('[data-id]').forEach(c => c.onclick = () => { clear(); closePlayer(); openTitle(c.dataset.type, c.dataset.id); });
 }
+// Direct playback uses one control row. Move existing buttons, retaining their
+// handlers, platform support checks, timing adjustments and casting behaviour.
+const videoOptions=document.createElement('details');
+videoOptions.className='screenMenu directOptions';
+videoOptions.innerHTML='<summary title="Playback settings" aria-label="Playback settings"><svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 6h5m4 0h9M3 12h11m4 0h3M3 18h3m4 0h11"/><circle cx="10" cy="6" r="2"/><circle cx="16" cy="12" r="2"/><circle cx="8" cy="18" r="2"/></svg></summary><div class="screenPanel"><small>PLAYBACK</small><div class="ccLook"><small>SUBTITLES</small><label>Size<select data-style="size"><option>Small</option><option>Medium</option><option>Large</option></select></label><label>Position<select data-style="position"><option>Low</option><option>Raised</option></select></label><label>Background<select data-style="background"><option>Shadow</option><option>Dark</option><option>Black</option></select></label></div></div>';
+$('#pl-full').before(videoOptions);
+$('.pl-top').append($('#pl-src'));
+const optionPanel=$('.screenPanel',videoOptions);
+for(const id of ['pl-mini','pl-tv','pl-air','pl-airmac','pl-multi']){
+  const button=document.getElementById(id);
+  if(!button)continue;
+  button.append(document.createTextNode(({ 'pl-mini':'Picture in picture','pl-tv':'Play on TV','pl-air':'AirPlay','pl-airmac':'AirPlay via QuickTime','pl-multi':'Multiview'})[id]));
+  optionPanel.insertBefore(button,$('.ccLook',optionPanel));
+}
+optionPanel.append(ccTiming);
+ccButton.id='screenCC';
+ccLayer.id='screenCaptions';
+const captionStyleKey=()=>captionKey()+':appearance';
+function applyCaptionLook(){
+  const style=store.get(captionStyleKey(),{});
+  const controls=optionPanel.querySelectorAll('select');
+  for(const el of controls)el.value=style[el.dataset.style]||({size:'Medium',position:'Low',background:'Shadow'})[el.dataset.style];
+  const player=$('#player');
+  player.style.setProperty('--cue-size',({Small:'clamp(16px,1.7vw,28px)',Large:'clamp(22px,3.1vw,54px)'})[style.size]||'clamp(18px,2.25vw,39px)');
+  player.style.setProperty('--cue-bg',({Dark:'#000a',Black:'#000'})[style.background]||'transparent');
+  player.style.setProperty('--cue-y',style.position==='Raised'?'24%':'9%');
+  $('.ccLook',optionPanel).hidden=!!cur?.live;
+}
+optionPanel.onchange=e=>{
+  const el=e.target;
+  if(!el.dataset.style)return;
+  const k=captionStyleKey();
+  store.set(k,{...store.get(k,{}),[el.dataset.style]:el.value});
+  applyCaptionLook();
+};
+videoOptions.ontoggle=()=>{if(videoOptions.open)applyCaptionLook();poke();};
+optionPanel.addEventListener('click',e=>{if(e.target.closest('button'))videoOptions.open=false;},true);
+document.addEventListener('pointerdown',e=>{if(videoOptions.open&&!videoOptions.contains(e.target))videoOptions.open=false;},true);
+function directLayout(item){
+  videoOptions.open=false;
+  $('#player').classList.toggle('screenLive',!!item.live);
+  $('#pl-next').classList.add('hidden');
+  applyCaptionLook();
+  const req=item.req;
+  if(item.live||req?.type!=='series')return;
+  const caption='S'+req.season+' E'+req.episode;
+  $('#pl-sub').textContent=caption;
+  metaOf('series',req.id).then(m=>{
+    if(cur!==item||!m?.videos)return;
+    const episode=m.videos.find(v=>+v.season===+req.season&&+v.episode===+req.episode);
+    const name=episode?.name||episode?.title;
+    if(name)$('#pl-sub').textContent=caption+' · '+name;
+    const nx=nextEpisode(m.videos,req.season,req.episode);
+    if(!nx||Date.parse(nx.released)>Date.now())return;
+    const btn=$('#pl-next');
+    btn.innerHTML='<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M5 4v16l12-8zM20 4v16"/></svg>';
+    btn.title='Next episode · S'+nx.season+' E'+nx.episode;
+    btn.setAttribute('aria-label',btn.title);
+    btn.onclick=()=>{if(cur===item)watch({type:'series',id:req.id,name:req.name,season:nx.season,episode:nx.episode});};
+    btn.classList.remove('hidden');
+  }).catch(()=>{});
+}
 $('#pl-seek').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); const d = pD(); if (isFinite(d)) seekTo((e.clientX - r.left) / r.width * d); };
 $('#pl-src').onclick = () => {
   if (!cur) return;
   if (cur.game) { const g = cur.game; closePlayer(); return watchGame(g); }
   if (cur.zap) { closePlayer(); return; }
-  const c = cur, start = recoveryPosition(c, V); closePlayer(); sources(Object.assign({}, c.req, { start }));
+  const c = cur, start = recoveryPosition(c, V); sources(Object.assign({}, c.req, { start }));
 };
 $('#player').addEventListener('mousemove', poke);
+$('#pl-ui').addEventListener('focusin',poke);
+$('#player').addEventListener('pointerdown',poke);
 V.addEventListener('click', () => V.paused ? V.play() : V.pause());
 V.addEventListener('dblclick', () => $('#pl-full').click());
 document.addEventListener('keydown', e => {
+  if (document.querySelector('.sheet-bg')) return;
+  if (videoOptions.open && e.key==='Escape') { videoOptions.open=false; $('summary',videoOptions).focus(); return; }
+  if(e.target.tagName==='SELECT'||(e.key===' '&&e.target.closest?.('#player button,#player summary')))return;
   if (webPlayers?.active) { if (e.key==='Escape') closePlayer(); return; }
   if ($('#player').classList.contains('hidden') || $('#player').classList.contains('mini') || e.target.tagName === 'INPUT') return;
   poke();

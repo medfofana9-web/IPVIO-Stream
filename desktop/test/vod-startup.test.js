@@ -40,7 +40,7 @@ async function run(d,e,expected,first,fast=true) {
 const web = require('node:fs').readFileSync(__dirname+'/../renderer/web-sources.js','utf8');
 const data=new Map(), frame={contentWindow:{}},buttons=[{},{},{}];
 let handler, picked;
-const env={URL,acct:{profile:{id:'test'}},store:{get:(k,d)=>data.get(k)||d,set:(k,v)=>data.set(k,v)},
+const env={URL,frameActions(){},acct:{profile:{id:'test'}},store:{get:(k,d)=>data.get(k)||d,set:(k,v)=>data.set(k,v)},
   document:{head:{appendChild(){}},createElement:()=>({querySelector:q=>q==='iframe'?frame:{},querySelectorAll:()=>buttons})},
   starting(){},window:{addEventListener:(_,fn)=>handler=fn},$:()=>({append(){}}),performance:{now:()=>900},
   setInterval(){},subtitleIdentity:()=>true,saveResume(){},closePlayer(){},sources:req=>picked=req.start};
@@ -58,3 +58,32 @@ env.ws.record('CineSrc',false);
   tick(1161);buttons[1].onclick();assert.equal(picked,1161000);
   assert.equal((await env.ws.choices({...episode,episode:2}))[0].webPlayer,'CineSrc');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+// Verify the frame overlay preserves existing actions and can be revealed after inactivity.
+const overlayCode=src.slice(src.indexOf('function frameActions('),src.indexOf('function guestGame('));
+let timer;
+const element=()=>({
+  children:[],classList:{contains(){return false},remove(){},add(){}},
+  querySelector(){return null},setAttribute(){},addEventListener(){},contains(){return false},
+  append(...children){this.children.push(...children)},replaceChildren(){this.children=[]}
+});
+const header=element(),panel=element(),menu=element(),box=element(),wake=element();
+const tags={strong:{},'.screenProvider':{}};
+panel.querySelector=s=>tags[s];
+menu.querySelector=()=>panel;
+box.isConnected=true;
+box.querySelector=s=>s==='header'?header:element();
+let resting=false;
+box.classList.add=()=>resting=true;box.classList.remove=()=>resting=false;
+const overlay={document:{createElement:t=>t==='details'?menu:wake},clearTimeout(){},setTimeout(fn,ms){assert.equal(ms,3000);timer=fn;}};
+vm.runInNewContext(overlayCode,overlay);
+const back=element(),pick=element(),next=element();
+overlay.frameActions(box,back,pick,next,'Provider','Example');
+assert.equal(header.children[0],back);
+assert.equal(header.children[1],menu);
+assert.deepEqual(panel.children,[next,pick]);
+assert.equal(tags['.screenProvider'].textContent,'Provider');
+timer();assert.equal(resting,true);
+wake.onpointerenter({pointerType:'mouse'});assert.equal(resting,false);
+menu.open=true;timer();assert.equal(resting,false);
+console.log('Player overlay actions, auto-hide, pointer reveal and menu checks passed');
