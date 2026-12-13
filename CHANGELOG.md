@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased – Web players for everyone (13 Dec 2026)
+
+- Owner accounts now get Vidora, CineSrc, VidLink and VidFast after DragonStreams on every device, with the players'
+  own English subtitles. They are on by default; Playback sources turns one off (saved choices are kept).
+- TV: the sources panel has a Web players row; when DragonStreams, the other addons and your IPTV have nothing, Play
+  starts Vidora by itself. Web players run full screen (`WebPlayers.kt`); OK pauses and plays, Left/Right jump 10 s,
+  Back closes. Ad pages that try to take over the screen are refused. Progress inside a web player is not saved yet.
+- Guest Sports: the SportsBite player runs without a sandbox (it refuses sandboxed frames).
+
 ## Unreleased – One FOF TV with a guest passcode (13 Dec 2026)
 
 - Sign-in now offers Owner (email and password) or Guest (one shared passcode). Guests get the same screens as the

@@ -493,7 +493,8 @@ const ICONS = {
 const WEB = !window.fof && !NATIVE;
 // The website look comes with web-sources.css (web/build-watch.py). The Mac and the phone app keep their own look.
 const webLook = WEB && typeof WebSources !== 'undefined' && !!document.querySelector('link[href*="web-sources.css"]');
-let webPlayers = webLook ? WebSources : null;
+// The four web players back up DragonStreams for everyone (owner and guests) wherever the screens load them
+let webPlayers = typeof WebSources !== 'undefined' ? WebSources : null;
 async function playbackChoices(req) {
   if (!webPlayers) return streamsFor(req);
   const [direct, embeds] = await Promise.all([
@@ -2118,10 +2119,12 @@ async function sportsBiteFor(g) {
   if (!list.length && ok(e.embed_url)) list.push({ url: e.embed_url, name: 'Server 1', detail: '' });
   return list;
 }
+// No sandbox: SportsBite's player refuses to run in a sandboxed frame. Guests hold no account session, so the frame
+// can reach nothing of the owner's.
 function guestGame(g, list, i) {
   closePlayer();
   const box = document.createElement('div'); box.className = 'fofFrame sbFrame';
-  box.innerHTML = '<header><button>‹ Back</button><b></b><button>Next server</button></header><iframe title="Live game" sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; fullscreen; picture-in-picture" referrerpolicy="no-referrer"></iframe>';
+  box.innerHTML = '<header><button>‹ Back</button><b></b><button>Next server</button></header><iframe title="Live game" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen referrerpolicy="no-referrer"></iframe>';
   const [back, next] = box.querySelectorAll('button');
   $('b', box).textContent = `${g.away.short}${g.lk === 'boxing' ? ' vs ' : ' at '}${g.home.short} · ${list[i].name}`;
   back.onclick = closePlayer;

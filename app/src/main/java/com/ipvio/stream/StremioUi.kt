@@ -104,6 +104,17 @@ fun StremioSourcesPopup(
             }
         }
     }
+    // Web players (Vidora, CineSrc, VidLink, VidFast): after DragonStreams, with their own English subtitles
+    var web by remember { mutableStateOf<String?>(null) }
+    var webMsg by remember { mutableStateOf<String?>(null) }
+    fun playWeb(name: String) {
+        val id = imdb ?: run { webMsg = "This title has no IMDb match, so the web players cannot find it."; return }
+        scope.launch {
+            val tmdb = IntroDb.tmdbForImdb(id, series)
+            val u = WebPlayers.url(name, tmdb, series, season, ep)
+            if (u == null) webMsg = "The web players could not match this title." else { webMsg = null; web = u }
+        }
+    }
     LaunchedEffect(season, ep) {
         iptv = null; iptvState = "loading"
         val s = runCatching { ProviderVod.source(ctx, series, want.title, want.year, season, ep) }.getOrNull()
@@ -148,6 +159,7 @@ fun StremioSourcesPopup(
                 if (p != null) { choose(p); return@LaunchedEffect } else noVerified = true
             }
         }
+        if (auto && !autoDone && FofPrefs.oneClick && l.isEmpty() && sources != null && iptvState == "none") { autoDone = true; playWeb(WebPlayers.names.first()); return@LaunchedEffect }
         if (sources == null) return@LaunchedEffect
         if (sources?.isNotEmpty() == true) runCatching { first.requestFocus() }
         else if (iptv != null) runCatching { iptvFocus.requestFocus() }
@@ -156,6 +168,7 @@ fun StremioSourcesPopup(
 
     // Play (one-click): the title's picture while the best confirmed source is found and started – the list only
     // comes up when no source confirms this title, Real-Debrid fails or nothing was found
+    web?.let { u -> WebPlayerScreen(u) { web = null; onDismiss() }; return }
     val startScreen = auto && FofPrefs.oneClick && !noVerified && !noId && rdError == null && sources?.isEmpty() != true
     if (startScreen) {
         StartScreen(item.title, if (series) "Season $season  ·  Episode $ep" else "", backdrop,
@@ -222,6 +235,10 @@ fun StremioSourcesPopup(
                     }
                 }
             }
+            // Web players: always offered, after the addon sources
+            Text("Web players · English subtitles", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, raw = true)
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) { WebPlayers.names.forEach { n -> PillButton(n, raw = true) { playWeb(n) } } }
+            webMsg?.let { Text(it, color = DS.Gold, fontSize = 14.sp, raw = true) }
             // Your IPTV section (always shown, under the addon sources)
             Text("IPTV alternative", color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, raw = true)
             when (iptvState) {
