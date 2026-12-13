@@ -31,7 +31,9 @@ const WebSources = (() => {
       url.searchParams.set('prioritize','true');
       url.searchParams.set('color','#f51c38');
       if(req.fofCinema){
-        url.searchParams.set('controls','false');
+        // This provider ties subtitles to the controls layer. Let its controls
+        // idle naturally while FOF handles pointer events, preserving the cues.
+        url.searchParams.set('controls','true');
         url.searchParams.set('autonext','false');
       }
       if (req.start>0) url.searchParams.set('continueprompt','false');
@@ -134,6 +136,7 @@ const WebSources = (() => {
     }
     function state(value){
       paused=value;
+      box.classList.toggle('cinemaPaused',value);
       announce(toggle,paused?'Play':'Pause');
       toggle.innerHTML=paused?icon('M6 4 20 12 6 20Z'):icon('M8 5V19 M16 5V19');
       show();
@@ -181,7 +184,7 @@ const WebSources = (() => {
     box.addEventListener('focusout',show);
     menu.addEventListener('toggle',()=>{settings.hidden=true;show();});
     const keys=e=>{
-      if(active!==a || document.querySelector('.sheet-bg') || e.target.matches('input,select'))return;
+      if(active!==a || box.classList.contains('providerMode') || document.querySelector('.sheet-bg') || e.target.matches('input,select'))return;
       if(e.key==='Escape'&&(menu.open||!settings.hidden||document.fullscreenElement)){
         closeMenus();e.stopImmediatePropagation();return;
       }
@@ -261,10 +264,26 @@ const WebSources = (() => {
     frameActions(box,back,pick,next,name,item.title+(item.req.type==='series'?' · S'+item.req.season+' E'+item.req.episode:''));
     const cine=name==='CineSrc';
     const modern=cine && !item.originalControls && typeof window.postMessage==='function';
+    // Hand the same frame back to the viewer for subtitle selection. Never
+    // navigate, restart the stream or lose its current time during this handoff.
     const changeMode=originalControls=>{
-      if(active===a)play({...item,start:Math.round(a.position*1000),originalControls});
+      if(active!==a)return;
+      box.classList.toggle('providerMode',originalControls);
+      box.classList.remove('quiet','resting');
+      box.querySelector('details').open=false;
+      box.querySelector('.cinemaSettings').hidden=true;
+      frame.tabIndex=originalControls?0:-1;
+      if(originalControls)frame.focus();else box.querySelector('.screenBack').focus();
     };
     const update=modern ? cinema(a,frame,item,()=>changeMode(true)) : null;
+    if(modern){
+      frame.tabIndex=-1;
+      const backToFof=document.createElement('button');
+      backToFof.className='backToFof';
+      backToFof.textContent='‹  FOF TV controls';
+      backToFof.onclick=()=>changeMode(false);
+      box.append(backToFof);
+    }
     if(cine && item.originalControls){
       const restore=document.createElement('button');
       restore.textContent='Use FOF TV controls';
