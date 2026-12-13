@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased – Back returns to the same row and card (12 Dec 2026)
+
+- Fixed: after Back from a title, Home showed other rows where the opened one had been. The "Because you like …" rows
+  (and the year of "Timeless Classics") were picked at random each time Home was built; they are now picked once per
+  app start and profile (`SessionPicks`).
+- Fixed: the card you opened gets the focus back even when its row loads late (tries for 3 s instead of 350 ms), and only
+  the card in the row you opened it from (`LastFocus.pendingRow`, `LocalRowId`), not the same title in another row.
+- A row that is still loading keeps the height of a poster row, so nothing below it moves when it arrives.
+
 ## Unreleased – smaller posters on the TV (12 Dec 2026)
 
 - TV, Lemovie look: 10 / 9 / 8 posters per row (small / medium / large view) instead of 9 / 7 / 5. On the onn 4K five

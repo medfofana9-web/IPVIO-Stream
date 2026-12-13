@@ -42,7 +42,25 @@ fun Modifier.trackFocus(fr: FocusRequester): Modifier {
 }
 
 object LastFocus {
+    /** Row (its list state) of the card that has focus now; set by the rows. */
+    @Volatile var row: Any? = null
+    /** Row the pending card was opened from: the same title in another row must not take the focus on the way back. */
+    @Volatile var pendingRow: Any? = null
     var pending: String? = null
+        set(v) { field = v; pendingRow = if (v != null) row else null }
+}
+
+/** Row a card sits in (its list state), for [restoreFocus]. Null outside the home rows. */
+val LocalRowId = androidx.compose.runtime.staticCompositionLocalOf<Any?> { null }
+
+/**
+ * Picks made at random once per app start and profile, so a screen is the same when you come back to it. Home is built
+ * again after Back; picking again there put other rows where the opened one had been (Med, 12 Dec 2026).
+ */
+object SessionPicks {
+    private val m = java.util.concurrent.ConcurrentHashMap<String, Any>()
+    @Suppress("UNCHECKED_CAST")
+    fun <T : Any> once(key: String, make: () -> T): T = m.getOrPut(key) { make() } as T
 }
 
 /**
@@ -116,11 +134,13 @@ object RowStates {
 @Composable
 fun Modifier.restoreFocus(id: String): Modifier {
     val fr = remember { FocusRequester() }
+    val rowId = LocalRowId.current
     LaunchedEffect(id) {
-        if (LastFocus.pending == id) {
-            // Lazy cards can mount after the row returns. Retry briefly instead
-            // of clearing the focus target before it can accept focus.
-            repeat(7) {
+        val want = LastFocus.pendingRow
+        if (LastFocus.pending == id && (want == null || rowId == null || want === rowId)) {
+            // Lazy cards can mount after the row returns, and a row loaded from the network later still. Keep trying for
+            // 3 s (only this one card does) instead of giving up after 350 ms and leaving the focus somewhere else.
+            repeat(60) {
                 delay(50)
                 if (LastFocus.pending != id) return@LaunchedEffect
                 if (runCatching { fr.requestFocus() }.getOrDefault(false)) {

@@ -701,7 +701,7 @@ fun CardRow(
         var rowFocused by remember { mutableStateOf(false) }
         Box(Modifier.onFocusChanged { rowFocused = it.hasFocus }) {
         // Sideways only CenterGlide moves the row (one glide per press); two scrollers at once made it jerky
-        CompositionLocalProvider(LocalRowFocus provides rowFocused, androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides NoBringSpec) {
+        CompositionLocalProvider(LocalRowFocus provides rowFocused, LocalRowId provides state, androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides NoBringSpec) {
         LazyRow(
             state = state,
             contentPadding = PaddingValues(start = RowPadX, end = RowPadX, top = dpx(30), bottom = dpx(30)),
@@ -724,7 +724,7 @@ fun CardRow(
                 val track = Modifier.onPreviewKeyEvent { ev ->
                     if (last && onAll != null && ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionRight) runCatching { linkReq.requestFocus() }.getOrDefault(false)
                     else false
-                }.onFocusChanged { st -> if (st.hasFocus) cur = i }
+                }.onFocusChanged { st -> if (st.hasFocus) { cur = i; LastFocus.row = state } }
                 when {
                     it.kind == Kind.LIVE -> ChannelNowCard(it, track.width(g.chan).then(fr)) { onOpen(it) }
                     style == CARD_LAND -> LandscapeCard(it, track.width(g.land).restoreFocus(it.id).then(fr)) { onOpen(it) }
