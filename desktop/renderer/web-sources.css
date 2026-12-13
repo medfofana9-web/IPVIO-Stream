@@ -82,7 +82,7 @@
  .fofSearch{font-size:0;gap:0;padding:0 12px;top:calc(18px + env(safe-area-inset-top));right:18px}
  .fofPicks{display:none}
 }
-#page .fofSearch{right:75px;top:calc(12px + env(safe-area-inset-top));height:40px}
+#page .fofSearch{right:max(18px,2.4vw);top:calc(12px + env(safe-area-inset-top));height:40px}
 #page .lmh-sh{mask-image:linear-gradient(black 75%,transparent)}
 #page .lmh-in{text-shadow:0 1px 6px #000,0 2px 20px #0009}
 #page .lmh-d:empty{display:none}

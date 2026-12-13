@@ -106,7 +106,7 @@ async function sb(path, opts = {}) {
 }
 const rpc = (name, args = {}) => sb('/rest/v1/rpc/' + name, { method: 'POST', body: args });
 async function forgetLogin() { sessionEpoch++; session = null; store.del('session'); store.del('profile'); await persistSession(null); }
-async function signOut() { await forgetLogin(); location.reload(); }
+async function signOut() { store.del('guest'); store.del('castTV'); await forgetLogin(); location.reload(); }
 
 function deviceId() {
   let id = store.get('device', null);
@@ -620,9 +620,10 @@ function renderLibrary(pg) {
   pg.innerHTML = `<div class="lib"><h1>Library</h1>
     <div class="lgrp">${row('movies', 'Movies')}${row('shows', 'TV Shows')}${row('mylist', 'My List', acct.mylist.length ? acct.mylist.length + ' saved' : '')}${DL ? row('downloads', 'Downloads') : ''}${row('devices', 'Your devices', 'Manage account access')}${row('health', 'Playback health', 'Local performance information')}</div>
     <div class="lgrp"><button class="lrow" id="lshare"><span class="li"><i class=ic-eye></i></span><span class="lt"><b>Share what I watch</b><small>${sharing() ? 'On · other profiles can see it' : 'Off'}</small></span><span class="sw ${sharing() ? 'on' : ''}"><i></i></span></button>
-    <button class="lrow" id="lwho"><span class="li av">${avatarHtml(p, 0)}</span><span class="lt"><b>${esc(p.name || 'Profile')}</b><small>Switch profile</small></span><i class=ic-chevr></i></button></div></div>`;
+    <button class="lrow" id="lwho"><span class="li av">${avatarHtml(p, 0)}</span><span class="lt"><b>${esc(p.name || 'Profile')}</b><small>Profile settings</small></span><i class=ic-chevr></i></button><button class="lrow" id="librarySignOut"><span class="lt"><b>Sign out</b><small>On this device</small></span></button></div></div>`;
   pg.querySelectorAll('.lrow[data-k]').forEach(b => b.onclick = () => go(b.dataset.k));
   $('#lshare').onclick = () => { const s = $('#shr'); if (s) s.click(); setTimeout(() => current === 'library' && renderLibrary(pg), 50); };
+  $('#librarySignOut',pg).onclick=signOut;
   $('#lwho').onclick = () => $('#me').click();
 }
 // Guests: one passcode per person (Who's watching › Guests on the Mac, Library › Your devices on phones)
@@ -852,6 +853,7 @@ function profileMenu(switchProfile){
   document.addEventListener('keydown',key,true);
   const add=(name,fn)=>{const b=document.createElement('button');b.className='btn';b.textContent=name;b.onclick=()=>{dismiss();fn();};actions.appendChild(b);};
   add('Switch profile',switchProfile);
+  add('Sign out',signOut);
   add(sharing()?'Turn on private viewing':'Share viewing status',()=>$('#shr').click());
   add('Guests',guestPassSheet);add('Playback health',()=>go('health'));
   document.body.appendChild(bg);drawPin();requestAnimationFrame(()=>{bg.classList.add('on');bg.querySelector('.sx').focus();});
@@ -2737,8 +2739,7 @@ let castZap = null;   // channel list of the last channel sent, for CH+ / CH- on
 const TV_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>';
 (function castStyle() {
   const st = document.createElement('style');
-  st.textContent = `#castbtn{position:fixed;top:calc(14px + env(safe-area-inset-top));right:16px;z-index:45;width:42px;height:42px;border-radius:50%;border:0;background:rgba(0,0,0,.55);color:#fff;display:flex;align-items:center;justify-content:center;cursor:pointer}
-#castbtn.on{background:#E50914}
+  st.textContent = `
 #castbar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(24px + env(safe-area-inset-bottom));z-index:46;display:flex;align-items:center;gap:6px;background:#181818;border:1px solid #2a2a2a;border-radius:12px;padding:8px 10px 8px 14px;box-shadow:0 10px 30px rgba(0,0,0,.6);max-width:calc(100% - 24px)}
 #castbar .nm{font-size:13px;color:#bbb;margin-right:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:170px}#castbar .nm b{color:#fff;display:block;font-size:14px}
 #castbar button{min-width:40px;padding:0 6px;font-weight:700;font-size:15px;height:40px;border-radius:8px;border:0;background:transparent;color:#fff;font-size:17px;cursor:pointer}#castbar button:active{background:#333}
@@ -2746,18 +2747,7 @@ const TV_ICON = '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" str
 @media (max-width: 820px), (hover: none) and (pointer: coarse){#castbar{bottom:calc(76px + env(safe-area-inset-bottom));left:10px;right:10px;transform:none;max-width:none;flex-wrap:wrap;justify-content:space-between;gap:2px;padding:10px 8px}#castbar .nm{flex-basis:100%;max-width:none;margin:0 6px 4px}#castbar .nm b{display:inline;margin-right:6px}#castbar button{min-width:34px;padding:0 4px;font-size:14px}}`;
   document.head.appendChild(st);
 })();
-// Phone: hide the floating TV button while scrolling down through a page, bring it back on the way up
-if (matchMedia('(max-width: 820px), (hover: none) and (pointer: coarse)').matches) {
-  let lastY = 0;
-  document.addEventListener('scroll', e => {
-    const el = e.target, b = $('#castbtn'); if (!b || !el || el.scrollTop == null || !el.classList || !el.classList.contains('page')) return;
-    const y = el.scrollTop; if (Math.abs(y - lastY) < 8) return;
-    b.classList.toggle('away', y > 40 && y > lastY); lastY = y;
-  }, true);
-}
 function castButton() {
-  if (!$('#castbtn')) { const b = document.createElement('button'); b.id = 'castbtn'; b.title = 'Play on TV'; b.innerHTML = TV_ICON; b.onclick = castPick; document.body.appendChild(b); }
-  $('#castbtn').classList.toggle('on', !!castTV);
   const bar = $('#castbar');
   if (!castTV) { if (bar) bar.remove(); return; }
   if (bar) return;
@@ -3920,8 +3910,6 @@ h1,h2,h3,.htitle,.bbt,.who h1{letter-spacing:-.022em!important}
 .rail .me .av{width:32px!important;height:32px!important;border-radius:50%!important}
 .rail .me .av span{opacity:1!important}
 .detail .section .track{padding-left:0!important;padding-right:0!important}
-#castbtn{top:12px!important;width:40px!important;height:40px!important;background:rgba(255,255,255,.1)!important;-webkit-backdrop-filter:blur(24px);backdrop-filter:blur(24px)}
-#castbtn.on{background:#E60023!important}
 .page{height:100vh!important}
 .page:not([data-tab="home"]):not([data-tab="movies"]):not([data-tab="shows"]):not([data-tab="detail"]){padding-top:64px}
 .livepage{height:calc(100vh - 64px)!important}
@@ -4077,7 +4065,6 @@ h1,h2,h3,.htitle,.bbt,.who h1{letter-spacing:-.022em!important}
   .page,.page:not([data-tab="home"]):not([data-tab="movies"]):not([data-tab="shows"]):not([data-tab="detail"]){height:100%!important;padding-top:env(safe-area-inset-top)}
   .page{padding-bottom:calc(96px + env(safe-area-inset-bottom))!important}
   .livepage{height:auto!important}
-  #castbtn{top:calc(10px + env(safe-area-inset-top))!important}
   .bb{height:min(74vh,620px)!important;margin-bottom:-30px!important}
   .bbbg{opacity:1!important;-webkit-mask-image:linear-gradient(0deg,transparent 0,#000 46%)!important;mask-image:linear-gradient(0deg,transparent 0,#000 46%)!important}
   .bbbg:after{background:linear-gradient(0deg,rgba(0,0,0,.55) 0,transparent 55%)!important}
