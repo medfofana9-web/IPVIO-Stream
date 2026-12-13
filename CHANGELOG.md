@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased – smaller posters on the TV (12 Dec 2026)
+
+- TV, Lemovie look: 10 / 9 / 8 posters per row (small / medium / large view) instead of 9 / 7 / 5. On the onn 4K five
+  posters across were half the screen high. The selected row now settles at 30 % of the height, so a poster row always
+  fits the pivot rule (rows taller than 45 % fell back to another scroll rule, which made Down presses land unevenly).
+
 ## Unreleased – Lemovie look and a faster Home (12 Dec 2026)
 
 - New look on TV, Mac and iPhone (Med chose Option B, modelled on lemovie.site): pure black, one Fof red, heavy titles,

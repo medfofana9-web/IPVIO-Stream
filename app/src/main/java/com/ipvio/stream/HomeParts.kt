@@ -116,7 +116,9 @@ fun cardGrid(contentW: Dp, size: Int = General.cardSize, perRow: Int = 0): CardG
     fun col(n: Int, g: Dp) = (contentW - g * (n - 1)) / n
     // "View" button: small = more cards per row, large = fewer
     val land = intArrayOf(7, 5, 4)[size.coerceIn(0, 2)]
-    val poster = if (perRow > 0) perRow else intArrayOf(9, 7, 5)[size.coerceIn(0, 2)]
+    // Lemovie look: more, smaller posters per row. 5 across (the "large" view, sized for wide cards) made each poster
+    // half the screen high on the TV (Med, 12 Dec 2026) and gave the graphics chip twice the picture area to draw.
+    val poster = if (perRow > 0) perRow else (if (LmLook.ON) intArrayOf(10, 9, 8) else intArrayOf(9, 7, 5))[size.coerceIn(0, 2)]
     val wide = intArrayOf(5, 4, 3)[size.coerceIn(0, 2)]
     return CardGrid(col(land, gap), col(poster, pgap), col(land, gap), gap, col(wide, gap), pgap)
 }

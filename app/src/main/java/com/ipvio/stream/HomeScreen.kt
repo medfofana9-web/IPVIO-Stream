@@ -561,7 +561,7 @@ fun HomeScreen(
     // Read only in draw / layer lambdas and in BillboardLayer (no recomposition per animation frame)
     val bbA: () -> Float = remember(bbAnim) { { bbAnim.value } }
     // Clean look: the selected row settles in the upper third (like Nuvio); billboard mode keeps it in the middle
-    val pivotSpec = remember(tab, FofPrefs.cleanLook) { PivotSpec(if (FofPrefs.cleanLook) 0.45f else 0.5f) { states[tab.coerceIn(0, states.lastIndex)] } }
+    val pivotSpec = remember(tab, FofPrefs.cleanLook) { PivotSpec(if (LmLook.ON) 0.3f else if (FofPrefs.cleanLook) 0.45f else 0.5f) { states[tab.coerceIn(0, states.lastIndex)] } }
     Box(Modifier.fillMaxSize()) {
         if (bbTab) BillboardLayer(bbA, bbItemState, Modifier.padding(start = SideStart + dpx(56), top = dpx(64) + (if (SidebarPrefs.pos == SidebarPrefs.TOP) TopBarH else 0.dp)))
         // Keep watching: something played in the last hour (here, on the Mac or another TV) – one press resumes it
