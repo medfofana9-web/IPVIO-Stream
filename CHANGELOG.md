@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased – Home rows ready before you reach them (12 Dec 2026)
+
+- TV: catalog rows further down Home are fetched one at a time shortly after Home is up (only lists not cached yet), so
+  moving down does not meet a placeholder and a network wait on the same press.
+- A catalog row that is still loading keeps the height of a poster row (it was 300 px, so the rows below moved).
+
 ## Unreleased – Back returns to the same row and card (12 Dec 2026)
 
 - Fixed: after Back from a title, Home showed other rows where the opened one had been. The "Because you like …" rows

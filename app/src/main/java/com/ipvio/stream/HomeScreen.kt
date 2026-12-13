@@ -505,6 +505,19 @@ fun HomeScreen(
     val tasteTop = remember(Profiles.active) { Taste.topGenres(ctx) }
     val tastePeople = remember(Profiles.active) { Taste.people(ctx) }
     fun tasteOrder(l: List<Catalog.Spec>) = l.sortedBy { sp -> likedGenres.indexOfFirst { it.equals(sp.title, true) }.let { if (it < 0) 99 else it } }
+    // Home rows further down are fetched a moment after Home is up, one at a time, so moving down meets finished rows
+    // instead of a placeholder and a network wait on the same press. Only lists not known yet (nothing when cached).
+    LaunchedEffect(tab) {
+        if (tab != 0) return@LaunchedEffect
+        delay(2500)
+        val ahead = Catalog.home() + Catalog.Spec("Critically Acclaimed Movies", "movie", "imdbRating") + Catalog.Spec("Binge-worthy TV Shows", "series", "imdbRating") +
+            tasteOrder(Catalog.genres(Kind.SERIES)).take(4) + tasteOrder(Catalog.genres(Kind.MOVIE)).take(4)
+        for (sp in ahead) {
+            if (Catalog.cached(sp).isNotEmpty()) continue
+            runCatching { Catalog.items(sp) }
+            delay(250)
+        }
+    }
     // A title watched on another TV (or from another source) stays in Continue watching even when this TV's playlist has
     // it under another id or not at all: exact title + kind match first, else the saved entry itself (ResumeMatch)
     // Top picture's main button: resume a started title at its saved spot, otherwise play it
@@ -989,7 +1002,8 @@ private fun CatalogRow(spec: Catalog.Spec, cardW: Int, onOpen: (Item) -> Unit, o
     val got by produceState(Catalog.cached(spec).ifEmpty { null }, spec) { value = Catalog.items(spec) }
     // Titles already in Top 10 right above are not repeated
     val list = remember(got, exclude) { got?.distinctBy { it.id }?.filter { it.id !in exclude } }
-    if (list == null) { Spacer(Modifier.fillMaxWidth().height(dpx(300))); return }
+    // As high as the poster row it stands for (see ExtraRow)
+    if (list == null) { Spacer(Modifier.fillMaxWidth().height(if (LmLook.ON) LocalCardGrid.current.poster * 1.5f + dpx(104) else dpx(300))); return }
     if (list.isEmpty()) return
     ItemsRow(spec.title, list, cardW, onOpen) { scope.launch { onBrowse(BrowseReq(spec.title, Catalog.items(spec, 4), SORT_PLAYLIST)) } }
 }
