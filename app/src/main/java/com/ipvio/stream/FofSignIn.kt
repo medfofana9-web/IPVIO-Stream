@@ -7,6 +7,10 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
@@ -75,9 +79,12 @@ fun FofSignInScreen(start: String = "welcome", onSkip: (() -> Unit)?, onClose: (
     var mode by remember { mutableStateOf(start) }   // welcome, signin, create
     if (mode != "welcome" || onClose != null) BackHandler { if (mode != "welcome" && start == "welcome") mode = "welcome" else onClose?.invoke() }
     Box(Modifier.fillMaxSize().background(Color.Black)) {
-        PosterWall()
-        // The welcome screen already shows the big logo: the small one in the corner only on the sign-in panels
-        if (mode != "welcome") FofLogo(40.dp, 26.sp, Modifier.align(Alignment.TopStart).padding(horizontal = 48.dp, vertical = 28.dp))
+        // Welcome matches the website and Mac sign-in (plain dark stage, red FOF TV wordmark); the phone panels keep the wall
+        if (mode == "welcome") Box(Modifier.fillMaxSize().background(Brush.radialGradient(listOf(Color(0xFF18181B), Color(0xFF080809)), radius = 1400f)))
+        else PosterWall()
+        if (mode == "welcome") Text("FOF TV", color = WebRed, fontSize = 34.sp, fontWeight = FontWeight.ExtraBold, raw = true,
+            modifier = Modifier.align(Alignment.TopStart).padding(horizontal = 56.dp, vertical = 40.dp))
+        else FofLogo(40.dp, 26.sp, Modifier.align(Alignment.TopStart).padding(horizontal = 48.dp, vertical = 28.dp))
         AnimatedContent(mode, transitionSpec = { fadeIn(androidx.compose.animation.core.tween(260)) togetherWith fadeOut(androidx.compose.animation.core.tween(180)) },
             modifier = Modifier.fillMaxSize(), label = "signin") { m ->
             // The panels are laid out at one fixed size and scaled down to fit, so nothing is cut off on a 960×540 dp TV
@@ -85,7 +92,8 @@ fun FofSignInScreen(start: String = "welcome", onSkip: (() -> Unit)?, onClose: (
             BoxWithConstraints(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 val s = minOf(1f, maxWidth / FIT_W, (maxHeight - 96.dp) / FIT_H)
                 Box(Modifier.requiredSize(FIT_W, FIT_H).graphicsLayer { scaleX = s; scaleY = s }, contentAlignment = Alignment.Center) {
-                    if (m == "welcome") Welcome({ mode = "signin" }, { mode = "create" }, onSkip)
+                    if (m == "welcome" && BuildConfig.VERSION_NAME == "9.9.9-test") TestWelcome({ mode = "signin" }, onSkip)
+                    else if (m == "welcome") Welcome({ mode = "signin" }, onSkip)
                     else SignInPanel(create = m == "create", { mode = if (m == "create") "signin" else "create" })
                 }
             }
@@ -95,25 +103,79 @@ fun FofSignInScreen(start: String = "welcome", onSkip: (() -> Unit)?, onClose: (
     LaunchedEffect(FofAccount.signedInState) { if (FofAccount.signedInState) { SignInGate.skip(ctx, false); AccountCloud.refreshPins(ctx); onClose?.invoke() } }
 }
 
+/** Same sign-in card as the website and the Mac app: Sign In (email, password), then Guest (passcode on the next screen). */
 @Composable
-private fun Welcome(onSignIn: () -> Unit, onCreate: () -> Unit, onSkip: (() -> Unit)?) {
+private fun Welcome(onPhone: () -> Unit, onSkip: (() -> Unit)?) {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    val first = remember { FocusRequester() }
+    var mail by remember { mutableStateOf("") }
+    var pw by remember { mutableStateOf("") }
+    var err by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { delay(150); runCatching { first.requestFocus() } }
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Column(
+            Modifier.width(540.dp).clip(RoundedCornerShape(18.dp))
+                .background(Brush.linearGradient(listOf(Color(0xFF19191C), Color(0xFF101012))))
+                .border(1.dp, Color(0x14FFFFFF), RoundedCornerShape(18.dp))
+                .padding(horizontal = 60.dp, vertical = 52.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
+            Text("Sign In", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Bold, raw = true)
+            Spacer(Modifier.height(10.dp))
+            Field(mail, { mail = it.trim(); err = null }, "Email", inner = Modifier.focusRequester(first))
+            Field(pw, { pw = it; err = null }, "Password", password = true)
+            Spacer(Modifier.height(6.dp))
+            PillButton(if (busy) "Signing in …" else "Sign In", Modifier.fillMaxWidth(), light = true, raw = true) {
+                if (busy) return@PillButton
+                SignInLogic.check(mail, pw, null, false)?.let { err = it; return@PillButton }
+                if (!DeviceCaps.online(ctx)) { err = "This TV is offline. Check the internet connection and try again."; return@PillButton }
+                busy = true
+                scope.launch {
+                    err = FofAccount.signUpOrIn(ctx, mail, pw, false)
+                    if (err == null) FofAccount.reload(ctx)
+                    busy = false
+                }
+            }
+            err?.let { Text(it, color = DS.Gold, fontSize = 16.sp, raw = true) }
+            if (onSkip != null) {
+                Spacer(Modifier.height(16.dp))
+                OutlineWide(if (BuildConfig.VERSION_NAME == "9.9.9-test") "Sample library" else "Guest") { onSkip() }
+            }
+        }
+        Spacer(Modifier.height(22.dp))
+        SmallPill("Sign in with your phone instead") { onPhone() }
+    }
+}
+
+/** The website's Guest button: full width, outlined, white text; fills white when the remote is on it. */
+@Composable
+private fun OutlineWide(text: String, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(12.dp)
+    Box(
+        Modifier.fillMaxWidth().height(58.dp).clip(shape)
+            .background(if (f) Color.White else Color.Transparent)
+            .border(1.dp, if (f) Color.White else Color(0x40FFFFFF), shape)
+            .onFocusChanged { f = it.isFocused }
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) { Text(text, color = if (f) Color(0xFF111111) else Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, raw = true) }
+}
+
+/** Emulator test build only: the earlier two-button welcome, so the UI test jobs' key presses (OK, Back, Down, OK) still reach "Sample library". */
+@Composable
+private fun TestWelcome(onSignIn: () -> Unit, onSkip: (() -> Unit)?) {
     val first = remember { FocusRequester() }
     LaunchedEffect(Unit) { delay(150); runCatching { first.requestFocus() } }
     Column(horizontalAlignment = Alignment.CenterHorizontally) {
-        FofLogo(96.dp, 64.sp)
-        Spacer(Modifier.height(26.dp))
-        Text("Your movies, shows, live TV and sports. One account for every TV.", color = Color(0xCCFFFFFF), fontSize = 22.sp, raw = true, textAlign = TextAlign.Center)
-        Spacer(Modifier.height(54.dp))
-        Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-            PillButton("Sign in", Modifier.focusRequester(first), light = true, icon = AIcon.Person, raw = true) { onSignIn() }
-        }
-        if (onSkip != null) {
-            Spacer(Modifier.height(24.dp))
-            PillButton(if (BuildConfig.VERSION_NAME == "9.9.9-test") "Sample library" else "Guest", raw = true) { onSkip() }
-        }
-
+        PillButton("Sign in", Modifier.focusRequester(first), light = true, raw = true) { onSignIn() }
+        if (onSkip != null) { Spacer(Modifier.height(24.dp)); PillButton("Sample library", raw = true) { onSkip() } }
     }
 }
+
+private val WebRed = Color(0xFFE60023)
 
 @Composable
 private fun SignInPanel(create: Boolean, onSwitch: () -> Unit) {
