@@ -17,6 +17,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.runtime.snapshots.Snapshot
@@ -1042,17 +1043,20 @@ private fun ResumeRow(list: List<Pair<Entry, Item>>, cardW: Int, onResume: (Entr
             Text(raw = true, text = Lang.tr("Weiterschauen") + if (Lang.code() == "en" && who.isNotBlank()) " for $who" else "",
                 color = Color(0xFFE5E5E5), fontSize = spx(23), fontWeight = FontWeight.Bold)
         }
+        val rs = RowStates.get("${NavState.tab}|resume")
+        val entry = rememberRowEntry(rs)
         LazyRow(
-            state = RowStates.get("${NavState.tab}|resume"),
+            Modifier.rowEntryGroup(entry),
+            state = rs,
             contentPadding = PaddingValues(start = RowPadX, end = RowPadX, top = dpx(12), bottom = dpx(10)),
             horizontalArrangement = Arrangement.spacedBy(g.gap)
         ) {
             // The identity of a Continue Watching card is its title and
             // episode, not its current position in the row. A progress sync
             // must not make its focused neighbor inherit the old card state.
-            items(list, key = { pair ->
+            itemsIndexed(list, key = { _, pair ->
                 pair.second.id + ":" + pair.first.season + ":" + pair.first.ep
-            }) { pair ->
+            }) { idx, pair ->
                 val e = pair.first
                 val item = pair.second
                 val se = if (e.season > 0 || e.ep > 0) e.season to e.ep else ResumeLogic.seasonEp(e.title)
@@ -1072,7 +1076,7 @@ private fun ResumeRow(list: List<Pair<Entry, Item>>, cardW: Int, onResume: (Entr
                 ResumeCard(
                     item, se, badge, sub, if (e.next || e.dur <= 0) 0f else (e.pos.toFloat() / e.dur).coerceIn(0f, 1f),
                     // Hold OK: resume, start over, details, My List, remove from Continue watching (QuickMenu)
-                    Modifier.width(g.wide).restoreFocus(item.id).quickActions(item, { onOpen(item) }, e) { en -> onResume(en, item) }
+                    Modifier.width(g.wide).restoreFocus(item.id).rowEntryItem(entry, idx).quickActions(item, { onOpen(item) }, e) { en -> onResume(en, item) }
                 ) { onResume(e, item) }
             }
         }
