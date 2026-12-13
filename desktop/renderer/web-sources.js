@@ -1,6 +1,9 @@
 // Browser-only provider preferences. Never store media URLs, credentials or titles in the health log.
 const WebSources = (() => {
-  const players = { Vidora:'https://vidora.ac', CineSrc:'https://cinesrc.st', VidLink:'https://vidlink.pro', VidFast:'https://vidfast.vc' };
+  // Fastest first: CineSrc started in about 3 s in testing, Vidora is slower to start (Dec 2026)
+  const players = { CineSrc:'https://cinesrc.st', Vidora:'https://vidora.ac', VidLink:'https://vidlink.pro', VidFast:'https://vidfast.vc' };
+  // Connect to the players as soon as the app loads, so Play does not wait for that
+  Object.values(players).forEach(u => { const l = document.createElement('link'); l.rel = 'preconnect'; l.href = u; document.head.appendChild(l); });
   const key = () => 'webSources.v1.' + acct.profile?.id;
   // Every player starts on (after DragonStreams); Playback sources turns one off. Saved choices stay as they are.
   const prefs = () => Object.assign(Object.fromEntries(Object.keys(players).map(n => [n, true])), store.get(key(), {}));
@@ -63,7 +66,9 @@ const WebSources = (() => {
     }
     const id=prefs()[k] || ids.get(k);
     if (!id) { toast('No TMDB match. Enter the title ID in Playback sources.'); return []; }
-    return names.sort((a,b)=>rating(b)-rating(a)).map(n=>({webPlayer:n,tmdb:id,addonName:n,file:'External player · provider captions',url:link(n,req,id)})).filter(s=>s.url);
+    // Reliability first, then the fastest last start; untested players keep the fastest-first order above
+    const ms=n=>stats()[n]?.ms||99999;
+    return names.sort((a,b)=>(Math.round(rating(b)*10)-Math.round(rating(a)*10))||(ms(a)-ms(b))).map(n=>({webPlayer:n,tmdb:id,addonName:n,file:'External player · provider captions',url:link(n,req,id)})).filter(s=>s.url);
   }
   let active;
   function stop() {
@@ -82,20 +87,22 @@ const WebSources = (() => {
     const [back,pick,next]=box.querySelectorAll('button');
     const a=active={box,position:(item.start||0)/1000,duration:0};
     back.onclick=closePlayer;
-    pick.onclick=()=>{const req={...item.req,start:Math.round(a.position*1000)};closePlayer();sources(req);};
+    // Sources opens over the playing title; it keeps playing until another source is picked
+    pick.onclick=()=>sources({...item.req,start:Math.round(a.position*1000)});
     next.disabled=item.idx+1>=item.list.length;
     const advance=()=>{
       if(active!==a)return;
-      if(next.disabled){pick.onclick();return;}
+      if(next.disabled){ if(typeof GUEST!=='undefined'&&GUEST){closePlayer();toast('This one is not available right now. Try another title.',3200);return;} pick.onclick();return;}
       const idx=item.idx+1;
       play({...item,idx,url:item.list[idx].url,start:Math.round(a.position*1000)});
     };
     next.onclick=advance;
     const t=performance.now();
-    let started=false, latest=t, paused=false;
+    let started=false, latest=t, paused=false, heard=false;
     const error=()=>{if(active===a){record(name,false);advance();}};
     a.handler=e=>{
       if(active!==a || e.source!==frame.contentWindow || e.origin!==players[name])return;
+      heard=true;
       const msg=e.data, data=msg?.data || msg;
       const event=name==='CineSrc' ? String(msg?.type).replace(/^cinesrc:/,'') : msg?.type==='PLAYER_EVENT' && data?.event;
       if(!event || !data || (data.tmdbId!=null && +data.tmdbId!==+src.tmdb))return;
@@ -112,6 +119,8 @@ const WebSources = (() => {
     };
     window.addEventListener('message',a.handler);
     a.timer=setInterval(()=>{
+      // A player that never answers within 25 s (blocked, empty or stuck loading) hands over to the next one
+      if(!heard && !document.hidden && performance.now()-t>25000){heard=true;error();return;}
       if(document.hidden||paused||!started){latest=performance.now();return;}
       if(performance.now()-latest>30000 && !next.disabled)error();
     },2000);

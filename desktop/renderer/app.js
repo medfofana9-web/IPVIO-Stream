@@ -8,6 +8,9 @@ const CM = 'https://v3-cinemeta.strem.io';
 // The iPhone app runs these same screens in a native iOS shell (mobile/, Capacitor). There the shell fetches IPTV and
 // addon data natively (no CORS or http limits) and the native video player (AVPlayer) plays HLS and mp4, with AirPlay.
 let GUEST = null;   // set when someone enters with the guest passcode (see startGuest)
+// Website: keep Chrome's install offer for the Guest screen ("Install FOF TV" puts it on the phone like an app)
+let installOffer = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installOffer = e; const b = document.getElementById('ginst'); if (b) b.hidden = false; });
 const NATIVE = !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
 if (NATIVE) { window.Hls = undefined; window.mpegts = undefined; }   // their segment loaders would bypass the native fetch
 const VERSION = (window.fof && window.fof.version) || window.FOF_IOS_VERSION || '0.1';
@@ -206,6 +209,7 @@ function readProfile(files) {
   acct.catItems = {}; try { JSON.parse(strOf(files, 'fof_catalog_items', 'a') || '[]').forEach(o => acct.catItems[o.i] = o); } catch (e) {}
 }
 async function loadWatch(pid) {
+  if (GUEST) { try { const d = await guestData(); if (acct.profile && acct.profile.id === pid) readProfile(d.files || {}); } catch (e) {} return; }
   try {
     const rows = await sb('/rest/v1/fof_profile_data?select=data&profile_id=eq.' + pid);
     if (acct.profile && acct.profile.id === pid) readProfile(rows && rows[0] && rows[0].data && rows[0].data.files);
@@ -213,6 +217,13 @@ async function loadWatch(pid) {
 }
 async function saveProfile(mutate, pid = acct.profile && acct.profile.id) {
   if (!pid || !acct.profile || acct.profile.id !== pid) return false;
+  if (GUEST) {
+    const d = await guestData().catch(() => null); if (!d) return false;
+    d.files = d.files || {}; mutate(d.files);
+    const ok = await guestRpc('fof_guest_put', { p_token: GUEST.token, p_data: d }).catch(() => false);
+    if (ok && acct.profile && acct.profile.id === pid) readProfile(d.files);
+    return !!ok;
+  }
   for (let tries = 0; tries < 4; tries++) {
     const rows = await sb('/rest/v1/fof_profile_data?select=data,updated_at&profile_id=eq.' + pid);
     if (!acct.profile || acct.profile.id !== pid) return false;
@@ -278,7 +289,7 @@ function queueResume(pid, op) {
 }
 async function flushResume() {
   const pid = acct.profile && acct.profile.id;
-  if (!pid || resumeFlight || !session || navigator.onLine === false) return;
+  if (!pid || resumeFlight || (!session && !GUEST) || navigator.onLine === false) return;
   resumeFlight = true;
   try {
     const pending = store.get(resumeKey(pid), []);
@@ -340,8 +351,13 @@ function showSignIn(err) {
       <button class="btn-red" type="submit">Continue</button>
       <div class="err" id="ger"></div>
       <button class="btn-guest" type="button" id="own">Owner sign in</button>
+      <button class="btn-guest" type="button" id="ginst" hidden>Install FOF TV</button>
+      <div class="note" id="gtip" hidden>On iPhone: tap Share, then Add to Home Screen, to keep FOF TV like an app.</div>
     </form></div>`;
   const pick = g => { $('#f').hidden = g; $('#gf').hidden = !g; if (!NATIVE) $(g ? '#gpc' : '#em').focus(); };
+  $('#ginst').hidden = !installOffer;
+  $('#ginst').onclick = async () => { if (!installOffer) return; installOffer.prompt(); try { await installOffer.userChoice; } catch (e) {} installOffer = null; $('#ginst').hidden = true; };
+  $('#gtip').hidden = !(WEB && /iPhone|iPad/.test(navigator.userAgent) && !navigator.standalone);
   $('#gst').onclick = () => pick(true); $('#own').onclick = () => pick(false);
   if (location.hash === '#guest') pick(true);   // the TV opens these screens straight on the guest passcode
   $('#gf').onsubmit = async e => {
@@ -363,7 +379,7 @@ function showWho() {
   const lockOf = p => acct.pins[p.id] && acct.pins[p.id].pin_set;
   $('#app').innerHTML = `<div class="center who wv"><div class="wwall" id="wwall"></div><div class="wshade"></div><div class="wordmark">FOF TV</div><h1>Who's watching?</h1>
     <div class="tiles">${acct.profiles.map((p, i) => `<button class="tile" data-i="${i}"><div class="av">${avatarHtml(p, i)}</div><span class="wn">${esc(p.name || 'Profile')}</span>${lockOf(p) ? '<div class="lock"><i class=ic-lock></i>PIN</div>' : ''}<div class="wc" data-p="${esc(p.id)}"></div></button>`).join('')}</div>
-    <div class="wsor"><button class="wso" id="gpb">Guest passcode</button><button class="wso" id="so">Sign out</button></div></div>`;
+    <div class="wsor"><button class="wso" id="gpb">Guests</button><button class="wso" id="so">Sign out</button></div></div>`;
   document.querySelectorAll('.tile').forEach(b => b.onclick = () => pickProfile(acct.profiles[+b.dataset.i]));
   $('#so').onclick = signOut; $('#gpb').onclick = guestPassSheet;
   // Apple TV look (6 Dec 2026): a soft wash of the focused profile's color glides behind the circles
@@ -562,32 +578,42 @@ function renderLibrary(pg) {
   $('#lshare').onclick = () => { const s = $('#shr'); if (s) s.click(); setTimeout(() => current === 'library' && renderLibrary(pg), 50); };
   $('#lwho').onclick = () => $('#me').click();
 }
-// The guest passcode: on Who's watching (the Mac has no Library tab) and in Library › Your devices on phones
+// Guests: one passcode per person (Who's watching › Guests on the Mac, Library › Your devices on phones)
 function guestPassSheet() {
   const bg = document.createElement('div'); bg.className = 'sheet-bg';
-  bg.innerHTML = `<div class="sheet"><button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">Guests</small><h2>Guest passcode</h2><form class="gpass" id="gps"><p>Guests choose Guest on the sign-in screen and enter this passcode. They get movies, TV shows and sports, never your profiles or sources. Changing it signs every guest out.</p><div class="gprow"><input class="field" id="gpsn" type="password" minlength="4" maxlength="64" placeholder="New passcode (4 or more characters)" autocomplete="new-password" required><button class="btn" type="submit">Save</button></div><small id="gpsm"></small></form></div>`;
+  bg.innerHTML = `<div class="sheet"><button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">FOF TV</small><h2>Guests</h2>
+    <p class="gpi">Each guest has their own passcode. It tells FOF TV who they are, so their Continue Watching and teams follow them. They get movies, TV shows and sports, never your profiles or sources.</p>
+    <div class="glist" id="gl"><div class="skel"></div></div>
+    <form class="gpass" id="gadd"><div class="gk">Add a guest</div><div class="gprow"><input class="field" id="gan" maxlength="40" placeholder="Name" autocomplete="off" required><input class="field" id="gac" type="text" inputmode="numeric" minlength="4" maxlength="64" placeholder="Passcode" autocomplete="off" required><button class="btn" type="submit">Add</button></div><small id="gam"></small></form></div>`;
   document.body.appendChild(bg); requestAnimationFrame(() => bg.classList.add('on'));
   const shut = () => { bg.remove(); document.removeEventListener('keydown', esc2); };
   const esc2 = e => { if (e.key === 'Escape') shut(); };
   document.addEventListener('keydown', esc2);
   bg.onclick = e => { if (e.target === bg || e.target.closest('.sx')) shut(); };
-  $('#gpsn', bg).focus();
-  $('#gps', bg).onsubmit = async e => {
-    e.preventDefault(); const b = $('#gps button', bg), m = $('#gpsm', bg); b.disabled = true; m.textContent = '';
-    try { await rpc('fof_guest_set', { p_code: $('#gpsn', bg).value }); $('#gpsn', bg).value = ''; m.textContent = 'Saved. Guests now use the new passcode.'; }
-    catch (x) { m.textContent = /4 to 64/.test(x.message) ? 'Use 4 to 64 characters.' : 'Could not save the passcode. Try again when online.'; }
+  const draw = async () => {
+    const l = $('#gl', bg);
+    try {
+      const gs = (await rpc('fof_guests_list')) || [];
+      l.innerHTML = gs.length ? gs.map(g => `<div class="gitem"><span class="gav">${esc((g.name || '?').charAt(0).toUpperCase())}</span><b>${esc(g.name)}</b><button class="btn sm" data-rm="${esc(g.id)}">Remove</button></div>`).join('') : '<div class="gpi">No guests yet.</div>';
+      l.querySelectorAll('[data-rm]').forEach(b => b.onclick = async () => {
+        if (b.dataset.sure !== '1') { b.dataset.sure = '1'; b.textContent = 'Remove for good?'; return; }
+        b.disabled = true; try { await rpc('fof_guest_remove', { p_id: b.dataset.rm }); draw(); } catch (e) { b.disabled = false; toast('Could not remove this guest.'); }
+      });
+    } catch (e) { l.innerHTML = '<div class="gpi">Could not load your guests. Try again when online.</div>'; }
+  };
+  draw();
+  $('#gadd', bg).onsubmit = async e => {
+    e.preventDefault(); const b = $('#gadd button', bg), m = $('#gam', bg); b.disabled = true; m.textContent = '';
+    try { await rpc('fof_guest_add', { p_name: $('#gan', bg).value, p_code: $('#gac', bg).value }); m.textContent = $('#gan', bg).value.trim() + ' can sign in now.'; $('#gan', bg).value = ''; $('#gac', bg).value = ''; draw(); }
+    catch (x) { m.textContent = /already has/.test(x.message) ? 'Another guest already has that passcode.' : /4 to 64/.test(x.message) ? 'Use 4 to 64 characters for the passcode.' : 'Could not add this guest. Try again when online.'; }
     b.disabled = false;
   };
 }
 async function renderDevices(pg) {
-  pg.innerHTML='<div class="lib"><button class="btn" id="device-back">Back to Library</button><h1>Your devices</h1><div id="device-list" class="lgrp">Loading…</div><h1 style="margin-top:34px">Guest passcode</h1><form class="lgrp gpass" id="gpass"><p>Guests choose Guest on the sign-in screen and enter this passcode. They get movies and TV shows only. Changing it signs every guest out.</p><div class="gprow"><input class="field" id="gpnew" type="password" minlength="4" maxlength="64" placeholder="New passcode (4 or more characters)" autocomplete="new-password" required><button class="btn" type="submit">Save</button></div><small id="gpmsg"></small></form></div>';
+  pg.innerHTML='<div class="lib"><button class="btn" id="device-back">Back to Library</button><h1>Your devices</h1><div id="device-list" class="lgrp">Loading…</div><h1 style="margin-top:34px">Guests</h1><div class="lgrp"><button class="lrow" id="gopen"><span class="lt"><b>Manage guests</b><small>One passcode per person</small></span><i class=ic-chevr></i></button></div></div>';
   $('#device-back',pg).onclick=()=>go('library');
-  $('#gpass',pg).onsubmit=async e=>{
-    e.preventDefault();const b=$('#gpass button',pg),m=$('#gpmsg',pg);b.disabled=true;m.textContent='';
-    try{await rpc('fof_guest_set',{p_code:$('#gpnew',pg).value});$('#gpnew',pg).value='';m.textContent='Saved. Guests now use the new passcode.';}
-    catch(x){m.textContent=/4 to 64/.test(x.message)?'Use 4 to 64 characters.':'Could not save the passcode. Try again when online.';}
-    b.disabled=false;
-  };
+  $('#gopen',pg).onclick=guestPassSheet;
+
   const box=$('#device-list',pg);
   try {
     const rows=await sb('/rest/v1/fof_devices?select=id,name,kind,app_version,last_seen,revoked&order=last_seen.desc');
@@ -915,7 +941,7 @@ async function renderHome(pg) {
   const topM = mv.filter(isTt).slice(0, 10), topS = sr.filter(isTt).slice(0, 10);
   const top = takeUnique([...mv.slice(0, 10), ...sr.slice(0, 10)].flatMap((m,i)=>i<10?[m,sr[i]].filter(Boolean):[]),10);
   const genreRows = [['Action', 'movie', 'Action'], ['Laugh Out Loud', 'movie', 'Comedy'], ['Binge-worthy Crime', 'series', 'Crime'], ['Sci-Fi & Fantasy', 'movie', 'Sci-Fi'], ['Edge-of-Your-Seat Thrillers', 'movie', 'Thriller'], ['Family Movie Night', 'movie', 'Family'], ['Drama Series', 'series', 'Drama'], ['Animation', 'movie', 'Animation']];
-  pg.innerHTML = `${lmHeroHtml()}<div class="lm-body"><div class="lm-main"><div id="watchnow"></div>${continueRow()}<div id="livenow"></div>
+  pg.innerHTML = `${lmHeroHtml()}<div class="lm-body"><div class="lm-main"><div id="watchnow"></div>${continueRow()}<div id="picksrow"></div><div id="livenow"></div>
     <div class="lm-toprow">${rowHtml('Top 10 Today', top.map(m => cardHtml(m, m.type)).join(''))}</div>
     ${rowHtml('Popular Movies', takeUnique(mv, 30).map(m => cardHtml(m, 'movie')).join(''), 'movie')}
     ${rowHtml('Popular TV Shows', takeUnique(sr, 30).map(m => cardHtml(m, 'series')).join(''), 'series')}
@@ -924,6 +950,7 @@ async function renderHome(pg) {
   lmSideWire(pg, { movie: topM, series: topS });
   newEpisodes().then(l => { if (valid() && l.length && $('#newrow')) { $('#newrow').innerHTML = rowHtml('New Episodes This Week', l.map(x => cardHtml(x.meta, 'series')).join('')); wireRows($('#newrow')); } });
   if (acct.mylist.length) myListItems(30).then(l => { if (valid() && l.length && $('#mylistrow')) { $('#mylistrow').innerHTML = rowHtml('My List', l.map(m => cardHtml(m, m.type)).join('')); wireRows($('#mylistrow')); } });
+  if (GUEST) guestPicks().then(l => { if (valid() && l.length && $('#picksrow')) { $('#picksrow').innerHTML = rowHtml('Picked by Med', l.map(m => cardHtml(m, m.type)).join('')); wireRows($('#picksrow')); } });
   drawWatchNow();
   handoff(pg);
   wireRows(pg); wireContinue(pg);
@@ -1124,6 +1151,14 @@ async function renderDetail(pg, { type, id, play }) {
   if (acct.addons.length) {
     const ep = type === 'series' ? (resume && resume.s ? { season: resume.s, episode: resume.e } : (m.videos || []).filter(v => v.season === season).sort((a, b) => a.episode - b.episode)[0]) : null;
     if (type !== 'series' || ep) setTimeout(() => streamsFor({ type, id, season: ep && ep.season, episode: ep && ep.episode }).catch(() => {}), 300);
+  }
+  if (!GUEST && session) {   // the owner shares a title with every guest ("Picked by Med" on their Home)
+    const sh = document.createElement('button'); sh.className = 'btn sk'; sh.id = 'shg';
+    const label = on => `<span>${on ? 'Shared with guests' : 'Share with guests'}</span>`;
+    ownerPicks().then(l => { sh.innerHTML = label(l.some(x => x.id === id)); });
+    sh.innerHTML = label(false);
+    sh.onclick = async () => { try { const on = await rpc('fof_pick_toggle', { p_id: id, p_type: type, p_name: m.name || '' }); ownerPicks.l = null; sh.innerHTML = label(on); toast(on ? 'Guests see it under Picked by Med' : 'Removed from Picked by Med', 2000); } catch (e) { toast('Could not share this title.'); } };
+    $('#mlb').after(sh);
   }
   $('#mlb').onclick = async () => { const on = await toggleMyList('stremio:' + id); $('#mlb').innerHTML = on ? '<span><i class=ic-check></i>In My List</span>' : '<span><i class=ic-plus></i>My List</span>'; toast(on ? 'Added to My List' : 'Removed from My List', 1800); };
   if (m.trailers && m.trailers.length) $('#trl').onclick = () => window.open('https://www.youtube.com/watch?v=' + m.trailers[0].source);
@@ -1359,6 +1394,7 @@ async function watch(req) {
   if (!list.length) {
     if (webPlayers) {
       closePlayer();
+      if (GUEST) { toast('This one is not available right now. Try another title.', 3200); return; }
       toast('No playable source found. Check your providers and title ID.');
       webPlayers.panel(req.type,req.id);
     } else starting(true, { note: 'Nothing playable for this right now', stop: true });
@@ -1723,7 +1759,8 @@ const HOVER = matchMedia('(hover: hover)').matches;
 const teamCol = c => c ? '#' + String(c).replace('#', '') : '#2a3142';
 function spCard(g, i) {
   const live = g.state === 'in', post = g.state === 'post';
-  const when = live ? g.detail : post ? 'Final' : new Date(g.date).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+  const mins = Math.round((Date.parse(g.date) - Date.now()) / 60000);
+  const when = live ? g.detail : post ? 'Final' : mins > 0 && mins < 360 ? 'Starts in ' + (mins >= 60 ? Math.floor(mins / 60) + 'h ' : '') + (mins % 60) + 'm' : new Date(g.date).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
   const row = t => `<div class="spt" style="background:linear-gradient(90deg,${teamCol(t.color)}dd,${teamCol(t.color)}77)">${t.logo ? `<img src="${esc(t.logo)}" onerror="this.style.visibility='hidden'">` : '<span class="nolg"></span>'}<span class="tn">${esc(t.short || t.name)}<small>${esc(t.record || '')}</small></span>${g.lk !== 'boxing' && g.lk !== 'boxing' && g.state !== 'pre' ? `<b>${esc(t.score || '0')}</b>` : ''}</div>`;
   return `<div class="spc" data-g="${i}" tabindex="0"><div class="spl">${esc(g.league || '')}</div><div class="spteams">${row(g.away)}${row(g.home)}</div><div class="sps">${live ? '<span class="live">LIVE</span>' : ''}<b>${esc(when)}</b><small>${esc(g.nets.join(' · '))}</small></div></div>`;
 }
@@ -3141,7 +3178,6 @@ document.addEventListener('keydown', e => {
 // ------------------------------------------------------------------ guest: one shared passcode, checked by the server
 // Guests get no account session. They see the public catalog and play through the external players only, so your
 // profiles, My List, Live TV, DragonStreams and settings never load. Continue Watching stays on the guest's device.
-const GUEST_PROFILE = { id: 'guest', name: 'Guest', slot: 0 };
 async function guestRpc(name, args = {}) {
   const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
   try {
@@ -3151,23 +3187,30 @@ async function guestRpc(name, args = {}) {
   } finally { clearTimeout(t); }
 }
 async function enterGuest(code) {
-  const v = await guestRpc('fof_guest_check', { p_code: String(code || '') });
-  if (v === -1) throw Error('Too many tries. Wait 10 minutes and try again.');
-  if (!(v > 0)) throw Error('That passcode is not right.');
-  store.set('guest', { v, at: Date.now() });
-  await startGuest();
+  const r = await guestRpc('fof_guest_enter', { p_code: String(code || '') });
+  if (r && r.error === 'locked') throw Error('Too many tries. Wait 10 minutes and try again.');
+  if (!r || !r.token) throw Error('That passcode is not right.');
+  store.set('guest', { id: r.id, name: r.name, token: r.token });
+  await startGuest(true);
 }
 async function leaveGuest() { GUEST = null; store.del('guest'); store.del('profile'); location.reload(); }
-async function startGuest() {
-  const g = store.get('guest', null); if (!g) return showSignIn();
-  // A changed passcode signs every guest out. Offline: keep watching.
-  const v = await guestRpc('fof_guest_version').catch(() => null);
-  if (v != null && v !== g.v) { store.del('guest'); return showSignIn('The guest passcode changed. Enter the new one.'); }
+// Each guest has their own passcode, so the passcode says who they are: their name, their Continue Watching and the
+// teams they follow come with them on every device (fof_guest_data). Removing a guest signs them out everywhere.
+async function startGuest(hello) {
+  const g = store.get('guest', null); if (!g || !g.token) { store.del('guest'); return showSignIn(); }
+  const me = await guestRpc('fof_guest_me', { p_token: g.token }).catch(() => undefined);   // undefined: offline, keep watching
+  if (me === null) { store.del('guest'); return showSignIn('Your guest passcode changed. Enter the new one.'); }
+  if (me && me.name) g.name = me.name;
   GUEST = g; document.body.classList.add('guest');
-  acct.addons = []; acct.playlist = ''; acct.profiles = [GUEST_PROFILE]; acct.pins = {};
+  const profile = { id: 'g-' + g.id, name: g.name || 'Guest', slot: 0 };
+  acct.addons = []; acct.playlist = ''; acct.profiles = [profile]; acct.pins = {};
   webPlayers = typeof WebSources !== 'undefined' ? WebSources : null;
-  return openProfile(GUEST_PROFILE);
+  await openProfile(profile);
+  if (hello) toast('Hi, ' + profile.name, 2200);
 }
+async function guestPicks() { const l = await guestRpc('fof_picks').catch(() => []); return (l || []).filter(x => /^tt\d+$/.test(x.id)).map(x => ({ id: x.id, type: x.type, name: x.name })); }
+async function ownerPicks() { if (!ownerPicks.l) ownerPicks.l = rpc('fof_picks').then(l => l || []).catch(() => []); return ownerPicks.l; }
+async function guestData() { return (await guestRpc('fof_guest_get', { p_token: GUEST.token })) || {}; }
 
 // ------------------------------------------------------------------ start
 async function start() {

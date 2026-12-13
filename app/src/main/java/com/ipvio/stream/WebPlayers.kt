@@ -27,7 +27,7 @@ import androidx.compose.ui.window.DialogProperties
  * subtitles. They play in a full-screen web view; the remote's OK pauses and plays, Left and Right jump 10 s.
  */
 object WebPlayers {
-    val names = listOf("Vidora", "CineSrc", "VidLink", "VidFast")
+    val names = listOf("CineSrc", "Vidora", "VidLink", "VidFast")   // fastest to start first
     private val hosts = mapOf("Vidora" to "https://vidora.ac", "CineSrc" to "https://cinesrc.st", "VidLink" to "https://vidlink.pro", "VidFast" to "https://vidfast.vc")
 
     fun url(name: String, tmdb: Int, series: Boolean, season: Int, ep: Int): String? {

@@ -1,5 +1,17 @@
 # Changelog
 
+## Unreleased – Guest profiles, Picked by Med, faster starts (13 Dec 2026)
+
+- One passcode per guest (`docs/supabase/guest_profiles.sql`): the passcode says who the guest is, and their Continue
+  Watching and followed teams follow them on every device. The shared passcode became the guest "Family". Owners manage
+  guests under Who's watching › Guests (Library › Your devices on phones); removing a guest signs them out everywhere.
+- Share with guests on the owner's title pages; guests see those titles as "Picked by Med" on Home.
+- Web players: CineSrc first (fastest to start), then reliability and last start time per device; connections to the
+  players open when the app loads; a player that does not answer in 25 s hands over to the next. Sources opens over a
+  playing title instead of closing it. Guests get "not available right now" instead of the settings panel.
+- Sports: upcoming games within 6 hours show "Starts in 2h 15m".
+- Website: Install FOF TV on the Guest screen where the browser offers it; an Add to Home Screen tip on iPhone.
+
 ## Unreleased – Web players for everyone (13 Dec 2026)
 
 - Owner accounts now get Vidora, CineSrc, VidLink and VidFast after DragonStreams on every device, with the players'
