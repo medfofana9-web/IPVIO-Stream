@@ -2,8 +2,8 @@
 const WebSources = (() => {
   const players = { Vidora:'https://vidora.ac', CineSrc:'https://cinesrc.st', VidLink:'https://vidlink.pro', VidFast:'https://vidfast.vc' };
   const key = () => 'webSources.v1.' + acct.profile?.id;
-  // Guests have no account sources, so every player starts on for them; owners turn players on themselves.
-  const prefs = () => store.get(key(), typeof GUEST !== 'undefined' && GUEST ? Object.fromEntries(Object.keys(players).map(n => [n, true])) : {});
+  // Every player starts on (after DragonStreams); Playback sources turns one off. Saved choices stay as they are.
+  const prefs = () => Object.assign(Object.fromEntries(Object.keys(players).map(n => [n, true])), store.get(key(), {}));
   const enabled = () => Object.keys(players).filter(n => prefs()[n] === true);
   const stats = () => store.get(key()+'.health', {});
   const rating = n => {

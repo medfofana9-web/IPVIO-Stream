@@ -493,7 +493,8 @@ const ICONS = {
 const WEB = !window.fof && !NATIVE;
 // The website look comes with web-sources.css (web/build-watch.py). The Mac and the phone app keep their own look.
 const webLook = WEB && typeof WebSources !== 'undefined' && !!document.querySelector('link[href*="web-sources.css"]');
-let webPlayers = webLook ? WebSources : null;
+// The four web players back up DragonStreams for everyone (owner and guests) wherever the screens load them
+let webPlayers = typeof WebSources !== 'undefined' ? WebSources : null;
 async function playbackChoices(req) {
   if (!webPlayers) return streamsFor(req);
   const [direct, embeds] = await Promise.all([
