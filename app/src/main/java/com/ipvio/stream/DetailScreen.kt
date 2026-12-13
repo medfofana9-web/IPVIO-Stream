@@ -787,7 +787,9 @@ private fun DetailScreenFull(
                     }
                 }
                 // Tab row: one press to each section
-                if (LmLook.ON && showActions && !embedded) {
+                // Shown from two sections on (a single tab above its own section only repeats the heading)
+                val tabCount = (if (item.kind == Kind.SERIES) 1 else 0) + (if (iCast >= 0) 1 else 0) + (if (iRev >= 0) 1 else 0) + (if (iSim >= 0) 1 else 0)
+                if (LmLook.ON && showActions && !embedded && tabCount >= 2) {
                     Row(Modifier.padding(start = dpx(46), top = dpx(4)), horizontalArrangement = Arrangement.spacedBy(dpx(26))) {
                         if (item.kind == Kind.SERIES) DetailTab("Episodes") { jumpTo(EP_PANE, seasonReq) }
                         if (iCast >= 0) DetailTab("Cast") { jumpTo(iCast, castReq) }
