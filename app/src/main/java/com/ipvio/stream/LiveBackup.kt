@@ -5,6 +5,8 @@ import java.net.HttpURLConnection
 import java.net.URL
 import java.text.Normalizer
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.withContext
 
 // These are web pages, never IPTV channels. Consult them only on a viewer request.
@@ -16,31 +18,51 @@ internal object LiveBackup {
     private var cached: Pair<Long, JSONObject>? = null
 
     private const val SCHEDULE = "https://sportsbite.org/api/schedule?status=live&limit=100"
+    private const val DAY = "https://sportsbite.org/api/schedule?date="
+    private val scheduleCache = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, JSONObject>>()
+    private fun page(url: String): JSONObject? {
+        val now = android.os.SystemClock.elapsedRealtime()
+        scheduleCache[url]?.let { if (now - it.first < 30_000L) return it.second }
+        val json = runCatching { read(url) }.getOrNull() ?: return null
+        if (scheduleCache.size >= 5) scheduleCache.clear()
+        scheduleCache[url] = now to json
+        return json
+    }
     suspend fun sportsBite(g: SportData.Game): List<String> = withContext(Dispatchers.IO) {
-        val rows = read(SCHEDULE).optJSONArray("events") ?: return@withContext emptyList<String>()
-        val result = linkedSetOf<String>()
-        fun add(url: String) {
-            if (url.startsWith("https://embed.sportsbite.org/") && url.none { it.isWhitespace() }) result.add(url)
+        if (g.state != 1 || g.solo) return@withContext emptyList<String>()
+        val day = java.time.Instant.ofEpochSecond(g.start).toString().take(10)
+        fun matchesFrom(json: JSONObject?): List<String> {
+            val rows = json?.optJSONArray("events") ?: return emptyList()
+            val result = linkedSetOf<String>()
+            fun add(url: String) {
+                if (url.startsWith("https://embed.sportsbite.org/") && url.none { it.isWhitespace() }) result.add(url)
+            }
+            for (i in 0 until rows.length()) {
+                val event = rows.optJSONObject(i) ?: continue
+                if (event.optString("status").lowercase() in setOf("ended","finished","cancelled","postponed","final")) continue
+                val teams = event.optJSONObject("teams")
+                val home = teams?.optJSONObject("home")?.optString("name").orEmpty()
+                val away = teams?.optJSONObject("away")?.optString("name").orEmpty()
+                val title = if (home.isNotBlank() && away.isNotBlank()) "$home vs $away" else event.optString("title")
+                val stamp = event.optLong("start_timestamp", event.optLong("start_time", 0L))
+                val time = if (stamp < 100000000000L) stamp * 1000L else stamp
+                if (time > 0 && kotlin.math.abs(time - g.start * 1000L) > 5400000L) continue
+                if (!SportData.matches(g, title)) continue
+                val streams = event.optJSONArray("streams")
+                if (streams != null) for (j in 0 until streams.length()) add(streams.optJSONObject(j)?.optString("embed_url").orEmpty())
+                add(event.optString("embed_url"))
+            }
+            return result.take(5)
         }
-        for (i in 0 until rows.length()) {
-            val event = rows.optJSONObject(i) ?: continue
-            val teams = event.optJSONObject("teams")
-            val home = teams?.optJSONObject("home")?.optString("name").orEmpty()
-            val away = teams?.optJSONObject("away")?.optString("name").orEmpty()
-            val title = if (home.isNotBlank() && away.isNotBlank()) "$home vs $away" else event.optString("title")
-            val stamp = event.optLong("start_timestamp", 0L)
-            val time = if (stamp < 100000000000L) stamp * 1000L else stamp
-            if (time > 0 && kotlin.math.abs(time - g.start * 1000L) > 5400000L) continue
-            if (!SportData.matches(g, title)) continue
-            val streams = event.optJSONArray("streams")
-            if (streams != null) for (j in 0 until streams.length()) add(streams.optJSONObject(j)?.optString("embed_url").orEmpty())
-            add(event.optString("embed_url"))
-        }
-        result.take(5)
+        val now = matchesFrom(page(SCHEDULE))
+        if (now.isNotEmpty()) return@withContext now
+        (1..2).map { number -> async {
+            matchesFrom(page(DAY + day + "&limit=100&page=" + number))
+        } }.awaitAll().flatten().distinct().take(5)
     }
 
     private fun read(path: String): JSONObject {
-        val conn = URL(if (path == SCHEDULE) SCHEDULE else API + path).openConnection() as HttpURLConnection
+        val conn = URL(if (path == SCHEDULE || path.startsWith(DAY)) path else API + path).openConnection() as HttpURLConnection
         try {
             conn.instanceFollowRedirects = false
             conn.connectTimeout = 3000

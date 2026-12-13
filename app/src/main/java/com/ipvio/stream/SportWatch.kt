@@ -294,7 +294,7 @@ object SportWatch {
     fun pickerChannels(g: SportData.Game, live: List<Item>): List<Item> {
         val ranked = resolve(g, live).filter { it.autoEligible && it.why != 3 }.map { it.ch }
         // The category index misses short fixture names and ungrouped event channels.
-        val exact = SportData.channelsFor(g, live).map { Hit(it, 2, "") }.toMutableList()
+        val exact = (if (SportData.isSoccer(g)) emptyList() else SportData.channelsFor(g, SportFresh.apply(live))).map { Hit(it, 2, "") }.toMutableList()
         guard(g, exact)
         return (ranked + exact.filter { it.autoEligible }.map { it.ch })
             .filterNot { SportSession.rejected(it.id) || DeadLinks.isDead(it.url) }.distinctBy { it.url }
@@ -359,7 +359,7 @@ object SportWatch {
             out.add(if (sure) Hit(ch, 5, "") else Hit(ch, 6, "Picked before for another game"))
         } }
         // Event channels that name both teams ("NBA 01: Pacers vs Celtics") are the most exact
-        SportData.channelsFor(g, eventChannels(live)).forEach { out.add(Hit(it, 2, "")) }
+        SportData.channelsFor(g, if (soccer) live else eventChannels(live)).forEach { out.add(Hit(it, 2, "")) }
         val multiDay = g.end > g.start
         for (s in slotsBetween(g.start - 90 * 60, if (multiDay) maxOf(g.end, g.start + 90 * 60) else g.start + 90 * 60)) {
             val nearStart = kotlin.math.abs(s.prog.start - g.start) <= 90 * 60 ||
@@ -458,8 +458,7 @@ object SportWatch {
      * Network, team and learned suggestions remain available on the manual Watch Live page.
      */
     fun channels(g: SportData.Game, live0: List<Item>): List<Item> {
-        val live = SportFresh.apply(live0)
-        return ranked(g, resolve(g, live).filter { it.autoEligible }).map { it.ch }
+        return ranked(g, resolve(g, live0).filter { it.autoEligible }).map { it.ch }
     }
 
     /** Best source first: working links, guide/event evidence, the game's own network, then how well a feed played before. */
@@ -544,10 +543,13 @@ internal fun WatchPage(g0: SportData.Game, hub: HubCtx) {
     // composition. Until the first lookup is complete show an actual
     // searching state, not the misleading "no matching channel" message.
     val freshVersion = SportFresh.version
-    LaunchedEffect(g.key) { SportFresh.awaitRefresh() }
+    LaunchedEffect(g.key, retry) {
+        if (retry > 0) withContext(Dispatchers.IO) { SportFresh.refresh(force = true) }
+        else SportFresh.awaitRefresh()
+    }
     val hitsState = remember(g.key) { mutableStateOf<List<SportWatch.Hit>?>(SportWatch.lastHits[g.key]) }
     val hitsLoading by hitsState
-    LaunchedEffect(g.key, g.nets, hub.live, prepVersion, addonVersion, epgVersion, freshVersion) {
+    LaunchedEffect(g.key, g.state, retry, g.nets, hub.live, prepVersion, addonVersion, epgVersion, freshVersion) {
         hitsState.value = withContext(Dispatchers.Default) {
             try {
                 SportWatch.prewarm(hub.live)
@@ -634,8 +636,7 @@ internal fun WatchPage(g0: SportData.Game, hub: HubCtx) {
             var label by remember(g.key) { mutableStateOf("Find live backups") }
             var selected by remember(g.key) { mutableStateOf<String?>(null) }
             var pending by remember(g.key) { mutableStateOf(false) }
-            LaunchedEffect(g.key, attempt) {
-                if (attempt == 0) return@LaunchedEffect
+            LaunchedEffect(g.key, attempt, retry) {
                 pending = true
                 try {
                     links = LiveBackup.find(g)
@@ -650,7 +651,7 @@ internal fun WatchPage(g0: SportData.Game, hub: HubCtx) {
                 }
             }
             var sportsBite by remember(g.key) { mutableStateOf(emptyList<String>()) }
-            LaunchedEffect(g.key, attempt) {
+            LaunchedEffect(g.key, attempt, retry) {
                 sportsBite = try { LiveBackup.sportsBite(g) }
                 catch (e: CancellationException) { throw e }
                 catch (_: Exception) { emptyList() }
@@ -686,7 +687,7 @@ internal fun WatchPage(g0: SportData.Game, hub: HubCtx) {
         if (searching) HubLoading("Still checking sources…")
         else if (hits.isEmpty()) HubEmpty(
             AIcon.Live, "Choose a source",
-            "The guide and add-ons haven’t confirmed a feed for this event. Retry sources or choose an IPTV channel."
+            "No confirmed IPTV channel yet. Check the live backups above or select Find more."
         ) else LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = dpx(30)), verticalArrangement = Arrangement.spacedBy(dpx(4))) {
             val sources = automatic + manual
             if (automatic.isNotEmpty()) item(key = "matched-heading") {
