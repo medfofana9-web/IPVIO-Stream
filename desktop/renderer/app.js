@@ -3336,8 +3336,11 @@ function followTeam(key, t) {
 }
 async function allTeams() {
   if (cal.teams) return cal.teams;
-  const out = [];
-  await Promise.all(LEAGUES.map(async l => {
+  // The main leagues ship with the app (teams.js): websites cannot read ESPN's team lists. Others are asked live.
+  const built = typeof FOF_TEAMS !== 'undefined' ? FOF_TEAMS : [];
+  const have = new Set(built.map(t => t.path)), seenT = new Set();
+  const out = built.filter(t => !seenT.has(t.name + t.path) && seenT.add(t.name + t.path)).map(t => Object.assign({}, t));
+  await Promise.all(LEAGUES.filter(l => !have.has(l[2])).map(async l => {
     const j = await getJson(`https://site.api.espn.com/apis/site/v2/sports/${l[2]}/teams?limit=400`, 24 * 3600 * 1000).catch(() => null);
     const ts = (((j && j.sports) || [])[0] || {}).leagues; for (const x of ((ts && ts[0] && ts[0].teams) || [])) {
       const t = x.team || {}; if (!t.displayName) continue;
@@ -3942,10 +3945,10 @@ const ROOMS = [
   { k: 'friends', t: 'Friends', s: 'Big games and group watches' }
 ];
 const SPORTS = [
-  { k: 'basketball', t: 'Basketball', s: 'NBA, college', c: '#33190c' },
-  { k: 'nfl', t: 'Football', s: 'NFL', c: '#0f1d33' },
-  { k: 'soccer', t: 'Soccer', s: 'Premier League, Champions League and more', c: '#0f2a1a' },
-  { k: 'boxing', t: 'Boxing and fights', s: 'Big fight nights', c: '#2e0e10' }
+  { k: 'basketball', t: 'Basketball', s: 'NBA, WNBA', c: '#33190c', img: 'tt8009428' },
+  { k: 'nfl', t: 'Football', s: 'NFL', c: '#0f1d33', img: 'tt0210945' },
+  { k: 'soccer', t: 'Soccer', s: 'Premier League, Champions League and more', c: '#0f2a1a', img: 'tt10986410' },
+  { k: 'boxing', t: 'Boxing and fights', s: 'Big fight nights', c: '#2e0e10', img: 'tt3076658' }
 ];
 const teamSport = t => sportForLeague(['', '', t.path || '']);
 const TEAM_PICKS = ['New York Knicks', 'Indiana Pacers', 'Los Angeles Lakers', 'Boston Celtics', 'Golden State Warriors', 'Indianapolis Colts', 'Dallas Cowboys', 'Kansas City Chiefs', 'Arsenal', 'Liverpool', 'Manchester United', 'Real Madrid', 'Barcelona', 'Paris Saint-Germain'];
@@ -3972,6 +3975,12 @@ function showOnboarding(edit) {
       body.innerHTML = head('YOUR TASTE', 'What do you reach for?', 'Pick any that sound like you.') +
         `<div class="onb-g3">${MOODS.map(m => `<button class="onb-mood${st.moods.has(m.k) ? ' on' : ''}" data-m="${m.k}" style="background:${m.c}"><b>${esc(m.t)}</b><span>${esc(m.s)}</span></button>`).join('')}</div>`;
       body.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { const k = b.dataset.m; st.moods.has(k) ? st.moods.delete(k) : st.moods.add(k); b.classList.toggle('on', st.moods.has(k)); });
+      // Each mood shows a still from the top title of that mood
+      MOODS.forEach(async m => {
+        const l = await catalog('movie', 'genre=' + encodeURIComponent(m.g[0])).catch(() => []);
+        const t = l.map(x => ttOf(x.id)).filter(Boolean)[m.k === 'faith' ? 1 : 0]; const b = body.querySelector(`[data-m="${m.k}"]`);
+        if (t && b) { b.classList.add('onb-photo'); b.style.backgroundImage = `linear-gradient(180deg,rgba(0,0,0,.05) 20%,rgba(0,0,0,.82)),url('${bgOf(t)}')`; }
+      });
     } else if (step === 2) {
       body.innerHTML = head('YOUR FAVORITES', 'Shows and movies you love.', 'Pick at least three. Search for anything that isn\'t here.') + '<input class="onb-search" id="obs" placeholder="Search shows and movies" autocomplete="off"><div class="onb-posters" id="obp"><div class="spin"></div></div>';
       if (!posters) {
@@ -4002,10 +4011,10 @@ function showOnboarding(edit) {
       paint();
     } else if (step === 3) {
       body.innerHTML = head('YOUR SPORTS', 'Which sports do you watch?', 'We\'ll open Sports on what you follow.') +
-        `<div class="onb-g2">${SPORTS.map(x => `<button class="onb-mood${st.sports.has(x.k) ? ' on' : ''}" data-sp="${x.k}" style="background:${x.c}"><b>${esc(x.t)}</b><span>${esc(x.s)}</span></button>`).join('')}</div>`;
+        `<div class="onb-g2">${SPORTS.map(x => `<button class="onb-mood onb-photo${st.sports.has(x.k) ? ' on' : ''}" data-sp="${x.k}" style="background-color:${x.c};background-image:linear-gradient(180deg,rgba(0,0,0,.05) 20%,rgba(0,0,0,.82)),url('${bgOf(x.img)}')"><b>${esc(x.t)}</b><span>${esc(x.s)}</span></button>`).join('')}</div>`;
       body.querySelectorAll('[data-sp]').forEach(b => b.onclick = () => { const k = b.dataset.sp; st.sports.has(k) ? st.sports.delete(k) : st.sports.add(k); b.classList.toggle('on', st.sports.has(k)); });
     } else if (step === 4) {
-      body.innerHTML = head('YOUR TEAMS', 'Who do you ride with?', 'Their games go first in Sports and on your Home screen.') +
+      body.innerHTML = head('YOUR TEAMS', 'Who do you ride with?', 'Tap every team you follow. Their games go first in Sports and on your Home screen.') +
         '<input class="onb-search" id="obq" placeholder="Search any team" autocomplete="off"><div class="onb-teams" id="obt"><div class="spin"></div></div>';
       if (!teams) teams = await allTeams().catch(() => []);
       if (step !== 4) return;
@@ -4013,9 +4022,24 @@ function showOnboarding(edit) {
       const inSport = t => !st.sports.size || st.sports.has(teamSport(t));
       const list = () => {
         const n = q.trim().toLowerCase();
-        const l = n.length >= 2 ? teams.filter(t => t.name.toLowerCase().includes(n)).slice(0, 18)
-          : TEAM_PICKS.map(nm => teams.find(t => t.name === nm)).filter(Boolean).filter(inSport).concat(teams.filter(t => st.teams.has(favKey(t.name)) && !TEAM_PICKS.includes(t.name)));
-        box.innerHTML = l.map(t => `<button class="onb-team${st.teams.has(favKey(t.name)) ? ' on' : ''}" data-k="${esc(favKey(t.name))}">${t.logo ? `<img src="${esc(t.logo)}" alt="" onerror="this.remove()">` : '<i></i>'}<span>${esc(t.short)}</span></button>`).join('') || '<p class="onb-sub">No team by that name.</p>';
+        const chip = t => `<button class="onb-team${st.teams.has(favKey(t.name)) ? ' on' : ''}" data-k="${esc(favKey(t.name))}">${t.logo ? `<img src="${esc(t.logo)}" alt="" loading="lazy" onerror="this.style.visibility='hidden'">` : '<i></i>'}<span>${esc(t.short)}</span></button>`;
+        let l, html;
+        if (n.length >= 2) {
+          const seenN = new Set(); l = teams.filter(t => (t.name.toLowerCase().includes(n) || (t.short || '').toLowerCase().includes(n)) && !seenN.has(t.name) && seenN.add(t.name)).slice(0, 30);
+          html = l.length ? '<div class="onb-tgrid">' + l.map(chip).join('') + '</div>' : '<p class="onb-sub">No team by that name.</p>';
+        } else {
+          // Every team of the leagues for the chosen sports, league by league (no sport picked: NBA, NFL, Premier League)
+          const want = st.sports.size ? [...st.sports] : ['basketball', 'nfl', 'soccer'];
+          const order = [['basketball', 'NBA'], ['basketball', 'WNBA'], ['nfl', 'NFL'], ['soccer', 'Premier League'], ['soccer', 'Champions League'], ['soccer', 'La Liga'], ['soccer', 'Serie A'], ['soccer', 'Bundesliga'], ['soccer', 'Ligue 1'], ['soccer', 'MLS']]
+            .filter(([sp, lg]) => want.includes(sp) && (st.sports.size || ['NBA', 'NFL', 'Premier League'].includes(lg)));
+          const shown = new Set(); l = [];
+          html = order.map(([, lg]) => {
+            const ts = teams.filter(t => t.league === lg && !shown.has(t.name) && shown.add(t.name)); l.push(...ts);
+            return ts.length ? `<div class="onb-lg">${esc(lg)}</div><div class="onb-tgrid">${ts.map(chip).join('')}</div>` : '';
+          }).join('') || '<p class="onb-sub">Search for your teams above.</p>';
+          if (st.sports.has('boxing') && st.sports.size === 1) html = '<p class="onb-sub">Fight nights show up in Sports. Search above if you also follow a team.</p>';
+        }
+        box.innerHTML = html;
         box.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
           const k = b.dataset.k, t = l.find(x => favKey(x.name) === k);
           if (st.teams.has(k)) st.teams.delete(k); else { st.teams.add(k); if (t) st.teamInfo[k] = t; }
