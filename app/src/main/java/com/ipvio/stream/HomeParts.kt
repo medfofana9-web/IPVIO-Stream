@@ -287,8 +287,8 @@ fun RowTitle(
     ) {
         // TV look (2 Dec 2026): a larger, brighter row title that reads from the couch (the Mac's was light grey, 26 sp);
         // the "Show all" link right after it (no side marker)
-        if (LmLook.ON) Text(raw = true, text = "/", color = LmRed, fontSize = spx(DS.SectionTitleSp + 4), fontWeight = FontWeight.ExtraBold)
-        Text(title, color = Color(0xFFF5F5F7), fontSize = spx(DS.SectionTitleSp + 4), fontWeight = if (LmLook.ON) FontWeight.ExtraBold else FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        // Website rows (web-sources.css): plain white title, no red slash, semi-bold
+        Text(title, color = Color(0xFFF5F5F7), fontSize = spx(DS.SectionTitleSp + 4), fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false), raw = raw)
         // Clean look (Nuvio style): no "Show all" stop above the row (one less focus stop and scroll per row); a "See all"
         // card at the end of the row opens the whole category instead
@@ -732,6 +732,8 @@ fun CardRow(
                     style == CARD_LAND -> LandscapeCard(it, track.width(g.land).restoreFocus(it.id).then(fr)) { onOpen(it) }
                     style == CARD_SPOT -> SpotlightCard(it, track.width(g.land * 1.75f).restoreFocus(it.id).then(fr)) { onOpen(it) }
                     // TryBox-style Top 10: a huge outlined rank number with the cover tucked against it
+                    // Website "Top 10 on FOF" (look.css .lmr): number, small cover, title and year · rating in one calm tile
+                    style == CARD_TOP10 && i < 10 && LmLook.ON -> WebTop10Tile(it, i + 1, track.restoreFocus(it.id).then(fr)) { onOpen(it) }
                     style == CARD_TOP10 && i < 10 -> Row(verticalAlignment = Alignment.Bottom) {
                         Top10Number(i + 1)
                         RowPosterCard(it, g.poster, track.restoreFocus(it.id).then(fr).offset(x = -dpx(34)), overlay0 = 0, expand = true) { onOpen(it) }
@@ -1308,6 +1310,37 @@ fun WebHeroPick(item: Item, modifier: Modifier = Modifier, onClick: () -> Unit) 
         Box(Modifier.fillMaxSize().background(Color(0x4F000000)))
         Box(Modifier.align(Alignment.BottomStart).padding(start = dpx(16), bottom = dpx(12))) {
             HeroTitle(item, m, 20, dpx(190), dpx(52))
+        }
+    }
+}
+
+
+/** One entry of the website's "Top 10 on FOF" list as a row tile: rank, small cover, title, year and rating. */
+@Composable
+fun WebTop10Tile(item: Item, rank: Int, modifier: Modifier = Modifier, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    val s by animateFloatAsState(if (f) focusScale(1.04f) else 1f, if (Look.motion == 0) snap() else tween(120), label = "webtop10")
+    val shape = RoundedCornerShape(dpx(12))
+    val m = rememberMeta(item)
+    Row(
+        modifier.width(dpx(360)).height(dpx(118)).graphicsLayer { scaleX = s; scaleY = s }.clip(shape)
+            .background(if (f) Color(0xFF1C1F24) else Color(0xFF10151B))
+            .border(if (f) 2.5.dp else 1.dp, if (f) Color.White else Color(0x14FFFFFF), shape)
+            .onFocusChanged { f = it.isFocused }
+            .trackFocus()
+            .clickable(onClick = onClick)
+            .padding(horizontal = dpx(14), vertical = dpx(12)),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(dpx(14))
+    ) {
+        Text(raw = true, text = "%02d".format(rank), color = Color(0xFFF5F5F7), fontSize = spx(20), fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        Box(Modifier.width(dpx(62)).fillMaxHeight().clip(RoundedCornerShape(dpx(6))).background(Color(0xFF1A1E24))) {
+            m?.poster?.let { AsyncImage(cardPoster(it), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dpx(5))) {
+            Text(raw = true, text = item.title, color = Color.White, fontSize = spx(17), fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val meta = listOfNotNull((m?.year ?: item.year?.toString())?.take(4), m?.rating?.takeIf { it > 0.0 }?.let { "★ " + String.format(java.util.Locale.US, "%.1f", it) })
+            if (meta.isNotEmpty()) Text(raw = true, text = meta.joinToString("  ·  "), color = Color(0x9EFFFFFF), fontSize = spx(14), fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
     }
 }
