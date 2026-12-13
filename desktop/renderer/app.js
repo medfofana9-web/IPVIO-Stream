@@ -3931,12 +3931,12 @@ if (TVMODE) {
 // Five questions on the first sign-in shape the guest's Home: who they watch with, moods, three favorites, teams, and
 // two preferences. Saved with their guest profile (fof_onboard), so it follows them to every device.
 const MOODS = [
-  { k: 'edge', t: 'Edge of my seat', s: 'Thrillers, crime, action', row: 'Edge of your seat', g: ['Thriller', 'Crime', 'Action'], c: '#3a0d10' },
-  { k: 'laugh', t: 'Make me laugh', s: 'Comedy, sitcoms', row: 'Something to laugh at', g: ['Comedy'], c: '#2b2410' },
-  { k: 'true', t: 'True stories', s: 'Docs, biopics', row: 'True stories', g: ['Documentary', 'Biography'], c: '#0f2a24' },
-  { k: 'mind', t: 'Mind-bending', s: 'Sci-fi, mysteries', row: 'Mind-bending', g: ['Sci-Fi', 'Mystery'], c: '#1a1630' },
-  { k: 'feel', t: 'Feel-good', s: 'Romance, light dramas', row: 'Feel-good picks', g: ['Romance', 'Drama'], c: '#30131f' },
-  { k: 'faith', t: 'Faith and family', s: 'Uplifting, all ages', row: 'Faith and family', g: ['Family', 'Animation'], c: '#142334' }
+  { k: 'edge', t: 'Edge of my seat', s: 'Thrillers, crime, action', row: 'Edge of your seat', g: ['Thriller', 'Crime', 'Action'], c: '#3a0d10', img: 'tt0468569' },
+  { k: 'laugh', t: 'Make me laugh', s: 'Comedy, sitcoms', row: 'Something to laugh at', g: ['Comedy'], c: '#2b2410', img: 'tt0113118' },
+  { k: 'true', t: 'True stories', s: 'Docs, biopics', row: 'True stories', g: ['Documentary', 'Biography'], c: '#0f2a24', img: 'tt8420184' },
+  { k: 'mind', t: 'Mind-bending', s: 'Sci-fi, mysteries', row: 'Mind-bending', g: ['Sci-Fi', 'Mystery'], c: '#1a1630', img: 'tt1375666' },
+  { k: 'feel', t: 'Feel-good', s: 'Romance, light dramas', row: 'Feel-good picks', g: ['Romance', 'Drama'], c: '#30131f', img: 'tt0454921' },
+  { k: 'faith', t: 'Faith and family', s: 'Uplifting, all ages', row: 'Faith and family', g: ['Family', 'Animation'], c: '#142334', img: 'tt9471404' }
 ];
 const ROOMS = [
   { k: 'me', t: 'Just me', s: 'Everything is on the table' },
@@ -3973,14 +3973,9 @@ function showOnboarding(edit) {
       body.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { st.room = b.dataset.r; body.querySelectorAll('[data-r]').forEach(x => x.classList.toggle('on', x === b)); });
     } else if (step === 1) {
       body.innerHTML = head('YOUR TASTE', 'What do you reach for?', 'Pick any that sound like you.') +
-        `<div class="onb-g3">${MOODS.map(m => `<button class="onb-mood${st.moods.has(m.k) ? ' on' : ''}" data-m="${m.k}" style="background:${m.c}"><b>${esc(m.t)}</b><span>${esc(m.s)}</span></button>`).join('')}</div>`;
+        `<div class="onb-g3">${MOODS.map(m => `<button class="onb-mood onb-photo${st.moods.has(m.k) ? ' on' : ''}" data-m="${m.k}" style="background-color:${m.c};background-image:linear-gradient(180deg,rgba(0,0,0,.05) 20%,rgba(0,0,0,.82)),url('${bgOf(m.img)}')"><b>${esc(m.t)}</b><span>${esc(m.s)}</span></button>`).join('')}</div>`;
       body.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { const k = b.dataset.m; st.moods.has(k) ? st.moods.delete(k) : st.moods.add(k); b.classList.toggle('on', st.moods.has(k)); });
-      // Each mood shows a still from the top title of that mood
-      MOODS.forEach(async m => {
-        const l = await catalog('movie', 'genre=' + encodeURIComponent(m.g[0])).catch(() => []);
-        const t = l.map(x => ttOf(x.id)).filter(Boolean)[m.k === 'faith' ? 1 : 0]; const b = body.querySelector(`[data-m="${m.k}"]`);
-        if (t && b) { b.classList.add('onb-photo'); b.style.backgroundImage = `linear-gradient(180deg,rgba(0,0,0,.05) 20%,rgba(0,0,0,.82)),url('${bgOf(t)}')`; }
-      });
+
     } else if (step === 2) {
       body.innerHTML = head('YOUR FAVORITES', 'Shows and movies you love.', 'Pick at least three. Search for anything that isn\'t here.') + '<input class="onb-search" id="obs" placeholder="Search shows and movies" autocomplete="off"><div class="onb-posters" id="obp"><div class="spin"></div></div>';
       if (!posters) {
