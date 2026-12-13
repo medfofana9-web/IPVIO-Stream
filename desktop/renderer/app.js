@@ -2160,12 +2160,83 @@ async function sportsBiteFor(g) {
 }
 // No sandbox: SportsBite's player refuses to run in a sandboxed frame. Guests hold no account session, so the frame
 // can reach nothing of the owner's.
+// Separate from the channel rankings. Never pass an embed URL to the IPTV player.
+function backupFixture(g, rows) {
+  const category = ({nba:'basketball',wnba:'basketball',nfl:'football',boxing:'combat'})[g.lk] ||
+    (g.path?.startsWith('soccer/') ? 'soccer' : '');
+  if (!category || g.state !== 'in') return null;
+  const norm = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
+    .replace(/[^a-z0-9]+/g,' ').replace(/\b(fc|afc|cf|sc)\b/g,' ').replace(/\s+/g,' ').trim();
+  const names = t => [t.name,t.short,t.nick].map(norm).filter(n => n.length>=3);
+  const home = names(g.home), away = names(g.away);
+  const hit = rows.filter(r => {
+    if (r?.category !== category || !/^[a-zA-Z0-9_-]{1,180}$/.test(r.stream_key || '')) return false;
+    if (!(Math.abs(Number(r.match_timestamp)*1000 - new Date(g.date).getTime()) <= 45*60000)) return false;
+    const sides = String(r.name).split(/\s+(?:vs?\.?|at|@|-|–)\s+/i).map(norm);
+    if (sides.length!==2 || sides[0]===sides[1]) return false;
+    const [a,b]=sides;
+    return (home.includes(a)&&away.includes(b)) !== (away.includes(a)&&home.includes(b));
+  });
+  return hit.length===1 ? hit[0] : null;
+}
+function backupFeeds(event, sources) {
+  const out = [], seen = new Set();
+  for (const src of sources) {
+    if (src?.live !== true || typeof src.url !== 'string' ||
+        !/^https:\/\/(?:strmfree\.st|strmfree\.pk|streamfree\.top)\/embed\/[a-z0-9_-]+\/[a-zA-Z0-9_-]+$/.test(src.url)) continue;
+    const path = new URL(src.url).pathname;
+    const base = '/embed/'+event.category+'/'+event.stream_key;
+    if (!path.startsWith(base) || !/^(?:(?:480|720|1080|2160)p\d*|4k\d*)?$/i.test(path.slice(base.length)) || seen.has(path)) continue;
+    seen.add(path);
+    out.push({url:src.url,name:'StreamFree '+(out.length+1),detail:/^(SD|HD|FHD|4K)$/.test(src.quality)?src.quality:'Live'});
+    if(out.length===5) break;
+  }
+  return out;
+}
+async function liveBackups(g) {
+  const api='https://strmfree.pk/api/v1/';
+  const catalog=await getJson(api+'streams',60000);
+  const event=backupFixture(g,catalog.streams);
+  if(!event)return [];
+  const result=await getJson(api+'sources/'+event.stream_key,20000);
+  return result.stream_key===event.stream_key ? backupFeeds(event,result.sources) : [];
+}
+function addBackupPicker(g, panel, close, empty) {
+  if(g.state!=='in')return;
+  const row=document.createElement('div');
+  row.className='gtools';
+  const button=document.createElement('button');
+  button.className='btn';
+  button.textContent='Find live backups';
+  row.append(button);panel.append(row);
+  button.onclick=async()=>{
+    if(button.disabled)return;
+    button.disabled=true;button.textContent='Checking live backups…';
+    let timer;
+    try {
+      const list=await Promise.race([liveBackups(g),new Promise((_,reject)=>{timer=setTimeout(reject,6500);})]);
+      if(!row.isConnected)return;
+      if(!list.length){button.textContent='No matching live backup · Retry';return;}
+      row.replaceChildren();
+      list.forEach((src,i)=>{
+        const b=document.createElement('button'); b.className='btn';
+        b.textContent=src.name+' · '+src.detail;
+        b.onclick=()=>{close();guestGame(g,list,i);};
+        row.append(b);
+      });
+      if(window.FofTV && document.activeElement===document.body)row.firstChild.focus();
+    } catch {button.textContent='Backups unavailable · Retry';}
+    finally {clearTimeout(timer);button.disabled=false;}
+  };
+  if(empty)button.click();
+}
 function guestGame(g, list, i) {
   closePlayer();
-  if (window.FofTV && window.FofTV.play) { window.FofTV.play(list[i].url); return; }   // TV: full screen in FOF TV
+  if (window.FofTV && window.FofTV.play) { window.FofTV.play(list[i].url); watchGame(g); return; }   // TV: full screen in FOF TV
   const box = document.createElement('div'); box.className = 'fofFrame sbFrame';
-  box.innerHTML = '<header><button>‹ Back</button><b></b><button>Next server</button></header><iframe title="Live game" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen referrerpolicy="no-referrer"></iframe>';
-  const [back, next] = box.querySelectorAll('button');
+  box.innerHTML = '<header><button>‹ Back</button><b></b><button>Next server</button><button>Sources</button></header><iframe title="Live game" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen referrerpolicy="no-referrer"></iframe>';
+  const [back, next, pick] = box.querySelectorAll('button');
+  pick.onclick = () => { closePlayer(); watchGame(g); };
   $('b', box).textContent = `${g.away.short}${g.lk === 'boxing' ? ' vs ' : ' at '}${g.home.short} · ${list[i].name}`;
   back.onclick = closePlayer;
   next.disabled = list.length < 2;
@@ -2207,6 +2278,7 @@ async function watchGame(g) {
     `<button class="btn" data-sco="1">Score in player: ${scoreOverlayOn() ? 'On' : 'Off'}</button>`;
   tools.querySelector('[data-sco]').onclick = ev => { store.set('scoreOverlay', !scoreOverlayOn()); ev.currentTarget.textContent = 'Score in player: ' + (scoreOverlayOn() ? 'On' : 'Off'); };
   $('.sheet', bg).appendChild(tools);
+  addBackupPicker(g, $('.sheet', bg), close, !list.length);
   tools.querySelectorAll('[data-team]').forEach(b => b.onclick = () => { toggleFollow(b.dataset.team); close(); watchGame(g); });
   const cal = tools.querySelector('[data-cal]');
   if (cal) cal.onclick = () => {

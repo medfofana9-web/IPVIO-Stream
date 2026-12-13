@@ -624,6 +624,36 @@ internal fun WatchPage(g0: SportData.Game, hub: HubCtx) {
                 FilterPill("Mehr Infos", false, Modifier.trackFocus(), aicon = AIcon.Info) { hub.nav.open(HubPage.Match(g)) }
             }
         }
+        if (g.state == 1 && !g.solo) {
+            var attempt by remember(g.key) { mutableIntStateOf(0) }
+            var links by remember(g.key) { mutableStateOf(emptyList<String>()) }
+            var label by remember(g.key) { mutableStateOf("Find live backups") }
+            var selected by remember(g.key) { mutableStateOf<String?>(null) }
+            var pending by remember(g.key) { mutableStateOf(false) }
+            LaunchedEffect(g.key, attempt) {
+                if (attempt == 0) return@LaunchedEffect
+                pending = true
+                try {
+                    links = LiveBackup.find(g)
+                    label = if (links.isEmpty()) "No live backup · Retry" else "Refresh backups"
+                } catch (e: CancellationException) { throw e }
+                catch (_: Exception) { label = "Backups unavailable · Retry"; links = emptyList() }
+                finally { pending = false }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(dpx(10))) {
+                FilterPill(if (pending) "Checking backups…" else label, false, Modifier.trackFocus(), aicon = AIcon.Refresh) {
+                    if (!pending) attempt++
+                }
+            }
+            links.chunked(3).forEachIndexed { group, batch ->
+                Row(horizontalArrangement = Arrangement.spacedBy(dpx(10))) {
+                    batch.forEachIndexed { index, url ->
+                        PillButton("StreamFree " + (group * 3 + index + 1), raw = true) { selected = url }
+                    }
+                }
+            }
+            selected?.let { url -> WebPlayerScreen(url) { selected = null } }
+        }
         val reports = SportAddons.report(g)
         if (clean) {
             if (!searching && addonPending) Text("Looking for more matchup feeds…", color = Muted, fontSize = spx(15), raw = true)
