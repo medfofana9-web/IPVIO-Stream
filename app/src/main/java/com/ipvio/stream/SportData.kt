@@ -656,6 +656,11 @@ object SportData {
         if (g.league == "Boxing" && notBoxing.containsMatchIn(text)) return false
         if (g.league == "NFL") return SportNet.nflMatch(text, g.home.name, g.home.abbr, g.away.name, g.away.abbr)
         fun keys(team: Team): List<String> {
+            if (g.league == "Bundesliga") {
+                val club = normCached(team.name)
+                if (has(club, "leverkusen")) return listOf("leverkusen", "b04")
+                if (has(club, "bremen")) return listOf("werder", "bremen", "svw")
+            }
             if (g.league.contains("Serie A", true) && listOf(team.name, team.short).any {
                     normCached(it) in setOf("inter", "internazionale", "internazionale milano", "inter milan", "inter milano")
                 }) {
@@ -770,6 +775,26 @@ object SportData {
     /** Names that stand for one soccer club on a team channel: full and short name only, never a city word ("Manchester"). */
     fun soccerTeamKeys(t: Team): List<String> = listOf(normCached(t.name), normCached(t.short)).filter { it.length >= 3 && it !in EVENT_GENERIC }.distinct()
 
+    // Only shortlist candidates. The standard guard still checks both clubs, sport and date.
+    private class FixtureIndex(val items: List<Item>, val words: Map<String, IntArray>)
+    @Volatile private var soccerIndex: FixtureIndex? = null
+    private val indexLock = Any()
+    private fun shortlist(g: Game, live: List<Item>): List<Item> {
+        if (g.solo || !isSoccer(g) || live.size < 300) return live
+        val keys = eventKeys(g.home) + eventKeys(g.away)
+        if (keys.isEmpty() || keys.any { it.substringBefore(' ').length < 2 }) return live
+        val index = soccerIndex?.takeIf { it.items === live } ?: synchronized(indexLock) {
+            soccerIndex?.takeIf { it.items === live } ?: FixtureIndex(live,
+                TeamIndex.build(live.map { normCached(it.title) })).also { soccerIndex = it }
+        }
+        val terms = when (g.league) {
+            "Serie A" -> keys + listOf("inter","internazionale")
+            "Bundesliga" -> keys + listOf("b04", "svw", "werder", "bremen", "leverkusen")
+            else -> keys
+        }
+        return TeamIndex.candidates(index.words, terms, live.size).map { live[it] }
+    }
+
     private val chanCache = HashMap<String, Pair<Int, List<Item>>>()
 
     /** Channels of [live] whose name shows this game. The result is remembered per game as long as the channel list stays the same. */
@@ -782,7 +807,7 @@ object SportData {
             g.title.hashCode(), g.start.hashCode()
         ).fold(17) { acc, n -> acc * 31 + n }
         synchronized(chanCache) { chanCache[k]?.let { if (it.first == sig) return it.second } }
-        val r = live.filter { matches(g, it.title) && dateFits(g, it.title) }
+        val r = shortlist(g, live).filter { matches(g, it.title) && dateFits(g, it.title) }
         synchronized(chanCache) { if (chanCache.size > 600) chanCache.clear(); chanCache[k] = sig to r }
         return r
     }

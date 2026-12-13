@@ -60,7 +60,7 @@ object SportFresh {
                     m
                 }.getOrNull()
             }
-            fetchedAt = System.currentTimeMillis()
+            fetchedAt = System.currentTimeMillis() - (if (fresh.isNullOrEmpty()) MAX_AGE_MS - 30_000L else 0L)
             // Only new names count: replacing an identical map every 10 minutes made every channel lookup (sports
             // channels, event feeds, team index) rebuild on the next OK press – seconds on an onn 4K or Fire TV stick
             if (!fresh.isNullOrEmpty() && fresh != names) {
@@ -83,7 +83,7 @@ object SportFresh {
     fun apply(live: List<Item>): List<Item> {
         val n = names
         if (n.isEmpty() || live.isEmpty()) return live
-        synchronized(this) { if (lastIn === live && lastNames === n) return lastOut }
+        synchronized(this) { if ((lastIn === live || lastOut === live) && lastNames === n) return lastOut }
         var changed = false
         val out = live.map { c ->
             if (c.kind != Kind.LIVE || c.src != 0) return@map c
