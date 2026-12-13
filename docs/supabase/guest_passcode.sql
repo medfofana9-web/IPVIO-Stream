@@ -57,5 +57,6 @@ begin
 end $$;
 revoke all on function public.fof_guest_set(text) from public;
 grant execute on function public.fof_guest_set(text) to authenticated;
+revoke execute on function public.fof_guest_set(text) from anon;   -- Supabase grants new functions to anon by default
 
 commit;
