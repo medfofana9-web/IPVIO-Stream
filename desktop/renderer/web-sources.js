@@ -110,6 +110,7 @@ const WebSources = (() => {
       play({...item,idx,url:item.list[idx].url,start:Math.round(a.position*1000)});
     };
     next.onclick=advance;
+    frameActions(box,back,pick,next,name,item.title+(item.req.type==='series'?' · S'+item.req.season+' E'+item.req.episode:''));
     const t=performance.now();
     let started=false, latest=t, paused=false, heard=false;
     const recentKey=key()+'.recent';
