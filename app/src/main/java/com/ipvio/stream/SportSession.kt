@@ -342,7 +342,7 @@ private fun Ticker(games: List<SportData.Game>, current: String) {
 fun GameStreamPicker(title: String, streams: List<Item>, currentId: String?, onWeb: (String) -> Unit, onPick: (Item) -> Unit, onWrongGame: () -> Unit, onClose: () -> Unit, loading: Boolean = false) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.ui.window.Popup(
-        alignment = Alignment.Center, onDismissRequest = onClose,
+        alignment = Alignment.CenterEnd, onDismissRequest = onClose,
         properties = androidx.compose.ui.window.PopupProperties(focusable = true)
     ) {
         val fr = remember { androidx.compose.ui.focus.FocusRequester() }
@@ -361,12 +361,13 @@ fun GameStreamPicker(title: String, streams: List<Item>, currentId: String?, onW
         val start = streams.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
         val shape = RoundedCornerShape(16.dp)
         Column(
-            Modifier.width(520.dp).heightIn(max = 460.dp).clip(shape).background(Color(0xF2141418))
+            Modifier.padding(end = 24.dp).width(490.dp).heightIn(max = 458.dp).clip(shape).background(Color(0xF5101013))
                 .border(1.dp, Color(0x33FFFFFF), shape).padding(14.dp)
         ) {
-            Text(title, color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold, raw = true, modifier = Modifier.padding(start = 6.dp, bottom = 4.dp))
+            Text("Sources", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold, raw = true, modifier = Modifier.padding(start = 6.dp))
+            Text(title, color = Color(0xDDFFFFFF), fontSize = 17.sp, maxLines = 2, raw = true, modifier = Modifier.padding(start = 6.dp, bottom = 6.dp))
             OptionRow("Wrong game? Try another source", false, if (streams.isEmpty()) Modifier.focusRequester(fr) else Modifier) { onWrongGame() }
-            Text(if (loading) "Matchup sources  ·  finding more…" else "Matchup sources", color = Color(0x99FFFFFF), fontSize = 14.sp, raw = true, modifier = Modifier.padding(start = 6.dp, bottom = 10.dp))
+            Text("${streams.size} channels  ·  ${bite.orEmpty().size + extra.orEmpty().size} backups" + if (loading || live != null && (bite == null || extra == null)) "  ·  Searching…" else "", color = Color(0x99FFFFFF), fontSize = 14.sp, raw = true, modifier = Modifier.padding(start = 6.dp, bottom = 10.dp))
             androidx.compose.foundation.lazy.LazyColumn(state = androidx.compose.foundation.lazy.rememberLazyListState()) {
                 if (live != null) item {
                     val pending = bite == null || extra == null

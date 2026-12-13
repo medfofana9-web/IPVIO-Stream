@@ -291,7 +291,7 @@ fun Sidebar(tab: Int, onTab: (Int) -> Unit, modifier: Modifier, activeFocus: Foc
                 // TV look: the page's picture runs under the closed rail (a soft dark fade, no hard edge); the open rail is a
                 // solid dark panel so the labels read well. One brush per state, no blur (cheap on Fire TV / onn).
                 .background(
-                    if (expanded || KidsMode.on) SolidColor(if (KidsMode.on) SidebarBg else Color(0xF20A0A0B))
+                    if (expanded || KidsMode.on) SolidColor(if (KidsMode.on) SidebarBg else Color(0xF708080A))
                     else if (right) Brush.horizontalGradient(0f to Color.Transparent, 1f to Color(0xD9000000))
                     else Brush.horizontalGradient(0f to Color(0xD9000000), 1f to Color.Transparent)
                 )
@@ -358,7 +358,7 @@ private fun PhoneSearchItem(expanded: Boolean, modifier: Modifier, horizontal: B
         AppIcon(AIcon.Phone, ink, size = dpx(24))
         if (expanded) {
             Spacer(Modifier.width(dpx(18)))
-            Text("Handy-Suche", color = if (f) Color(0xFF0B0F19) else Color(0xFFCFCFD6), fontSize = spx(17),
+            Text("Handy-Suche", color = if (f) Color(0xFF0B0F19) else if (active) Color.White else Color(0xFFDADAE0), fontSize = spx(18),
                 fontWeight = if (f) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
         }
     }
@@ -375,7 +375,7 @@ private fun SideItem(id: Int, label: String, active: Boolean, expanded: Boolean,
         (if (horizontal) modifier.height(dpx(48)) else modifier.fillMaxWidth().height(dpx(48))).clip(shape)
             .background(
                 if (f) SolidColor(Color.White)
-                else if (active) SolidColor(if (KidsMode.on) Look.accent1.copy(alpha = .2f) else Color(0x24E60023))
+                else if (active) SolidColor(if (KidsMode.on) Look.accent1.copy(alpha = .2f) else Color(0x32E60023))
                 else SolidColor(Color.Transparent)
             )
             .onFocusChanged { fRaw = it.isFocused }

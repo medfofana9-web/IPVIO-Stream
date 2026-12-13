@@ -71,7 +71,20 @@ fun HeaderBar(
         modifier.fillMaxWidth().padding(start = dpx(38), end = dpx(36), top = dpx(14)).height(dpx(52)),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // Mac look: no search field and no clock at the top (Search is in the side rail), only bell and profile
+        if (areaTab == 0 && tabs.isEmpty()) {
+            var focused by remember { mutableStateOf(false) }
+            val shape = RoundedCornerShape(50)
+            val ink = if (focused) Color.Black else Color.White
+            Row(Modifier.padding(start = dpx(42)).height(dpx(44)).clip(shape)
+                .background(if (focused) Color.White else Color(0x99070709))
+                .border(1.dp, Color(0x44FFFFFF), shape)
+                .onFocusChanged { focused = it.isFocused }.clickable { onSearch() }
+                .padding(horizontal = dpx(18)), verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(dpx(12))) {
+                MenuIcon(4, ink, Modifier.size(dpx(20)))
+                Text("Search movies and shows", color = ink, fontSize = spx(17), raw = true, maxLines = 1)
+            }
+        }
         if (tabs.isNotEmpty()) {
             Row(horizontalArrangement = Arrangement.spacedBy(dpx(8)), verticalAlignment = Alignment.CenterVertically) {
                 tabs.forEachIndexed { i, t ->
