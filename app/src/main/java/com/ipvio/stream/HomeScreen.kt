@@ -1194,7 +1194,8 @@ private fun Hero(
         // Movies / TV Shows (Med, 6 Dec 2026): genres as text tabs with the same red underline as the season tabs, so the
         // app speaks one design language. "All" is this page; a genre opens its page; the area's lists follow after a rule.
         if (category != null) androidx.compose.foundation.lazy.LazyRow(
-            Modifier.align(Alignment.TopStart).fillMaxWidth().padding(top = cardTop + dpx(22)),
+            // Ends before the clock and profile at the top right (the tabs ran under them)
+            Modifier.align(Alignment.TopStart).fillMaxWidth().padding(top = cardTop + dpx(22), end = dpx(260)),
             contentPadding = PaddingValues(start = dpx(64), end = dpx(64)),
             horizontalArrangement = Arrangement.spacedBy(dpx(2)), verticalAlignment = Alignment.CenterVertically
         ) {
