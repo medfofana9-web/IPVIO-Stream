@@ -3889,7 +3889,7 @@ if (TVMODE) {
   function move(dir) {
     const all = focusables(); if (!all.length) return;
     const cur = document.activeElement && all.includes(document.activeElement) ? document.activeElement : null;
-    if (!cur) { all[0].focus(); return; }
+    if (!cur) { const f = all.find(e => e.classList.contains('on')) || all[0]; if (!f.hasAttribute('tabindex')) f.setAttribute('tabindex', '0'); f.focus(); return; }
     const [cx, cy] = centre(cur.getBoundingClientRect());
     let best = null, bestScore = Infinity;
     for (const e of all) {
@@ -3902,7 +3902,7 @@ if (TVMODE) {
       const score = along + across * 3;
       if (score < bestScore) { bestScore = score; best = e; }
     }
-    if (best) { best.focus({ preventScroll: true }); best.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); }
+    if (best) { if (!best.hasAttribute('tabindex')) best.setAttribute('tabindex', '0'); best.focus({ preventScroll: true }); best.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); }
   }
   document.addEventListener('keydown', e => {
     if (e.target && e.target.tagName === 'INPUT' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
