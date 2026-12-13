@@ -9,7 +9,11 @@ object StremioLogic {
     /** Addons Med removed for good (7 Dec 2026: HdHub and Pengu kept failing). Matched on an addon's link or name and
      *  on a stream's name, so they stay out even when another TV or the account still lists them. */
     private val RETIRED = Regex("hd ?hub|pengu", RegexOption.IGNORE_CASE)
-    fun retired(text: String?): Boolean = !text.isNullOrBlank() && RETIRED.containsMatchIn(text)
+    private val CNC_VERSE = Regex("""cnc[\s._-]*verse""", RegexOption.IGNORE_CASE)
+    fun cncVerse(value: String): Boolean = CNC_VERSE.containsMatchIn(value)
+    private val FAILED_VOD_HOST = Regex("""^(?:(?:https?|stremio)://)?(?:[\w-]+\.)*st\.111477\.xyz\.?(?=[:/?#\s]|$)""", RegexOption.IGNORE_CASE)
+    fun failedVodHost(value: String): Boolean = FAILED_VOD_HOST.containsMatchIn(value.trim())
+    fun retired(text: String?): Boolean = !text.isNullOrBlank() && (RETIRED.containsMatchIn(text) || cncVerse(text) || failedVodHost(text))
 
     /** Movies and shows: DragonStreams first, then the viewer's IPTV ("Your IPTV"), then every other addon. */
     fun sourcePriority(addon: String): Int = when {

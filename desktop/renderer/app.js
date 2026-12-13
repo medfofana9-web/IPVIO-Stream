@@ -180,9 +180,12 @@ async function addonNames() {
   store.set('addonNames', names);
   acct.addons = acct.addons.filter(a => !retiredAddon(a));
 }
-// HdHub and Pengu kept failing and are gone for good (7 Dec 2026): by link, by manifest name, and by stream name
+// Match the failing VOD host, without filtering unrelated numbered servers.
+const failedVodHost = /^(?:(?:https?|stremio):\/\/)?(?:[\w-]+\.)*st\.111477\.xyz\.?(?=[:/?#\s]|$)/i;
+const cncVerse = /cnc[\s._-]*verse/i;
 const RETIRED = /hd ?hub|pengu/i;
-const retiredAddon = a => RETIRED.test(a) || RETIRED.test(store.get('addonNames', {})[addonHost(a)] || '');
+const retiredName = value => RETIRED.test(value) || cncVerse.test(value) || failedVodHost.test(String(value || '').trim());
+const retiredAddon = a => retiredName(a) || retiredName(store.get('addonNames', {})[addonHost(a)]);
 // DragonStreams, found by its link or by the name in its manifest
 const addonHost = a => a.replace(/^https?:\/\//, '').split('/')[0].toLowerCase();
 const isDragonAddon = a => /dragon/i.test(a) || /dragon/i.test(store.get('addonNames', {})[addonHost(a)] || '');
@@ -1392,7 +1395,12 @@ function streamsNow(req) {
       clearTimeout(t);
       const j = await r.json();
       const addon = base.replace(/^https?:\/\//, '').split('/')[0];
-      (j.streams || []).forEach(s => { if (s.url && /^https?:/.test(s.url) && !RETIRED.test(s.name || '')) all.push(tidy({ dragon: webPlayers && isDragonAddon(base), url: s.url, name: (s.name || addon).replace(/\n/g, ' '), title: s.title || s.description || '', addon, headers: s.behaviorHints && s.behaviorHints.proxyHeaders && s.behaviorHints.proxyHeaders.request })); });
+      const candidates = retiredAddon(base) ? [] : (j.streams || []);
+      for (const s of candidates) {
+        if (!s.url || !/^https?:/.test(s.url) || retiredName(s.name) || failedVodHost.test(s.url)) continue;
+        if ([s.url,s.title,s.description].some(v=>cncVerse.test(v))) continue;
+        all.push(tidy({ dragon: webPlayers && isDragonAddon(base), url: s.url, name: (s.name || addon).replace(/\n/g, ' '), title: s.title || s.description || '', addon, headers: s.behaviorHints && s.behaviorHints.proxyHeaders && s.behaviorHints.proxyHeaders.request }));
+      }
     } catch (e) {}
     if (dragonBases.includes(base)) { dragonLeft--; check(); }
   }).concat([new Promise(r => { const w = setInterval(() => { if (iptvDone) { clearInterval(w); r(); } }, 150); })])).then(() => { clearInterval(tick); finish(); return sorted(); });
@@ -2982,10 +2990,9 @@ function updateIntro() {
   if(!cur||cur.live||cur.remux||!episodeSkipIdentity(cur.req)||$('#player').classList.contains('hidden')||$('#player').classList.contains('mini')||!Number.isFinite(V.duration)||V.seeking){introPill.classList.add('hidden');return;}
   const w=activeSkipWindow(introWindows,V.currentTime*1000);
   const undo=introUndo&&Date.now()<introUndo.until;
-  const fallback=!introWindows.length&&!$('#player').classList.contains('idle')&&V.currentTime<Math.min(720,V.duration/2);
-  introPill.textContent=w?(w.kind==='recap'?'Skip Recap':'Skip Intro'):undo?'Undo skip':fallback?'Skip forward 30 s':'';
+  introPill.textContent=w?(w.kind==='recap'?'Skip Recap':'Skip Intro'):undo?'Undo skip':'';
   introPill.setAttribute('aria-label',introPill.textContent);
-  introPill.classList.toggle('hidden',!w&&!undo&&!fallback);
+  introPill.classList.toggle('hidden',!w&&!undo);
 }
 async function fetchIntroWindows(item) {
   const ep=episodeSkipIdentity(item.req),duration=V.duration;
@@ -3010,7 +3017,6 @@ introPill.onclick=()=>{
   const w=activeSkipWindow(introWindows,V.currentTime*1000);
   if(w&&w.end<=V.duration*1000){introUndo={pos:V.currentTime,until:Date.now()+12000};V.currentTime=w.end/1000;updateIntro();setTimeout(updateIntro,12000);}
   else if(introUndo&&Date.now()<introUndo.until){const at=introUndo.pos;introUndo=null;V.currentTime=at;updateIntro();}
-  else if(!introWindows.length&&V.currentTime<Math.min(720,V.duration/2)){introUndo={pos:V.currentTime,until:Date.now()+12000};V.currentTime=Math.min(V.currentTime+30,V.duration-1);updateIntro();setTimeout(updateIntro,12000);}
 };
 V.addEventListener('loadedmetadata',()=>{if(cur&&!cur.remux)fetchIntroWindows(cur);});
 V.addEventListener('durationchange',()=>{if(cur&&!cur.remux)fetchIntroWindows(cur);});
