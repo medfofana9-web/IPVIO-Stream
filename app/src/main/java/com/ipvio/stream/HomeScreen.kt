@@ -495,7 +495,12 @@ fun HomeScreen(
     }
 
     // Taste setup of this profile: liked titles feed "Because you like …", liked genres come first
-    val tasteSeeds = remember(Profiles.active) { Taste.titles(ctx).mapNotNull { CatalogItems.get(it) }.shuffled() }
+    // Shuffled once per app start and profile (SessionPicks): the same "Because you like …" rows after Back
+    val tasteSeeds = remember(Profiles.active) {
+        val all = Taste.titles(ctx).mapNotNull { CatalogItems.get(it) }
+        val order = SessionPicks.once("seeds:" + Profiles.active) { all.map { it.id }.shuffled() }
+        all.sortedBy { order.indexOf(it.id).let { i -> if (i < 0) Int.MAX_VALUE else i } }
+    }
     val likedGenres = remember(Profiles.active) { Taste.genres(ctx) }
     val tasteTop = remember(Profiles.active) { Taste.topGenres(ctx) }
     val tastePeople = remember(Profiles.active) { Taste.people(ctx) }
@@ -697,7 +702,7 @@ fun HomeScreen(
                                         item(key = "cur:binge") { CatalogRow(Catalog.Spec("Binge-worthy TV Shows", "series", "imdbRating"), cardW, onOpen, onBrowse, topIds) }
                                         item(key = "cur:short") { ExtraRow("Quick Watches: Under 100 Minutes", "cur:short", cardW, onOpen, onBrowse) {
                                             Catalog.items(Catalog.popular(Kind.MOVIE), 3).filter { Catalog.meta(it)?.runtime?.let { r -> r in 60..100 } == true } } }
-                                        item(key = "cur:classic") { val y = remember { listOf(1975, 1985, 1990, 1995, 1999).random() }
+                                        item(key = "cur:classic") { val y = remember { SessionPicks.once("classicYear") { listOf(1975, 1985, 1990, 1995, 1999).random() } }
                                             CatalogRow(Catalog.Spec("Timeless Classics", "movie", "year", y.toString()), cardW, onOpen, onBrowse, topIds) }
                                         // What just came out on the big streaming services
                                         TmdbExtra.SERVICES.take(4).forEach { sv ->
@@ -940,7 +945,9 @@ private fun ExtraRow(title: String, key: String, cardW: Int, onOpen: (Item) -> U
     // null = still loading: the row keeps its place (a row popping in later pushed the screen while moving through it)
     val list by produceState(TmdbExtra.cached(key).takeIf { it.size >= 3 }, key) { value = runCatching { load() }.getOrDefault(emptyList()) }
     val l = list
-    if (l == null) { Spacer(Modifier.fillMaxWidth().height(dpx(300))); return }
+    // The placeholder is as high as the row it stands for (title, poster, the room around it): a 300 px one under a
+    // taller poster row moved everything below it when the row arrived.
+    if (l == null) { Spacer(Modifier.fillMaxWidth().height(if (LmLook.ON && style != CARD_SPOT) LocalCardGrid.current.poster * 1.5f + dpx(104) else dpx(300))); return }
     if (l.size < 3) return
     ItemsRow(title, l, cardW, onOpen, style = style) { onBrowse(BrowseReq(title, l, SORT_PLAYLIST)) }
 }
