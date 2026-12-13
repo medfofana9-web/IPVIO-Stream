@@ -157,14 +157,27 @@ app.on('before-quit', e => {
   if (target) { e.preventDefault(); if (!installShell(shellReady.app)) app.exit(0); }
 });
 
+// Re-check the loaded screen after playback ends without downloading again.
+// Do not replace a player during a channel change or while a title is starting.
+let pendingRefresh;
+async function applyScreensWhenIdle() {
+  clearTimeout(pendingRefresh);
+  const target = win;
+  if (!target || target.isDestroyed() || rendererDir() === loadedDir) return;
+  const idle = await target.webContents.executeJavaScript(
+    "document.getElementById('player')?.classList.contains('hidden') && !document.querySelector('.sheet-bg,#pl-start:not(.hidden)')"
+  ).catch(() => false);
+  if (target !== win || target.isDestroyed() || rendererDir() === loadedDir) return;
+  if (idle) loadScreens();
+  else pendingRefresh = setTimeout(applyScreensWhenIdle, 3000);
+}
 async function checkUpdates(manual) {
   try {
     await updateRenderer();
     // Newer screens than the ones on show (just downloaded, or downloaded earlier while something was playing)
     if (win && rendererDir() !== loadedDir) {
-      const playing = await win.webContents.executeJavaScript("!document.getElementById('player').classList.contains('hidden')").catch(() => true);
-      if (!playing) loadScreens();
-      else if (manual) dialog.showMessageBox(win, { message: 'An update is ready', detail: 'It starts as soon as you close the player.' });
+      await applyScreensWhenIdle();
+      if (manual && rendererDir() !== loadedDir) dialog.showMessageBox(win, { message: 'An update is ready', detail: 'It starts as soon as you close the player.' });
     } else if (manual && win) dialog.showMessageBox(win, { message: 'Fof TV is up to date.' });
     await checkShell(manual);
   } catch (e) {
@@ -226,6 +239,12 @@ app.whenReady().then(() => {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     ...(isMac ? [{ label: app.name, submenu: [{ role: 'about' }, { label: 'Check for Updates…', click: () => checkUpdates(true) }, { type: 'separator' }, { role: 'hide' }, { role: 'hideOthers' }, { role: 'unhide' }, { type: 'separator' }, { role: 'quit' }] }] : []),
     { role: 'editMenu' },
+    { label: 'Playback', submenu: [{
+      label: 'Back to FOF TV', accelerator: 'CmdOrCtrl+[',
+      click: () => win?.webContents.executeJavaScript(
+        "if (document.querySelector('#player:not(.hidden)')) (document.querySelector('#player .fofFrame .screenBack,#player .fofFrame header button') || document.getElementById('pl-back'))?.click()"
+      ).catch(() => {})
+    }] },
     { label: 'View', submenu: [{ role: 'reload' }, { role: 'togglefullscreen' }, { type: 'separator' }, { role: 'resetZoom' }, { role: 'zoomIn' }, { role: 'zoomOut' }, { type: 'separator' }, { role: 'toggleDevTools' }] },
     { role: 'windowMenu' },
     { role: 'help', submenu: [{ label: 'Fof TV on GitHub', click: () => shell.openExternal('https://github.com/' + REPO) }] }

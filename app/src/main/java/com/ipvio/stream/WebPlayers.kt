@@ -49,10 +49,35 @@ private fun seek(s: Int) = "(function(){var v=document.querySelector('video');if
 
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
-fun WebPlayerScreen(url: String, onClose: () -> Unit) {
+fun WebPlayerScreen(
+    url: String, title: String? = null, onSources: (() -> Unit)? = null,
+    onNext: (() -> Unit)? = null, onClose: () -> Unit
+) {
     val context = LocalContext.current
     val home = remember(url) { Uri.parse(url).host.orEmpty().split('.').takeLast(2).joinToString(".") }
-    val view = remember(url) {
+    val shared = remember(url, title) {
+        val uri = Uri.parse(url)
+        if (title == null || uri.scheme != "https" || uri.host != "cinesrc.st" || uri.port != -1) null
+        else runCatching {
+            fun asset(name: String) = context.assets.open(name).bufferedReader().use { it.readText() }
+            fun quoted(s: String) = org.json.JSONObject.quote(s).replace("<", "\\u003c")
+            val season = uri.getQueryParameter("s")?.toIntOrNull() ?: 0
+            val episode = uri.getQueryParameter("e")?.toIntOrNull() ?: 0
+            """<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1">
+            <style>*{box-sizing:border-box}body{margin:0;color:white;background:black;font:16px sans-serif}
+            button{color:inherit;font:inherit}.grow{flex:1}.ic-back10:before{content:'↶10'}.ic-fwd10:before{content:'10↷'}
+            ${asset("guest.css")}</style>
+            <body class="tv"><div id="player"></div><script>
+            function fmt(s){return new Date(Math.floor(s)*1000).toISOString().slice(s<3600?14:11,19)}
+            ${asset("web-sources.js")}
+            document.addEventListener('keydown', e=>{
+                if(WebSources.remote(e.key)){e.preventDefault();e.stopImmediatePropagation()}
+            },true);
+            WebSources.mountTv(${quoted(url)},${quoted(title)},$season,$episode);
+            </script>"""
+        }.getOrNull()
+    }
+    val view = remember(url, shared) {
         WebView(context).apply {
             settings.javaScriptEnabled = true
             settings.domStorageEnabled = true
@@ -66,6 +91,14 @@ fun WebPlayerScreen(url: String, onClose: () -> Unit) {
                 // The page stays on the player's own site; ads that try to take over the whole screen are refused
                 override fun shouldOverrideUrlLoading(v: WebView, r: WebResourceRequest): Boolean {
                     if (!r.isForMainFrame) return false
+                    if (shared != null) {
+                        when (r.url.toString()) {
+                            "https://fof.invalid/close" -> onClose()
+                            "https://fof.invalid/sources" -> onSources?.invoke()
+                            "https://fof.invalid/next" -> onNext?.invoke()
+                        }
+                        return true
+                    }
                     val h = r.url.host.orEmpty()
                     return r.url.scheme != "https" || !(h == home || h.endsWith(".$home"))
                 }
@@ -73,6 +106,17 @@ fun WebPlayerScreen(url: String, onClose: () -> Unit) {
             setOnKeyListener { v, code, e ->
                 if (e.action != KeyEvent.ACTION_DOWN) return@setOnKeyListener false
                 val w = v as WebView
+                if (shared != null) {
+                    // Let the focused frame receive the D-pad in original-controls mode.
+                    val key = when (code) {
+                        KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> "MediaPlayPause"
+                        KeyEvent.KEYCODE_MEDIA_REWIND -> "ArrowLeft"
+                        KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> "ArrowRight"
+                        else -> return@setOnKeyListener false
+                    }
+                    w.evaluateJavascript("WebSources.remote('$key')", null)
+                    return@setOnKeyListener true
+                }
                 when (code) {
                     KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> { w.evaluateJavascript(TOGGLE, null); true }
                     KeyEvent.KEYCODE_DPAD_LEFT, KeyEvent.KEYCODE_MEDIA_REWIND -> { w.evaluateJavascript(seek(-10), null); true }
@@ -82,13 +126,18 @@ fun WebPlayerScreen(url: String, onClose: () -> Unit) {
             }
             isFocusable = true
             isFocusableInTouchMode = true
-            loadUrl(url)
+            if (shared == null) loadUrl(url)
+            else loadDataWithBaseURL("https://fof.invalid/", shared, "text/html", "UTF-8", null)
             requestFocus()
         }
     }
     DisposableEffect(view) { onDispose { view.stopLoading(); view.destroy() } }
-    Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
-        BackHandler { onClose() }
+    val back: () -> Unit = {
+        if (shared == null) onClose()
+        else view.evaluateJavascript("WebSources.remote('Back')") { if (it != "true") onClose() }
+    }
+    Dialog(onDismissRequest = back, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        BackHandler { back() }
         Box(Modifier.fillMaxSize().background(Color.Black)) {
             AndroidView(factory = { view }, modifier = Modifier.fillMaxSize())
         }

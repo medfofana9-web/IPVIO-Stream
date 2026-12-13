@@ -168,7 +168,13 @@ fun StremioSourcesPopup(
 
     // Play (one-click): the title's picture while the best confirmed source is found and started – the list only
     // comes up when no source confirms this title, Real-Debrid fails or nothing was found
-    web?.let { u -> WebPlayerScreen(u) { web = null; onDismiss() }; return }
+    web?.let { u ->
+        WebPlayerScreen(u, title = item.title,
+            onSources = { autoDone = true; noVerified = true; web = null },
+            onNext = { playWeb(WebPlayers.names[1]) }
+        ) { web = null; onDismiss() }
+        return
+    }
     val startScreen = auto && FofPrefs.oneClick && !noVerified && !noId && rdError == null && sources?.isEmpty() != true
     if (startScreen) {
         StartScreen(item.title, if (series) "Season $season  ·  Episode $ep" else "", backdrop,
