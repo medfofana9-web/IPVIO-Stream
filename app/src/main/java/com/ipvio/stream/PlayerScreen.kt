@@ -577,10 +577,19 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
     // handed over then holds only what had arrived. Opening Sources asks the addons again and adds what they find, so
     // DragonStreams is always in this list when it has the title (Power S3 E4 showed "1 source", Your IPTV, 4 Dec 2026).
     var srcFill by remember { mutableIntStateOf(0) }
-    LaunchedEffect(srcPanel) {
+    var webChoice by remember(cur.itemId, cur.url) { mutableStateOf<String?>(null) }
+    var resumeNative by remember { mutableStateOf(false) }
+    fun openAlternative(url: String) {
+        resumeNative = player.playWhenReady
+        player.pause()
+        webChoice = url
+    }
+    var alternatives by remember { mutableStateOf(emptyMap<String,String>()) }
+    LaunchedEffect(srcPanel, cur.itemId, cur.season, cur.episode) {
+        alternatives = emptyMap()
         if (!srcPanel) return@LaunchedEffect
         val w = NowSources.want ?: return@LaunchedEffect
-        val id = NowSources.imdb ?: return@LaunchedEffect
+        val imdbId = NowSources.imdb
         val owner = NowSources.itemId
         fun merge(found: List<Stremio.Source>) {
             if (NowSources.itemId != owner || NowSources.want != w) return
@@ -588,8 +597,20 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
             val add = found.filter { f -> have.none { it.key == f.key } }
             if (add.isNotEmpty()) { NowSources.list = have + add; srcFill++ }
         }
+        launch {
+            val copy = runCatching { ProviderVod.source(ctx, w.series, w.title, w.year, w.season, w.ep) }.getOrNull()
+            if (copy != null && srcPanel && kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive == true) merge(listOf(copy))
+        }
+        val id = imdbId ?: return@LaunchedEffect
+        launch {
+            val tmdb = runCatching { IntroDb.tmdbForImdb(id, w.series) }.getOrNull() ?: return@launch
+            if (srcPanel && NowSources.want == w && NowSources.itemId == owner && kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive == true)
+                alternatives = WebPlayers.names.mapNotNull { name ->
+                    WebPlayers.url(name, tmdb, w.series, w.season, w.ep)?.let { name to it }
+                }.toMap()
+        }
         val r = runCatching {
-            Stremio.lookupStreams(if (w.series) Kind.SERIES else Kind.MOVIE, id, w.season, w.ep, onPart = { merge(it) })
+            Stremio.lookupStreams(if (w.series) Kind.SERIES else Kind.MOVIE, id, w.season, w.ep, onPart = { merge(it) }, refresh = true)
         }.getOrNull()
         r?.let { merge(it.sources) }
     }
@@ -2296,21 +2317,31 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         if (digitBuf.isNotEmpty()) { delay(1800); commitDigits() }
     }
     LaunchedEffect(flash) { if (flash != null) { delay(900); flash = null } }
-    if (srcPanel) {
+    webChoice?.let { url ->
+        fun closeAlternative() {
+            webChoice = null
+            if (resumeNative) player.play()
+        }
+        WebPlayerScreen(url, title = if (cur.live) null else NowSources.want?.title,
+            onSources = { closeAlternative() }, onNext = { val urls = alternatives.values.toList(); if (urls.isNotEmpty()) webChoice = urls[(urls.indexOf(url) + 1) % urls.size] }, onClose = { closeAlternative() })
+    }
+    if (srcPanel && webChoice == null) {
         val w = NowSources.want
         if (w == null) srcPanel = false
         else PlayerSourcePicker(
             remember(srcFill, NowSources.currentKey) { Stremio.rank(NowSources.list, w, NowSources.contentId) }, w, NowSources.contentId, NowSources.currentKey, srcBusy,
+            web = alternatives, onWeb = { openAlternative(it) },
             onPick = { s -> srcPanel = false; if (s.key != NowSources.currentKey) playSource(s, "Switching to " + s.addon, revert = true) },
             onWrong = { srcPanel = false; wrongContent() },
             onRetry = { srcPanel = false; retries = 0; pError = false; msg = null; player.prepare(); player.play() },
             onClose = { srcPanel = false }
         )
     }
-    streamPick?.let { (title, list) ->
-        GameStreamPicker(title, list, cur.itemId, onPick = { ch ->
+    if (webChoice == null) streamPick?.let { (title, list) ->
+        GameStreamPicker(title, list, cur.itemId, onWeb = { openAlternative(it) }, onPick = { ch ->
             streamPick = null
             if (ch.id != cur.itemId) {
+                SportSession.attach(cur.itemId, list)
                 SportSession.choose(ch)
                 switchTo(ch, if (SportSession.owns(ch.id)) SportSession.zapList() else zapSrc)
             }
@@ -2931,7 +2962,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                                 streamLoading = true
                                 scope.launch {
                                     kotlinx.coroutines.withTimeoutOrNull(20_000) {
-                                        if (g == null && !SportSession.owns(cur.itemId) && here != null) {
+                                        if (g == null && here != null) {
                                             // Not started from a game (e.g. the provider's team channel): find the live game this
                                             // channel belongs to by its team, then list every stream of that game, sure ones first
                                             val found = alignToGame(here)
@@ -2946,7 +2977,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                                         // Every channel carrying the game, like the Mac app: the sure matches first, then team channels and networks
                                         g?.let { gg ->
                                             val all = withContext(Dispatchers.Default) { runCatching { SportWatch.prewarm(liveAll); SportWatch.pickerChannels(gg, liveAll) }.getOrDefault(emptyList()) }
-                                            val merged = (list + all).distinctBy { it.id }
+                                            val merged = (list + all).distinctBy { it.url }
                                             if (streamPick != null && merged.size > list.size) streamPick = nameOf(gg) to merged
                                         }
                                     }

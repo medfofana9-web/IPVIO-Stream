@@ -375,6 +375,7 @@ internal fun StremioPage(ctx: Context) {
 @Composable
 internal fun PlayerSourcePicker(
     list: List<Stremio.Source>, want: Stremio.Want, cid: String, currentKey: String?, busy: Boolean,
+    web: Map<String, String>, onWeb: (String) -> Unit,
     onPick: (Stremio.Source) -> Unit, onWrong: () -> Unit, onRetry: () -> Unit, onClose: () -> Unit
 ) {
     androidx.compose.ui.window.Popup(
@@ -383,28 +384,21 @@ internal fun PlayerSourcePicker(
     ) {
         val first = remember { FocusRequester() }
         LaunchedEffect(Unit) { repeat(10) { kotlinx.coroutines.delay(60); if (runCatching { first.requestFocus() }.getOrDefault(false)) return@LaunchedEffect } }
-        // Player redesign (27 Nov 2026): same panel look as the other player panels; the three best sources (and the one
-        // playing) first, the rest behind "Show all"
         val shape = RoundedCornerShape(PT.PanelRadius)
-        var showAll by remember { mutableStateOf(false) }
-        // The list can hold the same stream twice (same addon and label, e.g. two lookups merged): the rows are keyed
-        // by Source.key, and a repeated key crashed the app (#84, "Key … was already used")
-        val all = remember(list) { list.distinctBy { it.key } }
-        val playingSrc = all.firstOrNull { it.key == currentKey }
-        val shown = if (showAll || all.size <= 4) all else (all.take(3) + listOfNotNull(playingSrc)).distinctBy { it.key }
-        val hidden = all.size - shown.size
+        val shown = remember(list) { list.distinctBy { it.key } }
+        val count = shown.size + web.size
         Column(
             Modifier.padding(end = 32.dp).width(600.dp).heightIn(max = 600.dp).clip(shape)
                 .background(PT.PanelBg).border(1.dp, Color(0x1AFFFFFF), shape).padding(24.dp),
             verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             Text("Sources", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold, raw = true)
-            Text(want.title + (if (want.series) "  ·  S${want.season} E${want.ep}" else "") + "  ·  " + all.size + (if (all.size == 1) " source" else " sources"),
+            Text(want.title + (if (want.series) "  ·  S${want.season} E${want.ep}" else "") + "  ·  " + count + (if (count == 1) " source" else " sources"),
                 color = PT.Hint, fontSize = 15.sp, maxLines = 1, raw = true, modifier = Modifier.padding(bottom = 6.dp))
             if (busy) Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 Spinner(Accent2, Modifier.size(20.dp)); Text("Opening the source …", color = Muted, fontSize = 14.sp, raw = true)
             }
-            if (all.isEmpty()) Text("No other sources for this title.", color = Muted, fontSize = 15.sp, raw = true)
+            if (count == 0) Text("Checking other sources…", color = Muted, fontSize = 15.sp, raw = true)
             val startAt = shown.indexOfFirst { it.key == currentKey }.coerceAtLeast(0)
             androidx.compose.foundation.lazy.LazyColumn(
                 state = androidx.compose.foundation.lazy.rememberLazyListState(maxOf(startAt - 2, 0)),
@@ -415,8 +409,11 @@ internal fun PlayerSourcePicker(
                     SourceRow(s, Stremio.match(s, want), SourceMemory.isWrong(cid, s.key), s.key == SourceMemory.lastGood(cid),
                         if (i == startAt) Modifier.focusRequester(first) else Modifier, active = s.key == currentKey) { onPick(s) }
                 }
-                if (hidden > 0) item(key = "all") {
-                    PPanelRow("Show all " + all.size + " sources", false, chevron = true, raw = true) { showAll = true }
+                web.entries.forEachIndexed { index, entry ->
+                    item(key = "web:" + entry.key) {
+                        OptionRow(entry.key + "  ·  In-app player", false,
+                            if (shown.isEmpty() && index == 0) Modifier.focusRequester(first) else Modifier) { onWeb(entry.value) }
+                    }
                 }
             }
             Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
