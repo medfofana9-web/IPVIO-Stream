@@ -240,3 +240,14 @@ body.tv :focus{outline:3px solid #fff!important;outline-offset:3px;border-radius
 #player .cinema.providerMode .backToFof{position:absolute;z-index:5;display:block;top:max(14px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));background:#18181bcd;border-radius:25px;border:1px solid #fff3;backdrop-filter:blur(20px);font:600 14px/1.4 system-ui;padding:11px 18px}
 #player .cinema .screenBar .screenBack{pointer-events:auto}
 @media(max-width:650px){#player .cinema.providerMode .backToFof{top:60px;font-size:12px}}
+
+/* Electron hit-tests window drag regions even behind a higher z-index. */
+body.macShell:has(#player:not(.hidden)) :is(#drag,.rail,.rail:hover),
+body.macShell #player,body.macShell #player *{-webkit-app-region:no-drag!important}
+body.macShell:has(#player:not(.hidden)) #drag{display:none!important}
+
+ body.macShell:not(:fullscreen) #player:not(:fullscreen) :is(.screenBar,.screenWake,.backToFof){left:92px}
+ body.macShell:not(:fullscreen) #player:not(:fullscreen) .cinema .screenBar{left:0;padding-left:max(92px,4vw)}
+ body.macShell:not(:fullscreen) #player:not(:fullscreen) #pl-ui .pl-top{padding-left:max(92px,4vw)}
+body.tv #player .cinema :focus-visible{outline:3px solid white;outline-offset:3px}
+body.tv #player .cinema :is([data-action=full],.cinemaVolume){display:none}

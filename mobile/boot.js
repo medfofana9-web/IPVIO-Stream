@@ -1,13 +1,13 @@
-// iPhone self-update: the screens (desktop/renderer: app.js, styles.css, mobile.css) come from the newest commit on
+// iPhone self-update: the screens (desktop/renderer: app, player and styles) come from the newest commit on
 // GitHub, like the Mac app. A downloaded version is kept in localStorage and used from the next start (or when the
 // app comes back from the background while nothing plays). If it fails to start, it is dropped and the built-in one runs.
 (function () {
-  var REPO = 'medfofana9-web/IPVIO-Stream', KEY = 'fofUpd', FILES = ['app.js', 'styles.css', 'mobile.css'];
+  var REPO = 'medfofana9-web/IPVIO-Stream', KEY = 'fofUpd', FILES = ['app.js', 'styles.css', 'mobile.css', 'look.css', 'guest.css', 'web-sources.css', 'web-sources.js'];
   var BUILT = window.FOF_BUILD_TIME || 0;
   var cache = null;
   try { cache = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) {}
   // An app installed later than the download carries newer screens itself
-  if (cache && !(cache.date > BUILT && cache.files && cache.files['app.js'] && cache.verified === true)) cache = null;
+  if (cache && !(cache.date > BUILT && cache.files && FILES.every(function(f){ return !!cache.files[f]; }) && cache.verified === true)) cache = null;
 
   if (cache) {
     var links = document.querySelectorAll('link[rel=stylesheet]');
@@ -19,7 +19,7 @@
   window.__fofStarted = false;
   var s = document.createElement('script');
   if (cache) {
-    s.text = cache.files['app.js'] + '\n;window.__fofStarted = true;';
+    s.text = cache.files['web-sources.js'] + '\n;' + cache.files['app.js'] + '\n;window.__fofStarted = true;';
     document.body.appendChild(s);
     if (!window.__fofStarted) {   // the downloaded screens broke: back to the built-in ones
       try { localStorage.setItem(KEY + 'Bad', cache.sha); localStorage.removeItem(KEY); } catch (e) {}
@@ -27,8 +27,13 @@
       return;
     }
   } else {
-    s.src = 'app.js';
-    document.body.appendChild(s);
+    var playerScript = document.createElement('script');
+    playerScript.src = 'web-sources.js';
+    playerScript.onload = playerScript.onerror = function () {
+      s.src = 'app.js';
+      document.body.appendChild(s);
+    };
+    document.body.appendChild(playerScript);
   }
 
   var pending = false, lastCheck = 0;

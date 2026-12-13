@@ -25,7 +25,16 @@ val keystore = Properties().apply {
 }
 val hasKeystore = listOf("storeFile", "storePassword", "keyAlias", "keyPassword").all { !keystore.getProperty(it).isNullOrBlank() }
 
+// Package the exact player assets used by the Mac, phone and website.
+val playerAssets = layout.buildDirectory.dir("generated/fofPlayer")
+val copyPlayerAssets by tasks.registering(Sync::class) {
+    from(rootProject.file("desktop/renderer")) { include("web-sources.js", "guest.css") }
+    into(playerAssets)
+}
+tasks.named("preBuild").configure { dependsOn(copyPlayerAssets) }
+
 android {
+    sourceSets.getByName("main").assets.srcDir(playerAssets.get().asFile)
     namespace = "com.ipvio.stream"
     compileSdk {
         version = release(37)

@@ -508,8 +508,9 @@ const ICONS = {
 };
 // The same screens run as the phone web app (no Mac shell there)
 const WEB = !window.fof && !NATIVE;
-// The website look comes with web-sources.css (web/build-watch.py). The Mac and the phone app keep their own look.
-const webLook = WEB && typeof WebSources !== 'undefined' && !!document.querySelector('link[href*="web-sources.css"]');
+if(window.fof) document.body.classList.add('macShell');
+// Use the same hero and title actions in the packaged and browser screens.
+const webLook = typeof WebSources !== 'undefined' && !!document.querySelector('link[href*="web-sources.css"]');
 // The four web players back up DragonStreams for everyone (owner and guests) wherever the screens load them
 let webPlayers = typeof WebSources !== 'undefined' ? WebSources : null;
 // Play starts on a ready direct source without waiting for web metadata.
@@ -2298,48 +2299,20 @@ function addBackupPicker(g, panel, close, empty) {
 }
 // The provider owns its video controls. Float just the two FOF actions above
 // the frame and leave the centre, cast buttons and transport row unobstructed.
-function frameActions(box, back, pick, next, provider, label) {
-  const head=box.querySelector('header');
-  head.className='screenBar';
-  head.replaceChildren();
-  const menu=document.createElement('details');
-  menu.className='screenMenu';
-  menu.innerHTML='<summary aria-label="Sources"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m2 7 10-5 10 5-10 5zM2 12l10 5 10-5M2 17l10 5 10-5"/></svg><span>Sources</span><i></i></summary><div class="screenPanel"><small>NOW PLAYING</small><strong></strong><span class="screenProvider"></span></div>';
-  const panel=menu.querySelector('.screenPanel');
-  panel.querySelector('strong').textContent=label;
-  panel.querySelector('.screenProvider').textContent=provider;
-  pick.textContent='All sources';
-  next.textContent=box.classList.contains('sbFrame')?'Next server':'Try next source';
-  panel.append(next,pick);
-  back.className='screenBack';
-  back.setAttribute('aria-label','Back');
-  back.title='Back';
-  back.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg>';
-  const wake=document.createElement('button');
-  wake.className='screenWake';
-  wake.setAttribute('aria-label','Show player controls');
-  wake.innerHTML='<span></span>';
-  head.append(back,menu);
-  box.append(wake);
-  let timer;
-  function show(){
-    box.classList.remove('resting');
-    clearTimeout(timer);
-    timer=setTimeout(()=>{
-      if(!box.isConnected || menu.open || head.querySelector(':focus-visible'))return;
-      if(head.contains(document.activeElement))document.activeElement.blur();
-      box.classList.add('resting');
-    },3000);
-  }
-  wake.onpointerenter=e=>{if(e.pointerType==='mouse')show();};
-  wake.onfocus=()=>{if(wake.matches(':focus-visible')){show();back.focus();}};
-  wake.onclick=()=>{show();menu.querySelector('summary').focus();};
-  head.onpointermove=head.onpointerleave=head.onfocusout=head.onfocusin=show;
-  menu.ontoggle=show;
-  panel.addEventListener('click',()=>{menu.open=false;},true);
-  head.onkeydown=e=>{if(e.key==='Escape'&&menu.open){e.stopPropagation();menu.open=false;menu.querySelector('summary').focus();}};
-  box.querySelector('iframe').addEventListener('focus',()=>{menu.open=false;show();});
-  show();
+// Older iPhone shells update app.js alone. Keep their existing header
+// buttons wired until the matching player script arrives in a new IPA.
+if (typeof window.frameActions !== 'function') {
+  window.frameActions = (box,back,pick,next)=>{
+    const head=box.querySelector('header'), menu=document.createElement('details');
+    head.className='screenBar';
+    back.className='screenBack';
+    back.setAttribute('aria-label','Back');
+    back.textContent='‹';
+    menu.className='screenMenu';
+    menu.innerHTML='<summary>Sources</summary><div class="screenPanel"></div>';
+    menu.querySelector('div').append(next,pick);
+    head.replaceChildren(back,menu);
+  };
 }
 function guestGame(g, list, i) {
   closePlayer();
@@ -3047,7 +3020,7 @@ function stopEngines() { webPlayers?.stop(); document.querySelectorAll('.sbFrame
 function msg(t) { const m = $('#pl-msg'); if (!t) return m.classList.add('hidden'); m.textContent = t; m.classList.remove('hidden'); }
 function play(item) {
   if (castTV && item.live && !item.here) return castLive(item);
-  if (NATIVE && !item.live && vlcFor(item.url)) return playVlc(item);
+  if (NATIVE && !item.live && !item.list?.[item.idx]?.webPlayer && vlcFor(item.url)) return playVlc(item);
   if (cur && !cur.live) saveResume(true);
   clearInterval(endOfTitle.t); const pe = $('#pl-end'); if (pe) pe.remove();
   clearTimeout(trailerIn.t); document.querySelectorAll('iframe.trailer').forEach(f => f.remove()); trailerIn.on = false;
@@ -4251,6 +4224,9 @@ if (TVMODE) {
     if (best) { if (!best.hasAttribute('tabindex')) best.setAttribute('tabindex', '0'); best.focus({ preventScroll: true }); best.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); }
   }
   document.addEventListener('keydown', e => {
+    if (!document.querySelector('.sheet-bg') && webPlayers?.remote?.(e.key)) {
+      e.preventDefault(); e.stopImmediatePropagation(); return;
+    }
     if (e.target && e.target.tagName === 'INPUT' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
     if (/^Arrow/.test(e.key)) { e.preventDefault(); move(e.key); }
     else if (e.key === 'Enter' && document.activeElement && !/^(BUTTON|A|INPUT)$/.test(document.activeElement.tagName)) { e.preventDefault(); document.activeElement.click(); }
@@ -4258,7 +4234,10 @@ if (TVMODE) {
   // Back on the remote: close the top panel, then the player, then the title page. False: nothing left to close.
   window.fofBack = () => {
     const sheets = document.querySelectorAll('.sheet-bg'); if (sheets.length) { const sheet=sheets[sheets.length-1]; if(sheet.dismissChannels)sheet.dismissChannels();else sheet.remove(); return true; }
-    if (!$('#player').classList.contains('hidden')) { closePlayer(); return true; }
+    if (!$('#player').classList.contains('hidden')) {
+      if(!webPlayers?.remote?.('Back'))closePlayer();
+      return true;
+    }
     if (current === 'detail') { go(navStack.pop() || 'home'); return true; }
     if (current !== 'home') { go('home'); return true; }
     return false;

@@ -44,7 +44,7 @@ const env={URL,frameActions(){},acct:{profile:{id:'test'}},store:{get:(k,d)=>dat
   document:{head:{appendChild(){}},createElement:()=>({querySelector:q=>q==='iframe'?frame:{},querySelectorAll:()=>buttons})},
   starting(){},window:{addEventListener:(_,fn)=>handler=fn},$:()=>({append(){}}),performance:{now:()=>900},
   setInterval(){},subtitleIdentity:()=>true,saveResume(){},closePlayer(){},sources:req=>picked=req.start};
-vm.runInNewContext(web+';this.ws=WebSources;',env);
+vm.runInNewContext(web.slice(0,web.indexOf('function frameActions('))+';this.ws=WebSources;',env);
 const episode={type:'series',id:'tt01',season:1,episode:1,start:1160000};
 env.ws.note('series','tt01',{tmdbId:10});
 env.ws.record('CineSrc',false);
@@ -60,7 +60,7 @@ env.ws.record('CineSrc',false);
 })().catch(e=>{console.error(e);process.exitCode=1});
 
 // Verify the frame overlay preserves existing actions and can be revealed after inactivity.
-const overlayCode=src.slice(src.indexOf('function frameActions('),src.indexOf('function guestGame('));
+const overlayCode=web.slice(web.indexOf('function frameActions('));
 let timer;
 const element=()=>({
   children:[],classList:{contains(){return false},remove(){},add(){}},
@@ -120,3 +120,23 @@ const testUI=()=>{
   console.log('Cinema commands, seek, original control fallback, resume and stale player checks passed');
 };
 testUI();
+
+{
+  const menu={open:false,addEventListener(){},querySelector:()=>({focus(){}}),querySelectorAll:()=>[]};
+  const settings={hidden:true};
+  const node={classList:{add(){},remove(){},contains(){return false}},
+    insertBefore(){},append(){},setAttribute(){},addEventListener(){},
+    querySelector:s=>s==='details'?menu:s==='.cinemaSettings'?settings:node,
+    querySelectorAll:()=>[],contains:()=>false};
+  const a={box:node,position:0};
+  const app={active:a,players:{CineSrc:'https://cinesrc.st'},setTimeout(){},clearTimeout(){},
+    document:{createElement:()=>node,addEventListener(){},removeEventListener(){}}};
+  vm.runInNewContext(web.slice(web.indexOf('  function cinema('),web.indexOf('  let active;')),app);
+  app.cinema(a,{}, {title:'Example',req:{type:'movie'}},()=>{});
+  assert.equal(a.remote('ArrowUp'),true);
+  assert.equal(menu.open,true);
+  assert.equal(a.remote('Back'),true);
+  assert.equal(menu.open,false);
+  assert.equal(a.remote('Back'),false);
+  console.log('TV remote closes Sources before exiting playback');
+}
