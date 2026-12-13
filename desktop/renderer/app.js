@@ -2347,7 +2347,7 @@ function guestGame(g, list, i) {
   const box = document.createElement('div'); box.className = 'fofFrame sbFrame';
   box.innerHTML = '<header><button>‹ Back</button><b></b><button>Next server</button><button>Sources</button></header><iframe title="Live game" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen referrerpolicy="no-referrer"></iframe>';
   const [back, next, pick] = box.querySelectorAll('button');
-  pick.onclick = () => { closePlayer(); watchGame(g); };
+  pick.onclick = () => watchGame(g,{list,url:list[i].url});
   $('b', box).textContent = `${g.away.short}${g.lk === 'boxing' ? ' vs ' : ' at '}${g.home.short} · ${list[i].name}`;
   back.onclick = closePlayer;
   next.disabled = list.length < 2;
@@ -2357,22 +2357,84 @@ function guestGame(g, list, i) {
   $('#player').classList.remove('mini', 'hidden');
   $('#player').append(box);
 }
-async function watchGame(g) {
+// A channel drawer is a view over the live player. Only a new selection
+// starts playback. Closing the drawer must never tear down a decoder.
+function channelDrawer(bg) {
+  const player=$('#player');
+  const overVideo=!player.classList.contains('hidden');
+  if(overVideo)bg.classList.add('overVideo');
+  const previous=document.activeElement;
+  (document.fullscreenElement || document.body).appendChild(bg);
+  const close=()=>{
+    document.removeEventListener('keydown',keys,true);
+    bg.remove();
+    if(previous?.isConnected && previous!==document.body)previous.focus({preventScroll:true});
+    if(overVideo)poke();
+  };
+  const keys=e=>{
+    if(!bg.isConnected){document.removeEventListener('keydown',keys,true);return;}
+    if(e.key==='Escape'){
+      e.preventDefault();e.stopImmediatePropagation();close();
+    }else if((e.key==='Enter'||e.key===' ') && e.target.matches('.src[data-i]')){
+      e.preventDefault();e.stopImmediatePropagation();e.target.click();
+    }
+  };
+  document.addEventListener('keydown',keys,true);
+  bg.onclick=e=>{if(e.target===bg||e.target.closest('.sx'))close();};
+  bg.dismissChannels=close;
+  return close;
+}
+function liveChannels(item) {
+  const list=item.zap;
+  if(!list?.length)return;
+  const bg=document.createElement('div');
+  bg.className='sheet-bg';
+  bg.innerHTML='<div class="sheet wl" role="dialog" aria-label="Channels"><button class="sx" aria-label="Close channels"><i class="ic-x"></i></button><small class="kick">Live TV</small><h2>Channels</h2><input class="channelFilter" type="search" placeholder="Search channels" aria-label="Search channels"><div class="chlist"></div></div>';
+  const close=channelDrawer(bg);
+  const filter=$('.channelFilter',bg), rows=$('.chlist',bg);
+  let limit=100;
+  const draw=()=>{
+    const q=filter.value.trim().toLowerCase();
+    const html=[];
+    let count=0;
+    list.forEach((ch,i)=>{
+      const name=String(ch.name||'Channel '+(i+1));
+      if(!name.toLowerCase().includes(q))return;
+      const now=ch.url===cur?.url;
+      if(count++>=limit&&!now)return;
+      const row='<div class="src" role="button" tabindex="0" data-i="'+i+'"'+(now?' aria-current="true"':'')+'><div class="nm2"><b>'+esc(name)+'</b></div>'+(now?'<span class="wl-c">Playing</span>':'')+'</div>';
+      if(now)html.unshift(row);else html.push(row);
+    });
+    rows.innerHTML=html.join('')||'<p>No matching channels</p>';
+    if(count>limit)rows.insertAdjacentHTML('beforeend','<button class="btn" data-more>Show more channels</button>');
+  };
+  rows.onclick=e=>{
+    if(e.target.closest('[data-more]')){limit+=100;draw();return;}
+    const row=e.target.closest('[data-i]');if(!row)return;
+    const i=+row.dataset.i,ch=list[i];
+    close();
+    if(!ch||cur?.url===ch.url)return;
+    play({url:ch.url,title:ch.name,sub:'Live TV',live:true,zap:list,zi:i});
+  };
+  filter.oninput=()=>{limit=100;draw();};draw();
+  if(!TVMODE && !matchMedia('(pointer: coarse)').matches)filter.focus({preventScroll:true});
+}
+async function watchGame(g, playing = null) {
   const bg = document.createElement('div'); bg.className = 'sheet-bg';
   const head = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">${esc(g.league || 'Watch')}</small><h2>${esc(g.away.short)}${g.lk === 'boxing' ? ' vs ' : ' at '}${esc(g.home.short)}</h2>`;
   bg.innerHTML = `<div class="sheet">${head}<div class="sub">Finding channels…</div>${'<div class="skel"></div>'.repeat(5)}</div>`;
-  document.body.appendChild(bg);
-  const close = () => { bg.remove(); document.removeEventListener('keydown', esck); };
-  const esck = e => { if (e.key === 'Escape') close(); };
-  document.addEventListener('keydown', esck); bg.onclick = e => { if (e.target === bg || e.target.closest('.sx')) close(); };
-  if (!GUEST) { try { await loadLive(); } catch (e) {} }
-  const list = GUEST ? await sportsBiteFor(g).catch(() => []) : gameChannels(g);
+  const close = channelDrawer(bg);
+  if (!playing && !GUEST) { try { await loadLive(); } catch (e) {} }
+  const list = playing ? playing.list.map(c=>({...c})) : GUEST ? await sportsBiteFor(g).catch(() => []) : gameChannels(g);
+  const currentUrl=()=>playing && (cur?.live ? cur.url : playing.url);
   const lastK = [teamKey(g, g.home), teamKey(g, g.away)], picks = store.get('gamePick', {});
   const lastU = lastK.map(k => picks[k]).find(Boolean);
   const li = list.findIndex(c => c.url === lastU);
   if (li > 0) list.unshift(list.splice(li, 1)[0]);
   if (li >= 0) list[0].last = true;
   if (!document.body.contains(bg)) return;
+  const currentIndex=list.findIndex(c=>c.url===currentUrl());
+  if(currentIndex>0)list.unshift(list.splice(currentIndex,1)[0]);
   const live = g.state === 'in', pre = g.state === 'pre';
   const side = (t, dir) => `<div class="wh-t" style="background:linear-gradient(${dir},${teamCol(t.color)},${teamCol(t.color)}33)"><span class="wh-lg">${t.logo ? `<img src="${esc(t.logo)}" onerror="this.style.visibility='hidden'">` : esc(t.abbr || '')}</span><b>${esc(t.short || t.name)}</b><small>${esc(t.record || '')}</small></div>`;
   const mid = `<div class="wh-m">${live ? '<span class="live">LIVE</span>' : ''}<b>${pre ? esc(new Date(g.date).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) : esc((g.away.score || '0') + ' – ' + (g.home.score || '0'))}</b><small>${esc([live ? g.detail : g.state === 'post' ? 'Final' : new Date(g.date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }), g.nets.length ? 'On ' + g.nets.join(', ') : ''].filter(Boolean).join(' · '))}</small></div>`;
@@ -2381,7 +2443,15 @@ async function watchGame(g) {
   $('.sheet', bg).innerHTML = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">${esc(g.league || 'Watch')}</small><div class="wh">${side(g.away, '135deg')}${mid}${side(g.home, '225deg')}</div>` +
     (list.length ? `<div class="wl-h">Sources <small>${list.length} found · best first</small></div><div class="chlist">${list.map((c, i) => `<div class="src" data-i="${i}" tabindex="0"><span class="wl-lg">${c.logo ? `<img loading="lazy" src="${esc(c.logo)}" onerror="this.remove()">` : ''}</span><div class="nm2"><b>${esc(chShort(c.name))}</b><small>${why(c)}</small></div><span class="wl-cs">${i === 0 ? '<span class="wl-c best">Best pick</span>' : ''}${c.last ? '<span class="wl-c ok">Worked before</span>' : '<span class="wl-c">Available</span>'}</span></div>`).join('')}</div>`
       : `<div class="sub">${GUEST ? (pre ? 'Servers open about 30 minutes before the game starts.' : 'No stream for this game right now. Try again in a few minutes.') : !acct.playlist ? 'Add your IPTV playlist to watch games.' : !live.loaded ? 'Your playlist could not be loaded right now. Check the connection and open the game again.' : 'No reliable match for this game in your playlist. Try the league\'s category in Live TV.'}</div>`);
-  bg.querySelectorAll('.src').forEach(el => el.onclick = () => { close(); const i = +el.dataset.i; if (GUEST) return guestGame(g, list, i); if (castTV) store.set('castGame', g.id); const pk = store.get('gamePick', {}); lastK.forEach(k => pk[k] = list[i].url); store.set('gamePick', pk); playGame(g, list, i); });
+  if(playing){
+    const row=bg.querySelector('.src[data-i="0"]');
+    if(row&&list[0].url===currentUrl()){
+      row.setAttribute('aria-current','true');
+      $('.wl-cs',row).innerHTML='<span class="wl-c">Playing</span>';
+    }
+    $('.sx',bg).focus({preventScroll:true});
+  }
+  bg.querySelectorAll('.src').forEach(el => el.onclick = () => { const i = +el.dataset.i; const same=list[i].url===currentUrl(); close(); if(same)return; if (GUEST) return guestGame(g, list, i); if (castTV) store.set('castGame', g.id); const pk = store.get('gamePick', {}); lastK.forEach(k => pk[k] = list[i].url); store.set('gamePick', pk); playGame(g, list, i); });
   // Follow a team (its games first, a score bar while you watch something else, a notification when they start),
   // Add to Calendar for later games, and a second game in the corner of the player
   const tools = document.createElement('div'); tools.className = 'gtools';
@@ -2391,7 +2461,7 @@ async function watchGame(g) {
   tools.querySelector('[data-sco]').onclick = ev => { store.set('scoreOverlay', !scoreOverlayOn()); ev.currentTarget.textContent = 'Score in player: ' + (scoreOverlayOn() ? 'On' : 'Off'); };
   $('.sheet', bg).appendChild(tools);
   addBackupPicker(g, $('.sheet', bg), close, !list.length);
-  tools.querySelectorAll('[data-team]').forEach(b => b.onclick = () => { toggleFollow(b.dataset.team); close(); watchGame(g); });
+  tools.querySelectorAll('[data-team]').forEach(b => b.onclick = () => { toggleFollow(b.dataset.team); close(); watchGame(g,playing); });
   const cal = tools.querySelector('[data-cal]');
   if (cal) cal.onclick = () => {
     const t = new Date(g.date), e = new Date(t.getTime() + 3 * 3600 * 1000), f = d => d.toISOString().replace(/[-:]|\.\d{3}/g, '');
@@ -2399,6 +2469,7 @@ async function watchGame(g) {
   };
   if (cur && cur.live && !$('#player').classList.contains('hidden') && list.length) {
     bg.querySelectorAll('.src').forEach(el => {
+      if(el.getAttribute('aria-current')==='true')return;
       const b = document.createElement('button'); b.className = 'corner'; b.textContent = 'In the corner'; b.title = 'Play this game small in the corner of what you are watching';
       b.onclick = ev => { ev.stopPropagation(); close(); const c = list[+el.dataset.i]; startCorner(c.url, `${g.away.short} at ${g.home.short}`); };
       el.appendChild(b);
@@ -3127,7 +3198,7 @@ function gameFailMsg(c) {
   wrap.classList.remove('hidden');
   const g = c.game;
   $('#pl-retry').onclick = () => { const l = c.zap, i = l.findIndex(x => x.url === c.tried[0]); playGame(g, l, Math.max(0, i)); };
-  $('#pl-pick').onclick = () => { closePlayer(); watchGame(g); };
+  $('#pl-pick').onclick = () => watchGame(g);
 }
 function fail(t, kind) {
   // A direct source can reject before the fallback catalogue finishes.
@@ -3410,8 +3481,8 @@ function directLayout(item){
 $('#pl-seek').onclick = e => { const r = e.currentTarget.getBoundingClientRect(); const d = pD(); if (isFinite(d)) seekTo((e.clientX - r.left) / r.width * d); };
 $('#pl-src').onclick = () => {
   if (!cur) return;
-  if (cur.game) { const g = cur.game; closePlayer(); return watchGame(g); }
-  if (cur.zap) { closePlayer(); return; }
+  if (cur.game) return watchGame(cur.game,cur.zap?.length ? {list:cur.zap,url:cur.url} : null);
+  if (cur.zap) return liveChannels(cur);
   const c = cur, start = recoveryPosition(c, V); sources(Object.assign({}, c.req, { start }));
 };
 $('#player').addEventListener('mousemove', poke);
@@ -3784,6 +3855,12 @@ body{--g1:#3a0b12;--g2:#161a2a;background:radial-gradient(ellipse 65% 75% at 82%
 .wh-m .live{position:static;margin:0}.wl-cs{display:flex;gap:8px;flex:none}
 .wh-m b{font-size:40px;font-weight:900;white-space:nowrap}.wh-m small{color:#ccc;font-size:13px}
 .wl-h{font-size:19px;font-weight:800;margin:0 0 10px}.wl-h small{font-size:13px;color:#999;font-weight:500;margin-left:6px}
+.sheet-bg.overVideo{background:linear-gradient(90deg,transparent 28%,#0005 80%);backdrop-filter:none!important;-webkit-backdrop-filter:none!important;z-index:10006}
+.overVideo .sheet.wl{width:min(465px,92vw);box-shadow:-12px 0 42px #0005;background:#101013f7}
+.overVideo .sheet.wl .src[aria-current=true]{background:#ffffff12;border-color:#ffffff30}
+.overVideo .sheet.wl .src[aria-current=true] .wl-c{color:#fff;background:#ba1632}
+.overVideo .channelFilter{width:100%;border:1px solid #fff2;border-radius:12px;background:#fff1;color:white;padding:12px 16px;font-size:16px;margin:0 0 18px}
+@media(max-width:660px){.sheet-bg.overVideo{align-items:flex-end}.overVideo .sheet.wl{max-height:64dvh!important;width:100%}}
 .sheet.wl .chlist{display:flex;flex-direction:column;gap:8px}
 .sheet.wl .src{display:flex;align-items:center;gap:14px;padding:11px 14px;border-radius:12px;background:#141a26;border:2px solid transparent;cursor:pointer}
 .sheet.wl .src:hover,.sheet.wl .src:focus{background:#ffffff14;border-color:#fff;outline:none}
@@ -4180,7 +4257,7 @@ if (TVMODE) {
   }, true);
   // Back on the remote: close the top panel, then the player, then the title page. False: nothing left to close.
   window.fofBack = () => {
-    const sheets = document.querySelectorAll('.sheet-bg'); if (sheets.length) { sheets[sheets.length - 1].remove(); return true; }
+    const sheets = document.querySelectorAll('.sheet-bg'); if (sheets.length) { const sheet=sheets[sheets.length-1]; if(sheet.dismissChannels)sheet.dismissChannels();else sheet.remove(); return true; }
     if (!$('#player').classList.contains('hidden')) { closePlayer(); return true; }
     if (current === 'detail') { go(navStack.pop() || 'home'); return true; }
     if (current !== 'home') { go('home'); return true; }
