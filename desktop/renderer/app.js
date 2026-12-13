@@ -2982,10 +2982,9 @@ function updateIntro() {
   if(!cur||cur.live||cur.remux||!episodeSkipIdentity(cur.req)||$('#player').classList.contains('hidden')||$('#player').classList.contains('mini')||!Number.isFinite(V.duration)||V.seeking){introPill.classList.add('hidden');return;}
   const w=activeSkipWindow(introWindows,V.currentTime*1000);
   const undo=introUndo&&Date.now()<introUndo.until;
-  const fallback=!introWindows.length&&!$('#player').classList.contains('idle')&&V.currentTime<Math.min(720,V.duration/2);
-  introPill.textContent=w?(w.kind==='recap'?'Skip Recap':'Skip Intro'):undo?'Undo skip':fallback?'Skip forward 30 s':'';
+  introPill.textContent=w?(w.kind==='recap'?'Skip Recap':'Skip Intro'):undo?'Undo skip':'';
   introPill.setAttribute('aria-label',introPill.textContent);
-  introPill.classList.toggle('hidden',!w&&!undo&&!fallback);
+  introPill.classList.toggle('hidden',!w&&!undo);
 }
 async function fetchIntroWindows(item) {
   const ep=episodeSkipIdentity(item.req),duration=V.duration;
@@ -3010,7 +3009,6 @@ introPill.onclick=()=>{
   const w=activeSkipWindow(introWindows,V.currentTime*1000);
   if(w&&w.end<=V.duration*1000){introUndo={pos:V.currentTime,until:Date.now()+12000};V.currentTime=w.end/1000;updateIntro();setTimeout(updateIntro,12000);}
   else if(introUndo&&Date.now()<introUndo.until){const at=introUndo.pos;introUndo=null;V.currentTime=at;updateIntro();}
-  else if(!introWindows.length&&V.currentTime<Math.min(720,V.duration/2)){introUndo={pos:V.currentTime,until:Date.now()+12000};V.currentTime=Math.min(V.currentTime+30,V.duration-1);updateIntro();setTimeout(updateIntro,12000);}
 };
 V.addEventListener('loadedmetadata',()=>{if(cur&&!cur.remux)fetchIntroWindows(cur);});
 V.addEventListener('durationchange',()=>{if(cur&&!cur.remux)fetchIntroWindows(cur);});

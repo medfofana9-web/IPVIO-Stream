@@ -336,7 +336,6 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
     val seekFocus = remember { FocusRequester() }
     val liveFirst = remember { FocusRequester() }
     val playBtn = remember { FocusRequester() }
-    val skipFocus = remember { FocusRequester() }
     val btn = remember { Panel.entries.associateWith { FocusRequester() } }
 
     val curItem = remember(cur.itemId, liveAll, zapSrc) { liveAll.firstOrNull { it.id == cur.itemId } ?: zapSrc.firstOrNull { it.id == cur.itemId } }
@@ -375,35 +374,6 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
     }
     val manualRecapActive by remember(savedRecap) {
         derivedStateOf { AppSettings.skipRecap && savedRecap?.contains(pos) == true && activeSeg == null && !manualIntroActive }
-    }
-    // "Skip intro" for episodes without known intro times (IntroLearn): offered early in the episode; the press, and where
-    // the viewer lands after nudging, teach the show's intro length
-    var introDone by remember(cur.itemId, cur.season, cur.episode, cur.url) { mutableStateOf(false) }
-    var introPress by remember(cur.url) { mutableStateOf<LongArray?>(null) }
-    // A seek soon after the jump fixes where the intro ended (and keeps the learning open a little longer)
-    fun noteSeek(t: Long) {
-        val p = introPress ?: return
-        if (System.currentTimeMillis() - p[2] < IntroSkipLogic.ADJUST_MS && t > p[0]) { p[1] = t; p[2] = System.currentTimeMillis() }
-    }
-    // "Skip more +10 s" for 10 s after a Skip intro jump (and after each press): the first jump did not reach the end of
-    // a long intro (Med, 27 Nov 2026). Each OK goes 10 s further and teaches the show's length.
-    var moreTick by remember(cur.url) { mutableIntStateOf(0) }
-    var moreOn by remember(cur.url) { mutableStateOf(false) }
-    LaunchedEffect(moreTick) { if (moreTick > 0) { moreOn = true; delay(10_000); moreOn = false } }
-    fun skipMore() {
-        val p = introPress ?: return
-        val t = IntroSkipLogic.target(player.currentPosition.coerceAtLeast(0L), 10_000L, player.duration)
-        player.seekTo(t); pos = t
-        p[1] = t; p[2] = System.currentTimeMillis()
-        moreTick++
-        if (BuildConfig.VERSION_NAME.endsWith("-test")) android.util.Log.i("FofPlay", "intro more to " + t / 1000 + "s")
-    }
-    val introKnown by remember(savedIntro) { derivedStateOf { savedIntro != null || segs.any { it.label.startsWith("Intro") } } }
-    val learnSkip by remember(cur.url) {
-        derivedStateOf {
-            AppSettings.skipIntro && !cur.live && cur.archive == null &&
-                IntroSkipLogic.offer(pos, dur, cur.season > 0 && cur.episode > 0, introKnown, introDone)
-        }
     }
     val showNextCard by remember(hasNext) {
         derivedStateOf { hasNext && !cur.live && dur > 0 && dur - pos < 30_000 && !nextDismissed }
@@ -2134,7 +2104,6 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
             val t = scrubTarget
             if (t >= 0) {
                 player.seekTo(t); pos = t
-                noteSeek(t)
                 if (BuildConfig.VERSION_NAME.endsWith("-test")) android.util.Log.i("FofPlay", "seek to " + t / 1000 + "s")
             }
             scrubTarget = -1L
@@ -2219,29 +2188,6 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
     }
     // A verified skip stays visible for the whole segment, not just its first ten seconds.
     val segVisible = activeSeg != null
-    // "Skip intro" without known times: jump by the show's learned intro length (60 s the first time)
-    fun learnJump() {
-        val at = player.currentPosition.coerceAtLeast(0L)
-        val to = IntroSkipLogic.target(at, IntroSkipLogic.DEFAULT_JUMP_MS, player.duration)
-        introDone = true
-        introPress = longArrayOf(at, to, System.currentTimeMillis())
-        controls = false
-        player.seekTo(to); pos = to
-        player.playWhenReady = true; player.play()
-        flash = Flash(PIcon.Forward, "Skipped forward 30 s")
-        moreTick++
-        if (BuildConfig.VERSION_NAME.endsWith("-test")) android.util.Log.i("FofPlay", "intro skip from " + at / 1000 + "s to " + to / 1000 + "s")
-    }
-    // Test builds: when the button is offered (the playback scenario reads it)
-    LaunchedEffect(learnSkip) { if (BuildConfig.VERSION_NAME.endsWith("-test")) android.util.Log.i("FofPlay", "intro offer " + learnSkip + " known=" + introKnown) }
-    // After the adjusting time: remember the show's intro length and this episode's intro window
-    LaunchedEffect(introPress) {
-        val p = introPress ?: return@LaunchedEffect
-        // Each "Skip more" or nudge restarts the wait (p[2] = last change)
-        while (System.currentTimeMillis() - p[2] < IntroSkipLogic.ADJUST_MS) delay(1_000)
-        // A seek or repeated jump is not proof that an intro ended. Only explicit markers or metadata can be saved.
-        introPress = null
-    }
     // Skip: credits = straight to the next episode (hardly anyone wants to watch seconds of credits afterwards).
     // Then close the menu and restore focus, otherwise you got stuck in the menu.
     fun skipSeg(sg: Seg) {
@@ -2301,7 +2247,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                     showChannels && showCats -> catsFocus.requestFocus()
                     showChannels -> chanFocus.requestFocus()
                     // The button the panel came from may not be on the bar (opened from Settings or a remote key): first button then
-                    controls -> runCatching { (if (lastPanel != Panel.NONE) btn.getValue(lastPanel) else if (focusSeek && !cur.live) seekFocus else if (learnSkip && player.playWhenReady) skipFocus else firstFocus).requestFocus() }
+                    controls -> runCatching { (if (lastPanel != Panel.NONE) btn.getValue(lastPanel) else if (focusSeek && !cur.live) seekFocus else firstFocus).requestFocus() }
                         .getOrDefault(false) || firstFocus.requestFocus()
                     else -> rootFocus.requestFocus()
                 }
@@ -2507,7 +2453,6 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                             val seg = activeSeg
                             if (seg != null && segVisible) { skipSeg(seg); true }
                             else if (showNextCard) { playEpisode(epList[epIdx + 1]); true }
-                            else if (moreOn && introPress != null) { skipMore(); true }
                             else if (manualIntroActive && savedIntro != null) {
                                 player.seekTo(savedIntro.endMs); player.playWhenReady = true; player.play(); true
                             }
@@ -2520,7 +2465,6 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                             else if (scrubTarget >= 0) {
                                 val t = scrubTarget
                                 player.seekTo(t); pos = t
-                                noteSeek(t)
                                 scrubTarget = -1L; turbo = 0; resumeAfterScrub = false
                                 player.play()
                                 true
@@ -2807,9 +2751,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
 
         // ---------------------------------------------------------------- Skip & next episode
         val seg0 = activeSeg?.takeIf { segVisible || controls }
-        val offerSkip = learnSkip && controls && seg0 == null && !manualIntroActive && !manualRecapActive
-        val offerMore = moreOn && introPress != null && seg0 == null && !manualIntroActive && !manualRecapActive
-        if ((seg0 != null || manualIntroActive || manualRecapActive || showNextCard || offerSkip || offerMore) && panel == Panel.NONE && !showChannels && !showGuide) {
+        if ((seg0 != null || manualIntroActive || manualRecapActive || showNextCard) && panel == Panel.NONE && !showChannels && !showGuide) {
             Column(
                 Modifier.align(Alignment.BottomEnd).padding(end = PT.MarginX, bottom = if (controls) 236.dp else 84.dp),
                 horizontalAlignment = Alignment.End,
@@ -2826,8 +2768,6 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                 }
                 // No intro times known: early in an episode the bar opens on this button (Down, then OK); when the bar
                 // opened because OK paused, Play keeps the focus so the next OK resumes
-                if (offerSkip) PSkipPill("Skip forward 30 s", Modifier.focusRequester(skipFocus)) { learnJump() }
-                if (offerMore) PSkipPill("Skip more +10 s" + (if (!controls) "  (OK)" else "")) { skipMore() }
                 if (outro || (showNextCard && hasNext && !controls)) {
                     NextPill({ (dur - pos).coerceAtLeast(0L) }, AppSettings.autoNext, !controls) { playEpisode(epList[epIdx + 1]) }
                 }
