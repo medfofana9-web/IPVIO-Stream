@@ -299,7 +299,7 @@ jobs:
             grep -q "HAS\[livetv-guide\] USA | Sports: yes" journey.txt && echo "CHECK PASS Live TV guide shows categories" || echo "CHECK FAIL Live TV guide shows categories"
             [ -s playlist_ready.txt ] && echo "CHECK PASS playlist loaded" || echo "CHECK FAIL playlist loaded"
             # Smoothness while scrolling Home (frames held up by the app's own work, not by the emulator's slow drawing)
-            tot=$(grep -o "Total frames rendered: [0-9]*" gfx_home.txt | grep -o "[0-9]*$"); slow=$(grep -o "Number Slow UI thread: [0-9]*" gfx_home.txt | grep -o "[0-9]*$")
+            tot=$(grep -o "Total frames rendered: [0-9]*" gfx_home.txt | head -1 | grep -o "[0-9]*$"); slow=$(grep -o "Number Slow UI thread: [0-9]*" gfx_home.txt | head -1 | grep -o "[0-9]*$")
             if [ -n "$tot" ] && [ "$tot" -gt 0 ] && [ $((slow * 100 / tot)) -lt 60 ]; then echo "CHECK PASS smooth Home scrolling ($slow of $tot frames slow in the app)"; else echo "CHECK FAIL smooth Home scrolling (${slow:-?} of ${tot:-?} frames slow in the app)"; fi
             # The offline test playlist includes ESPN, but has no Denzel/person catalog.
             grep -q 'HAS\[search-espn\] ESPN: yes' journey.txt && echo "CHECK PASS search finds playlist channels" || echo "CHECK FAIL search finds playlist channels"
