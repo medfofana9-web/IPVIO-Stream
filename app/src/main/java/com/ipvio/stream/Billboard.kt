@@ -180,6 +180,8 @@ fun BillboardInfo(item0: Item, modifier: Modifier = Modifier) {
 /** Netflix-style type tag over the title: a red "F" and the kind in spaced grey letters. */
 @Composable
 fun Kicker(text: String, raw: Boolean = true) {
+    // Lemovie look: a red tag ("MOVIE", "SERIES") instead of the F and spaced grey letters
+    if (LmLook.ON) { LmChip((if (raw) text else Lang.tr(text)).uppercase(), red = true); return }
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dpx(10))) {
         Text(raw = true, text = "F", color = Color(0xFFE60023), fontSize = spx(24), fontWeight = FontWeight.Black)
         Text(raw = raw, text = text.uppercase(), color = Color(0xFFB3B3B3), fontSize = spx(15), fontWeight = FontWeight.Bold, letterSpacing = 4.sp, maxLines = 1)

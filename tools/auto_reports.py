@@ -213,6 +213,10 @@ print(len(heads), "reports")
 def worth(name):
     if not name.startswith("perf:"):
         return True
+    # "perf: hot <screen> ..." are the main-thread samples FrameStats takes after a mostly slow screen (6 Dec 2026).
+    # They carry no "slow N%", so the check below dropped every one of them and no issue ever showed the hot code.
+    if name.startswith("perf: hot "):
+        return True
     m = re.search(r"slow (\d+)%", name)
     return "frozen" in name or (m is not None and int(m.group(1)) >= 25)
 
@@ -228,6 +232,9 @@ def key(r):
     if name.startswith("lag:"):
         return "lag: reports from the TV (double Menu)"
     # One issue per problem: numbers that change every time (frame counts, ms) stay out of the title
+    if name.startswith("perf: hot "):
+        p = name.split()
+        return "perf: hot code " + (p[2] if len(p) > 2 else "?")
     if name.startswith("perf:"):
         p = name.split()
         return "perf: slow screen " + (p[1] if len(p) > 1 else "?")

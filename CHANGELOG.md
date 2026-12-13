@@ -1,5 +1,23 @@
 # Changelog
 
+## Unreleased – Lemovie look and a faster Home (12 Dec 2026)
+
+- New look on TV, Mac and iPhone (Med chose Option B, modelled on lemovie.site): pure black, one Fof red, heavy titles,
+  slanted buttons, red type tags, row titles with a red slash, posters with a FILM/SERIES tag and the rating.
+- TV: the big picture sits at the top of Home, Movies and TV Shows and scrolls away; the rows run on plain black. The clean
+  look's full-screen billboard behind the rows and the glow behind every screen are gone (`LmLook.ON`). Rows use posters
+  again, and a loaded poster no longer has a filled surface under it. Reason: the emulator perf test showed Home spending
+  over 90 % of its time drawing (GPU phase 44 ms median, main thread nearly idle), and the onn reports put about half of
+  each slow frame in the graphics chip (#49).
+- Mac and iPhone: top bar on the Mac, big picture with slides (opens on what you are watching), Continue Watching, a Live
+  Now row of games in progress, Top 10 panel beside the rows on wide windows (a row elsewhere), quick save on posters, and a
+  new title page (poster, tabs, About card, cast). No artwork glow and no backdrop blur behind the bar (both repainted the
+  window). Rows off screen are skipped by the browser (`content-visibility`).
+- Auto reports: the main-thread samples a TV sends after a slow screen ("perf: hot …") were dropped by the report script;
+  they now get their own issue ("perf: hot code <screen>").
+- Perf test: prints each frame phase (input, animation, layout, record, sync, GPU) and the Home and title page main-thread
+  samples.
+
 ## Unreleased – sports recovery
 
 - Rank matched sports feeds using recent league playback history. Try a same-game backup sooner after a freeze on Mac and iPhone. Count TV retries only when switching.

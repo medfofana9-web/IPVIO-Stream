@@ -18,6 +18,15 @@ class BgPreset(val name: String, val bg: Int, val surf: Int, val surf2: Int)
  * Central design state. The colors in Ui.kt (Bg, Surf, Accent1 …) read from here,
  * so when switching the whole app changes immediately without any screen having to be adjusted.
  */
+/**
+ * Lemovie look (Med, 12 Dec 2026): the big picture sits at the top and scrolls away, the rows run on plain black.
+ * It replaces the clean look's full-screen billboard and the glow behind every screen: both were drawn again on every
+ * frame while moving through the rows, which kept the onn 4K's graphics chip busy for half of each frame (#49).
+ */
+object LmLook {
+    const val ON = true
+}
+
 object Look {
     /** Default design: light green #4ADE80 (highlight #86EFAC) on navy #0B0F19. */
     const val BRAND_GREEN = 0xFF7A5C
