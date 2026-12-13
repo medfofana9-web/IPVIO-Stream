@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased – title page, Option A (12 Dec 2026)
+
+- TV title page (Med chose Option A): the poster stands beside the title with a red SERIES / MOVIE tag, the header is
+  lower (540 instead of 640), and a tab row under it (Episodes, Cast, Reviews, More like this) jumps to that section and
+  puts the focus in it. Episode cards are bigger (420 x 236) and carry an episode tag. Not moved: the Director line
+  (still under the buttons).
 ## Unreleased – Verified household and guest access
 
 - Mac and Android TV check the confirmed account before opening saved profiles. Guests use the private family site with separate invitations.
