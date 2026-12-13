@@ -234,7 +234,7 @@ fun ProfilePicker(onPick: (Int) -> Unit) {
         else onPick(id)
     }
     FofAccount.init(ctx)
-    if (!FofAccount.signedInState) return
+    if (!FofAccount.signedInState && !sampleLibrary(ctx)) return
     FofWelcome(pick)
 }
 

@@ -106,7 +106,10 @@ private fun Welcome(onSignIn: () -> Unit, onCreate: () -> Unit, onSkip: (() -> U
         Spacer(Modifier.height(54.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             PillButton("Sign in", Modifier.focusRequester(first), light = true, icon = AIcon.Person, raw = true) { onSignIn() }
-            if (onSkip != null) PillButton("Guest access", raw = true) { onSkip() }
+        }
+        if (onSkip != null) {
+            Spacer(Modifier.height(24.dp))
+            PillButton(if (BuildConfig.VERSION_NAME == "9.9.9-test") "Sample library" else "Guest access", raw = true) { onSkip() }
         }
 
     }
