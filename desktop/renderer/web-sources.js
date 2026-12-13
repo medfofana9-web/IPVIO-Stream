@@ -71,9 +71,13 @@ const WebSources = (() => {
     }
     const id=prefs()[k] || ids.get(k);
     if (!id) { toast('No TMDB match. Enter the title ID in Playback sources.'); return []; }
-    // Reliability first, then the fastest last start; untested players keep the fastest-first order above
+    // Prefer a player that actually advanced this series. Give CineSrc a fresh
+    // chance after the prompt fix, unless it recently failed on this device.
+    const recent=store.get(key()+'.recent',{})[k];
+    const preferred=recent?.ok ? recent.name : 'CineSrc';
+    const priority=n=>n==='Videasy'?3:recent && !recent.ok && recent.name===n && Date.now()-recent.at<120000 ? 2 : n===preferred?0:1;
     const ms=n=>stats()[n]?.ms||99999;
-    return names.sort((a,b)=>Number(a==='Videasy')-Number(b==='Videasy')||(Math.round(rating(b)*10)-Math.round(rating(a)*10))||(ms(a)-ms(b))).map(n=>({webPlayer:n,tmdb:id,addonName:n,file:'External player · provider captions',url:link(n,req,id)})).filter(s=>s.url);
+    return names.sort((a,b)=>priority(a)-priority(b)||(Math.round(rating(b)*10)-Math.round(rating(a)*10))||(ms(a)-ms(b))).map(n=>({webPlayer:n,tmdb:id,addonName:n,file:'External player · provider captions',url:link(n,req,id)})).filter(s=>s.url);
   }
   let active;
   function stop() {
@@ -108,23 +112,36 @@ const WebSources = (() => {
     next.onclick=advance;
     const t=performance.now();
     let started=false, latest=t, paused=false, heard=false;
-    const error=()=>{if(active===a){record(name,false);advance();}};
+    const recentKey=key()+'.recent';
+    const remember=ok=>{
+      const k=item.req.type+item.req.id;
+      const recent=store.get(recentKey,{});
+      delete recent[k];
+      recent[k]={name,ok,at:Date.now()};
+      store.set(recentKey,Object.fromEntries(Object.entries(recent).slice(-80)));
+    };
+    const error=()=>{if(active===a){record(name,false);remember(false);advance();}};
     a.handler=e=>{
       if(active!==a || e.source!==frame.contentWindow || e.origin!==players[name])return;
       const msg=e.data, data=msg?.data || msg;
       const event=name==='CineSrc' ? String(msg?.type).replace(/^cinesrc:/,'') : msg?.type==='PLAYER_EVENT' && data?.event;
       if(!event || !data || (data.tmdbId!=null && +data.tmdbId!==+src.tmdb))return;
       if(item.req.type==='series' && ((data.season!=null && +data.season!==+item.req.season)||(data.episode!=null && +data.episode!==+item.req.episode)))return;
-      if(['play','pause','ended'].includes(event))heard=true;
+      if(['pause','ended'].includes(event))heard=true;
       if(event==='error')return error();
       if(event==='pause'||event==='ended'){paused=true;return;}
-      if(event==='play'){paused=false;latest=performance.now();}
+      if(event==='play'){paused=false;latest=performance.now();heard=started;}
       if(!['timeupdate','seeked'].includes(event))return;
       const p=data.currentTime,d=data.duration;
       if(!Number.isFinite(p)||!Number.isFinite(d)||p<0||p>d||d<=0||d>86400)return;
-      heard=true;
+      // A newly loaded player can report zero while seeking. Do not replace
+      // the resume point or credit an idle player with a successful start.
+      if(!started && event!=='seeked' && (p===0 || (a.position>10 && p<a.position-10)))return;
+      if(!started && event==='seeked' && p===0 && a.position>10)return;
       if(p!==a.position)latest=performance.now();
-      if(p>0&&!started){started=true;record(name,true,performance.now()-t);}
+      if(p>0&&!started && event==='timeupdate' && p>a.position){
+        started=true;heard=true;record(name,true,performance.now()-t);remember(true);
+      }
       a.position=p;a.duration=d;saveResume(false,p,d);
     };
     window.addEventListener('message',a.handler);
