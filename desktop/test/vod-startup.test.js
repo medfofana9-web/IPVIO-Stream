@@ -113,7 +113,7 @@ const testUI=()=>{
   assert.equal(node('.cinemaSeek').value,1150);
   app.active=null;click('toggle');assert.equal(commands.length,3);
   const embedded=new URL(env.ws.link('CineSrc',{...episode,fofCinema:true},42));
-  assert.equal(embedded.searchParams.get('controls'),'false');
+  assert.equal(embedded.searchParams.get('controls'),'true');
   assert.equal(embedded.searchParams.get('color'),'#f51c38');
   assert.equal(embedded.searchParams.get('t'),'1160');
   assert.equal(new URL(env.ws.link('CineSrc',episode,42)).searchParams.has('controls'),false);

@@ -126,7 +126,7 @@ body.tv :focus{outline:3px solid #fff!important;outline-offset:3px;border-radius
 #player .screenPanel button:disabled{display:none}
 #player .screenWake{display:none;align-items:center;justify-content:center;top:0;width:94px;height:30px;border-radius:0;padding:0}
 #player .screenWake span{width:38px;height:4px;border-radius:10px;background:#ffffff8c;box-shadow:0 0 6px #0007}
-#player .resting .screenBar:not(:focus-within){opacity:0;transform:translateY(-8px);pointer-events:none;visibility:hidden}
+#player .resting:not(.cinema) .screenBar:not(:focus-within){opacity:0;transform:translateY(-8px);pointer-events:none;visibility:hidden}
 #player .resting .screenWake{display:flex}
 #player :is(button,summary):focus-visible{outline:2px solid white;outline-offset:3px}
 @media(max-width:720px),(max-height:460px){
@@ -234,3 +234,9 @@ body.tv :focus{outline:3px solid #fff!important;outline-offset:3px;border-radius
  #player .cinemaSettings{bottom:95px;max-height:50dvh;overflow:auto}
 }
 @media(prefers-reduced-motion:reduce){#player .cinema .screenBar,.cinemaFoot{transition:none}}
+
+#player .cinema:not(.providerMode) iframe{pointer-events:none}
+#player .cinema .backToFof,#player .cinema.providerMode .screenBar,#player .cinema.providerMode .cinemaUI{display:none}
+#player .cinema.providerMode .backToFof{position:absolute;z-index:5;display:block;top:max(14px,env(safe-area-inset-top));left:max(14px,env(safe-area-inset-left));background:#18181bcd;border-radius:25px;border:1px solid #fff3;backdrop-filter:blur(20px);font:600 14px/1.4 system-ui;padding:11px 18px}
+#player .cinema .screenBar .screenBack{pointer-events:auto}
+@media(max-width:650px){#player .cinema.providerMode .backToFof{top:60px;font-size:12px}}
