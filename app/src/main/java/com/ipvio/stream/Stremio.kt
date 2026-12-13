@@ -70,7 +70,7 @@ object Stremio {
                 Addon(b, n, cats, o.optBoolean("streams", true), o.optBoolean("subtitles"))
             } }.filter { it.base.isNotBlank() }
         }.getOrDefault(emptyList())
-        // Retired addons (HdHub, Pengu): removed like the Remove button does, so the account list loses them too
+        // Retired addons: removed like the Remove button does, so the account list loses them too
         val gone = addons.filter { StremioLogic.retired(it.base) || StremioLogic.retired(it.name) }
         if (gone.isNotEmpty()) {
             val keep = (prefs(c).getStringSet("retired", emptySet()) ?: emptySet()) + gone.map { it.base.lowercase() }
@@ -471,7 +471,8 @@ object Stremio {
         for (i in 0 until arr.length()) {
             val s = arr.optJSONObject(i) ?: continue
             val url = s.optString("url")
-            if (StremioLogic.failedVodHost(url)) continue
+            if (StremioLogic.failedVodHost(url) || StremioLogic.cncVerse(url) ||
+                StremioLogic.cncVerse(s.optString("title")) || StremioLogic.cncVerse(s.optString("description"))) continue
             val hash = s.optString("infoHash").takeIf { it.length >= 32 }
             // Torrent result: playable through Real-Debrid when a token is saved, otherwise skipped
             if (!url.startsWith("http") && (hash == null || !Debrid.on)) continue

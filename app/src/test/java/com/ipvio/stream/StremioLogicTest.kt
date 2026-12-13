@@ -7,6 +7,9 @@ import org.junit.Test
 
 class StremioLogicTest {
     @Test fun failed_vod_host_is_excluded_without_removing_other_providers() {
+        assertTrue(StremioLogic.retired("🎬CNC Verse 😮‍💨 720p • CNCVerse Bridge"))
+        assertTrue(StremioLogic.retired("https://cnc-verse.example/manifest.json"))
+        assertTrue(!StremioLogic.retired("CineSrc"))
         assertTrue(StremioLogic.retired("st.111477.xyz"))
         assertTrue(StremioLogic.retired("https://ST.111477.XYZ:443/a/manifest.json"))
         assertTrue(StremioLogic.failedVodHost("https://st.111477.xyz/movie.mp4"))
