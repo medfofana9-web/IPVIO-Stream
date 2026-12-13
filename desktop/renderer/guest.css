@@ -39,3 +39,14 @@ body.guest #boxsettings{display:none!important}
 .wsor{display:flex;gap:12px;justify-content:center;flex-wrap:wrap}
 .sheet .gpass{padding:4px 0 0}
 .wv .wsor{position:relative;z-index:1}.wsor .wso{margin-top:60px}
+/* Guests panel (Dec 2026) */
+.gpi{color:#b9bac6;font-size:14px;line-height:1.5;margin:0 0 16px}
+.glist{display:flex;flex-direction:column;gap:8px;margin-bottom:22px}
+.gitem{display:flex;align-items:center;gap:12px;padding:10px 12px;border-radius:12px;background:#ffffff0d}
+.gitem b{flex:1;font-size:16px}
+.gav{width:34px;height:34px;border-radius:50%;background:#e50914;display:flex;align-items:center;justify-content:center;font-weight:700}
+.gk{font-weight:700;font-size:15px;margin-bottom:10px}
+.gpass .gprow .field{min-width:0}
+/* The sources list opens over a playing web player (Dec 2026) */
+.sheet-bg{z-index:10002}
+#toast{z-index:10010}
