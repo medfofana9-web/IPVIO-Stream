@@ -35,3 +35,26 @@ async function run(d,e,expected,first,fast=true) {
   await run([4000,'dragon'],[10,'web'],4000,'dragon',false);
   console.log('VOD priority, fallback timing, late sources and manual source selection passed');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+// An idle frame reporting 0 before it starts should not erase the user's saved time.
+const web = require('node:fs').readFileSync(__dirname+'/../renderer/web-sources.js','utf8');
+const data=new Map(), frame={contentWindow:{}},buttons=[{},{},{}];
+let handler, picked;
+const env={URL,acct:{profile:{id:'test'}},store:{get:(k,d)=>data.get(k)||d,set:(k,v)=>data.set(k,v)},
+  document:{head:{appendChild(){}},createElement:()=>({querySelector:q=>q==='iframe'?frame:{},querySelectorAll:()=>buttons})},
+  starting(){},window:{addEventListener:(_,fn)=>handler=fn},$:()=>({append(){}}),performance:{now:()=>900},
+  setInterval(){},subtitleIdentity:()=>true,saveResume(){},closePlayer(){},sources:req=>picked=req.start};
+vm.runInNewContext(web+';this.ws=WebSources;',env);
+const episode={type:'series',id:'tt01',season:1,episode:1,start:1160000};
+env.ws.note('series','tt01',{tmdbId:10});
+env.ws.record('CineSrc',false);
+(async()=>{
+  const list=await env.ws.choices(episode);
+  assert.equal(list[0].webPlayer,'CineSrc');
+  env.ws.launch({list,req:episode,start:episode.start,idx:0},list[0]);
+  assert.equal(new URL(frame.src).searchParams.get('continueprompt'),'false');
+  const tick=p=>handler({source:frame.contentWindow,origin:'https://cinesrc.st',data:{type:'cinesrc:timeupdate',currentTime:p,duration:3670}});
+  tick(0);buttons[1].onclick();assert.equal(picked,1160000);
+  tick(1161);buttons[1].onclick();assert.equal(picked,1161000);
+  assert.equal((await env.ws.choices({...episode,episode:2}))[0].webPlayer,'CineSrc');
+})().catch(e=>{console.error(e);process.exitCode=1});
