@@ -11,15 +11,21 @@ language sql stable security definer set search_path = '' as $$
 $$;
 revoke all on function public.fof_verified_owner() from public;
 grant execute on function public.fof_verified_owner() to authenticated;
-create or replace function public.fof_ok() returns boolean
-language sql stable security definer set search_path = public as $$
-  select public.fof_verified_owner() and not exists (
-    select 1 from public.fof_revoked_sessions r where r.session_id = public.fof_session()
-  )
-$$;
+-- Keep watch party and session checks separate from private provider access.
+do $migration$
+declare fn regprocedure; definition text;
+begin
+  foreach fn in array array['public.fof_secrets_get()'::regprocedure,'public.fof_secret_put(text,text)'::regprocedure] loop
+    definition := pg_get_functiondef(fn);
+    if position('public.fof_ok()' in definition) = 0 then raise exception 'Unexpected provider function'; end if;
+    if position('public.fof_verified_owner()' in definition) = 0 then
+      execute replace(definition,'public.fof_ok()','(public.fof_ok() and public.fof_verified_owner())');
+    end if;
+  end loop;
+end $migration$;
 -- Restrictive policies also apply to the existing FOR ALL policy.
 drop policy if exists cfg_verified_owner on public.household_config;
 create policy cfg_verified_owner on public.household_config as restrictive for all to authenticated
-  using (public.fof_ok() and public.i_am_owner(household_id))
-  with check (public.fof_ok() and public.i_am_owner(household_id));
+  using (public.fof_ok() and public.fof_verified_owner() and public.i_am_owner(household_id))
+  with check (public.fof_ok() and public.fof_verified_owner() and public.i_am_owner(household_id));
 commit;
