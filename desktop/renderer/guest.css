@@ -50,3 +50,5 @@ body.guest #boxsettings{display:none!important}
 /* The sources list opens over a playing web player (Dec 2026) */
 .sheet-bg{z-index:10002}
 #toast{z-index:10010}
+/* TV remote: a clear focus ring on whatever the remote is on */
+body.tv :focus{outline:3px solid #fff!important;outline-offset:3px;border-radius:10px}

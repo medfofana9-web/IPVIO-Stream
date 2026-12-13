@@ -2160,6 +2160,7 @@ async function sportsBiteFor(g) {
 // can reach nothing of the owner's.
 function guestGame(g, list, i) {
   closePlayer();
+  if (window.FofTV && window.FofTV.play) { window.FofTV.play(list[i].url); return; }   // TV: full screen in FOF TV
   const box = document.createElement('div'); box.className = 'fofFrame sbFrame';
   box.innerHTML = '<header><button>‹ Back</button><b></b><button>Next server</button></header><iframe title="Live game" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen referrerpolicy="no-referrer"></iframe>';
   const [back, next] = box.querySelectorAll('button');
@@ -3873,3 +3874,47 @@ h1,h2,h3,.htitle,.bbt,.who h1{letter-spacing:-.022em!important}
 }`;
   document.head.appendChild(st);
 })();
+
+// ------------------------------------------------------------------ TV remote (Dec 2026)
+// On the TV the guest screens run inside FOF TV's web view (its user agent ends in "FOFTV"). The remote's arrows move
+// between cards and buttons, OK opens, Back closes what is open, and web players open in the TV's own full-screen
+// player (window.FofTV), where OK pauses and Left/Right jump 10 s.
+const TVMODE = /FOFTV/.test(navigator.userAgent);
+if (TVMODE) {
+  document.body.classList.add('tv');
+  const focusables = () => [...document.querySelectorAll('button, a[href], a[data-k], input, [tabindex="0"], .card, .spc, .src, .lrow')]
+    .filter(e => { const r = e.getBoundingClientRect(); return r.width > 4 && r.height > 4 && !e.disabled && getComputedStyle(e).visibility !== 'hidden' && !e.closest('[hidden]'); })
+    .filter(e => { const top = document.querySelector('.sheet-bg:last-of-type'); return !top || top.contains(e); });
+  const centre = r => [r.left + r.width / 2, r.top + r.height / 2];
+  function move(dir) {
+    const all = focusables(); if (!all.length) return;
+    const cur = document.activeElement && all.includes(document.activeElement) ? document.activeElement : null;
+    if (!cur) { const f = all.find(e => e.classList.contains('on')) || all[0]; if (!f.hasAttribute('tabindex')) f.setAttribute('tabindex', '0'); f.focus(); return; }
+    const [cx, cy] = centre(cur.getBoundingClientRect());
+    let best = null, bestScore = Infinity;
+    for (const e of all) {
+      if (e === cur) continue;
+      const [x, y] = centre(e.getBoundingClientRect()), dx = x - cx, dy = y - cy;
+      const ok = dir === 'ArrowRight' ? dx > 8 : dir === 'ArrowLeft' ? dx < -8 : dir === 'ArrowDown' ? dy > 8 : dy < -8;
+      if (!ok) continue;
+      const along = dir === 'ArrowLeft' || dir === 'ArrowRight' ? Math.abs(dx) : Math.abs(dy);
+      const across = dir === 'ArrowLeft' || dir === 'ArrowRight' ? Math.abs(dy) : Math.abs(dx);
+      const score = along + across * 3;
+      if (score < bestScore) { bestScore = score; best = e; }
+    }
+    if (best) { if (!best.hasAttribute('tabindex')) best.setAttribute('tabindex', '0'); best.focus({ preventScroll: true }); best.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); }
+  }
+  document.addEventListener('keydown', e => {
+    if (e.target && e.target.tagName === 'INPUT' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
+    if (/^Arrow/.test(e.key)) { e.preventDefault(); move(e.key); }
+    else if (e.key === 'Enter' && document.activeElement && !/^(BUTTON|A|INPUT)$/.test(document.activeElement.tagName)) { e.preventDefault(); document.activeElement.click(); }
+  }, true);
+  // Back on the remote: close the top panel, then the player, then the title page. False: nothing left to close.
+  window.fofBack = () => {
+    const sheets = document.querySelectorAll('.sheet-bg'); if (sheets.length) { sheets[sheets.length - 1].remove(); return true; }
+    if (!$('#player').classList.contains('hidden')) { closePlayer(); return true; }
+    if (current === 'detail') { go(navStack.pop() || 'home'); return true; }
+    if (current !== 'home') { go('home'); return true; }
+    return false;
+  };
+}

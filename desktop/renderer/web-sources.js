@@ -79,6 +79,8 @@ const WebSources = (() => {
   }
   function launch(item,src) {
     starting(false);
+    // On the TV the player opens full screen in FOF TV itself, where the remote controls it
+    if (window.FofTV && window.FofTV.play) { closePlayer(); window.FofTV.play(link(src.webPlayer,{...item.req,start:item.start},src.tmdb)); return; }
     const box=document.createElement('div');
     box.className='fofFrame';
     box.innerHTML='<header><button>‹ Back</button><b></b><button>Sources</button><button>Try next</button></header><iframe title="External video player" sandbox="allow-scripts allow-same-origin allow-presentation" allow="autoplay; fullscreen; picture-in-picture" referrerpolicy="no-referrer"></iframe>';
