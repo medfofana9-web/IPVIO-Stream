@@ -80,12 +80,13 @@ object TitleLogos {
 
 /** Hero title: the official logo when TMDB has one, otherwise the title in large type. */
 @Composable
-fun HeroTitle(item: Item, m: Meta?, size: Int, maxW: Dp, maxH: Dp) {
+fun HeroTitle(item: Item, m: Meta?, size: Int, maxW: Dp, maxH: Dp, center: Boolean = false) {
     val logo by produceState(Catalog.logo(item.id), item.id, m?.tmdbId) {
         value = Catalog.logo(item.id) ?: m?.takeIf { it.tmdbId > 0 }?.let { TitleLogos.url(it.tmdbId, it.isTv) }
     }
     val l = logo
-    if (l != null) AsyncImage(l, item.title, Modifier.widthIn(max = maxW).heightIn(max = maxH), contentScale = ContentScale.Fit, alignment = Alignment.CenterStart)
+    if (l != null) AsyncImage(l, item.title, Modifier.widthIn(max = maxW).heightIn(max = maxH), contentScale = ContentScale.Fit, alignment = if (center) Alignment.Center else Alignment.CenterStart)
     else Text(raw = true, text = item.title, color = Tok.TextHi, fontSize = spx(size), lineHeight = spx(size),
-        fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.5).sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        fontWeight = FontWeight.ExtraBold, letterSpacing = (-1.5).sp, maxLines = 2, overflow = TextOverflow.Ellipsis,
+        textAlign = if (center) androidx.compose.ui.text.style.TextAlign.Center else null)
 }

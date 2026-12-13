@@ -25,6 +25,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -1201,13 +1202,25 @@ private fun Hero(
                 Crossfade(item, animationSpec = tween(heroFadeMs), label = "heroBg") { c ->
                     val m = rememberMeta(c)
                     // Light mode: the 780-px picture (a third of the pixels to download and decode)
-                    m?.backdrop?.let { AsyncImage(if (Lite.on || Mem.tier(ctx) == 0) cardBackdrop(it) else it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop, alignment = Alignment.TopEnd) }
+                    m?.backdrop?.let { AsyncImage(if (Lite.on || Mem.tier(ctx) == 0) cardBackdrop(it) else it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
+                        alignment = if (home) androidx.compose.ui.BiasAlignment(0f, -0.42f) else Alignment.TopEnd) }
                 }
                 // Netflix: the trailer fades in over the picture after a few seconds on the same title (muted, never focused)
                 HeroTrailer(trailerKey, heroHasFocus && atTop, Modifier.fillMaxSize()) { trailerOn = it }
-                // Light shading only where the text sits (bottom left), the picture stays bright
-                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Bg.copy(alpha = 0.92f), 0.38f to Bg.copy(alpha = 0.45f), 0.65f to Color.Transparent)))
-                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Bg.copy(alpha = 0.35f), 0.18f to Color.Transparent, 0.6f to Color.Transparent, 1f to Bg)))
+                if (home) {
+                    // Website shading (web-sources.css): a soft dark pool behind the centered text, light edges, and the
+                    // picture melting into the page from 55 % down. Painted once into the cached layer above.
+                    Box(Modifier.fillMaxSize().drawBehind {
+                        drawRect(Brush.radialGradient(listOf(Color(0xBF090B12), Color.Transparent),
+                            center = androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.77f), radius = size.width * 0.34f))
+                    })
+                    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0x5503050A), 0.24f to Color.Transparent, 0.83f to Color.Transparent, 1f to Color(0x3D03050A))))
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Bg)))
+                } else {
+                    // Light shading only where the text sits (bottom left), the picture stays bright
+                    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Bg.copy(alpha = 0.92f), 0.38f to Bg.copy(alpha = 0.45f), 0.65f to Color.Transparent)))
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Bg.copy(alpha = 0.35f), 0.18f to Color.Transparent, 0.6f to Color.Transparent, 1f to Bg)))
+                }
             }
         }
         header(Modifier.align(Alignment.TopStart))
@@ -1225,13 +1238,23 @@ private fun Hero(
             items(links.size) { i -> CategoryTab(links[i].label, false, translate = true) { links[i].onClick() } }
         }
         Column(
-            Modifier.align(Alignment.BottomStart).padding(start = dpx(80), bottom = dpx(if (home) 52 else 42)).widthIn(max = dpx(760)),
-            verticalArrangement = Arrangement.spacedBy(dpx(10))
+            if (home) Modifier.align(Alignment.BottomCenter).padding(bottom = dpx(58)).widthIn(max = dpx(660))
+            else Modifier.align(Alignment.BottomStart).padding(start = dpx(80), bottom = dpx(42)).widthIn(max = dpx(760)),
+            verticalArrangement = Arrangement.spacedBy(dpx(10)),
+            horizontalAlignment = if (home) Alignment.CenterHorizontally else Alignment.Start
         ) {
             Crossfade(item, animationSpec = tween(if (heroFadeMs == 0) 0 else 180), label = "heroText") { c ->
                 // with IMDb and Rotten Tomatoes rating (fetched the first time, then remembered on the device)
                 val m = rememberFullMeta(c, rememberMeta(c))
-                Column(verticalArrangement = Arrangement.spacedBy(dpx(if (home) 10 else 8))) {
+                if (home) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(dpx(12))) {
+                    // Website hero: title, one meta line, two lines of description, all centered
+                    HeroTitle(c, m, 72, dpx(560), dpx(170), center = true)
+                    WebMetaLine(c, m)
+                    m?.overview?.takeIf { it.isNotBlank() }?.let {
+                        Text(raw = true, text = TitleText.short(it, 150), color = Color(0xF0FFFFFF), fontSize = spx(19), lineHeight = spx(27), maxLines = 2,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                    }
+                } else Column(verticalArrangement = Arrangement.spacedBy(dpx(8))) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(dpx(12))
@@ -1247,21 +1270,22 @@ private fun Hero(
                 }
             }
             Row(
-                Modifier.padding(top = dpx(if (home) 12 else 8)).onFocusChanged { if (it.hasFocus) onFocusTop() },
-                horizontalArrangement = Arrangement.spacedBy(dpx(16))
+                Modifier.padding(top = dpx(if (home) 14 else 8)).onFocusChanged { if (it.hasFocus) onFocusTop() },
+                horizontalArrangement = Arrangement.spacedBy(dpx(if (home) 14 else 16))
             ) {
-                val h = if (home) 52 else 46
+                val h = if (home) 50 else 46
                 // Started already: the main action is Resume, with the time left (it resumes at the saved spot)
                 val resumeE = WatchStore.entries.firstOrNull { it.itemId == item.id && !it.next && it.pos > 60_000 && it.dur > it.pos }
-                HeroButton(if (resumeE != null) "Resume  ·  " + ((resumeE.dur - resumeE.pos) / 60_000).coerceAtLeast(1) + " min left" else "Play",
-                    AIcon.Play, true, Modifier.focusRequester(ContentFocus.req), h) { onPlay(item) }
+                val playLabel = if (resumeE != null) "Resume  ·  " + ((resumeE.dur - resumeE.pos) / 60_000).coerceAtLeast(1) + " min left" else "Play"
+                if (home) WebPill(playLabel, AIcon.Play, true, Modifier.focusRequester(ContentFocus.req), h) { onPlay(item) }
+                else HeroButton(playLabel, AIcon.Play, true, Modifier.focusRequester(ContentFocus.req), h) { onPlay(item) }
                 if (home) {
                     var saved by remember(item.id, Library.isWatch(item.id)) { mutableStateOf(Library.isWatch(item.id)) }
-                    HeroButton(if (saved) "In My List" else "My List", if (saved) AIcon.Check else AIcon.Plus, false, Modifier.focusRequester(HeroFocus.second), h = h) {
+                    WebPill(if (saved) "In My List" else "My List", if (saved) AIcon.Check else AIcon.Plus, false, Modifier.focusRequester(HeroFocus.second), h = h) {
                         Library.toggleWatch(ctx, item.id)
                         saved = Library.isWatch(item.id)
                     }
-                    HeroButton("Details", AIcon.Info, false, Modifier, h = h) { onOpen(item) }
+                    WebPill("Details", null, false, Modifier, h = h) { onOpen(item) }
                 }
                 else {
                     val inList = Library.isWatch(item.id)
@@ -1269,8 +1293,27 @@ private fun Hero(
                 }
             }
         }
-        if (featured.size > 1) Row(
-            Modifier.align(Alignment.BottomEnd).padding(end = dpx(76), bottom = dpx(if (home) 56 else 46)),
+        if (home && featured.size > 1) {
+            // Website dots: small, centered at the bottom, the current one a short white bar (no per-frame fill animation)
+            Row(Modifier.align(Alignment.BottomCenter).padding(bottom = dpx(20)), horizontalArrangement = Arrangement.spacedBy(dpx(8)), verticalAlignment = Alignment.CenterVertically) {
+                featured.indices.forEach { i ->
+                    Box(Modifier.width(dpx(if (i == idx) 28 else 7)).height(dpx(7)).clip(RoundedCornerShape(50))
+                        .background(if (i == idx) Color.White else Color(0x59FFFFFF)))
+                }
+            }
+            // Three more picks stacked at the right, like the website (selecting one shows it up top)
+            Column(
+                Modifier.align(Alignment.CenterEnd).padding(end = dpx(40), top = dpx(90)).width(dpx(270)),
+                verticalArrangement = Arrangement.spacedBy(dpx(12))
+            ) {
+                for (off in 1..minOf(3, featured.size - 1)) {
+                    val j = (idx + off) % featured.size
+                    key(featured[j].id) { WebHeroPick(featured[j], Modifier.fillMaxWidth()) { idx = j } }
+                }
+            }
+        }
+        if (!home && featured.size > 1) Row(
+            Modifier.align(Alignment.BottomEnd).padding(end = dpx(76), bottom = dpx(46)),
             horizontalArrangement = Arrangement.spacedBy(dpx(8)), verticalAlignment = Alignment.CenterVertically
         ) {
             // Active dot fills up until the next change (shows when the picture changes)
