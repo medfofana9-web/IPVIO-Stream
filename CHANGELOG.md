@@ -1,5 +1,13 @@
 # Changelog
 
+## Unreleased – First-time setup for guests (13 Dec 2026)
+
+- On a guest's first sign-in: six quick screens (who they watch with, moods, favorite shows and movies with search,
+  sports, teams, subtitles and autoplay). Saved with their guest profile (`fof_onboard`), so it follows them everywhere.
+- Their Home gets rows from the answers: Family movie night or Date night, "Because you love …" for two favorites, and a
+  row per mood. Their teams are followed; one chosen sport opens Sports on it; subtitles and autoplay follow their choice.
+- The guest's profile button opens Edit my picks and Sign out.
+
 ## Unreleased – Guests on the TV with the remote (13 Dec 2026)
 
 - TV guest screens: the remote's arrows move between cards and buttons with a clear focus ring, OK opens, Back closes the
