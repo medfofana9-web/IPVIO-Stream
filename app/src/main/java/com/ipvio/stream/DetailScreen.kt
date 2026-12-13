@@ -476,14 +476,39 @@ private fun DetailScreenFull(
         }
     }
 
+    // Title page, Option A (Med, 12 Dec 2026): a tab row under the header jumps straight to a section and puts the
+    // focus in it. The positions follow the order of the items in the list below.
+    val castReq = remember { FocusRequester() }
+    val revReq = remember { FocusRequester() }
+    val simReq = remember { FocusRequester() }
+    val hasCast = credits?.cast?.isNotEmpty() == true
+    val hasCastErr = credits == null && (meta?.tmdbId ?: 0) > 0 && CreditsRepo.lastError != null
+    var secNext = if (item.kind == Kind.SERIES) 2 else 1
+    val iCast = if (hasCast) secNext++ else -1
+    if (hasCastErr) secNext++
+    val iRev = if (reviews.isNotEmpty()) secNext++ else -1
+    val iSim = if (alsoLike.isNotEmpty()) secNext++ else -1
+    fun jumpTo(idx: Int, req: FocusRequester) {
+        scope.launch {
+            listState.scrollToItem(idx)
+            // The section may only be there after a frame or two
+            for (k in 0 until 12) {
+                withFrameNanos { }
+                if (runCatching { req.requestFocus() }.getOrDefault(false)) break
+                delay(30)
+            }
+        }
+    }
+
     Box(Modifier.fillMaxSize().background(Bg)) {
         // Round 15: layout like the big picture of the home screen (image on the right, faded into the background at the left and bottom)
         // Picture, gradients and mood glow in one cached layer: painted once, not on every frame while the page scrolls
         // Same as the Mac app: the picture is a rounded card at the top of the page (it scrolls with the page), no glow
         LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(start = dpx(28), end = dpx(28), top = dpx(18), bottom = 36.dp)) {
             item {
+                Column {
                 Box(
-                    Modifier.fillMaxWidth().heightIn(min = dpx(if (embedded) 420 else 640))
+                    Modifier.fillMaxWidth().heightIn(min = dpx(if (embedded) 420 else if (LmLook.ON) 540 else 640))
                         .onPreviewKeyEvent { ev ->
                             if (ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionUp) {
                                 if (onTopUp != null) {
@@ -528,8 +553,17 @@ private fun DetailScreenFull(
                         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xD9000000), 0.4f to Color(0x66000000), 0.65f to Color.Transparent)))
                         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to if (embedded) Color(0xD9000000) else Bg)))
                     }
-                    Column(Modifier.align(if (embedded && !showActions) Alignment.TopStart else Alignment.BottomStart).widthIn(max = dpx(1030))
-                        .padding(start = dpx(52), top = dpx(40), bottom = dpx(46)), verticalArrangement = Arrangement.spacedBy(dpx(12))) {
+                    Row(Modifier.align(if (embedded && !showActions) Alignment.TopStart else Alignment.BottomStart)
+                        .padding(start = dpx(52), top = dpx(40), bottom = dpx(if (LmLook.ON) 28 else 46)),
+                        horizontalArrangement = Arrangement.spacedBy(dpx(36)), verticalAlignment = Alignment.Bottom) {
+                    // Option A: the poster stands beside the title (movies and shows on the full page only)
+                    val posterUrl = meta?.poster?.let { cardPoster(it) } ?: item.logo
+                    if (LmLook.ON && showActions && !embedded && posterUrl != null && (item.kind == Kind.MOVIE || item.kind == Kind.SERIES)) {
+                        val ps = RoundedCornerShape(dpx(10))
+                        AsyncImage(posterUrl, null, Modifier.width(dpx(210)).aspectRatio(2f / 3f).clip(ps).border(1.dp, Color(0x1FFFFFFF), ps), contentScale = ContentScale.Crop)
+                    }
+                    Column(Modifier.widthIn(max = dpx(1030)), verticalArrangement = Arrangement.spacedBy(dpx(12))) {
+                        if (LmLook.ON && (item.kind == Kind.MOVIE || item.kind == Kind.SERIES)) Kicker(if (item.kind == Kind.SERIES) "SERIES" else "MOVIE")
                         // Cinematic detail identity stays consistent with Home, Player and Sports.
                         // Netflix-style: the official title logo when there is one, otherwise the title in large type
                         HeroTitle(item, meta, 84, dpx(620), dpx(170))
@@ -750,6 +784,18 @@ private fun DetailScreenFull(
                         }
                         }
                     }
+                    }
+                }
+                // Tab row: one press to each section
+                if (LmLook.ON && showActions && !embedded) {
+                    Row(Modifier.padding(start = dpx(46), top = dpx(4)), horizontalArrangement = Arrangement.spacedBy(dpx(26))) {
+                        if (item.kind == Kind.SERIES) DetailTab("Episodes") { jumpTo(EP_PANE, seasonReq) }
+                        if (iCast >= 0) DetailTab("Cast") { jumpTo(iCast, castReq) }
+                        if (iRev >= 0) DetailTab("Reviews") { jumpTo(iRev, revReq) }
+                        if (iSim >= 0) DetailTab("More like this") { jumpTo(iSim, simReq) }
+                    }
+                    Box(Modifier.fillMaxWidth().height(1.dp).background(Color(0x1AFFFFFF)))
+                }
                 }
             }
             if (item.kind == Kind.SERIES) item(key = "eppane") {
@@ -757,8 +803,9 @@ private fun DetailScreenFull(
                 // episode cards, and one panel below with the focused episode's details. Card sizes never change; only the
                 // panel's text follows the focus. Left/Right stay in a row; Up: episodes → seasons → Play; Down: seasons →
                 // episodes → full synopsis (when cut) → Cast, Ratings, Trailer.
-                val cardW = dpx(360)
-                val cardH = dpx(202)
+                // Option A: bigger episode cards (were 360 x 202)
+                val cardW = dpx(if (LmLook.ON) 420 else 360)
+                val cardH = dpx(if (LmLook.ON) 236 else 202)
                 var seasonDwell by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
                 var seasonGrid by remember(item.id) { mutableStateOf(false) }
                 var synopsisOf by remember(item.id) { mutableStateOf<Episode?>(null) }
@@ -912,13 +959,13 @@ private fun DetailScreenFull(
                 }
             }
             credits?.let { c ->
-                if (c.cast.isNotEmpty()) item(key = "cast") { CastRow(c.cast, castState, if (memKey?.startsWith("c:") == true) memKey.drop(2).toIntOrNull() else null, restoreReq) { p -> DetailFocus.last[item.id] = "c:" + p.id; onPerson(PersonRef(p.id, p.name, p.photo, item.id)) } }
+                if (c.cast.isNotEmpty()) item(key = "cast") { Box(Modifier.focusRequester(castReq)) { CastRow(c.cast, castState, if (memKey?.startsWith("c:") == true) memKey.drop(2).toIntOrNull() else null, restoreReq) { p -> DetailFocus.last[item.id] = "c:" + p.id; onPerson(PersonRef(p.id, p.name, p.photo, item.id)) } } }
             }
             if (credits == null && (meta?.tmdbId ?: 0) > 0 && CreditsRepo.lastError != null) item(key = "cerr") {
                 Text("Cast unavailable: ${CreditsRepo.lastError}", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 24.dp))
             }
-            if (reviews.isNotEmpty()) item(key = "reviews") { ReviewsRow(reviews) }
-            if (alsoLike.isNotEmpty()) item(key = "similar") { SimilarRow("You Might Also Like", alsoLike, simState, if (memKey?.startsWith("s:") == true) memKey.drop(2) else null, restoreReq) { i -> DetailFocus.last[item.id] = "s:" + i.id; onOpenItem(i) } }
+            if (reviews.isNotEmpty()) item(key = "reviews") { Box(Modifier.focusRequester(revReq)) { ReviewsRow(reviews) } }
+            if (alsoLike.isNotEmpty()) item(key = "similar") { Box(Modifier.focusRequester(simReq)) { SimilarRow("You Might Also Like", alsoLike, simState, if (memKey?.startsWith("s:") == true) memKey.drop(2) else null, restoreReq) { i -> DetailFocus.last[item.id] = "s:" + i.id; onOpenItem(i) } } }
             if (MetaRepo.enabled()) item {
                 Text("This product uses the TMDB API but is not endorsed or certified by TMDB.",
                     color = Muted, fontSize = 13.sp, modifier = Modifier.padding(top = 32.dp))
@@ -1071,10 +1118,25 @@ private fun EpisodeCard(ep: Episode, em: EpMeta?, prog: ResumeLogic.EpPos?, w: a
                 fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
             if (prog?.done == true) AppIcon(AIcon.Check, Color(0xFF46D369), size = dpx(16))
         }
+        if (LmLook.ON) LmChip("E" + ep.num, Modifier.align(Alignment.TopStart).padding(dpx(8)))
         val frac = if (prog?.done == true) 1f else prog?.fraction ?: 0f
         if (frac > 0.02f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(dpx(4)).background(Color(0x40FFFFFF))) {
             Box(Modifier.fillMaxWidth(frac).fillMaxHeight().background(Color(0xFFE50914)))
         }
+    }
+}
+
+/** Tab of the title page's tab row: grey text, white with a red line under it while it has the remote focus. */
+@Composable
+private fun DetailTab(text: String, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    Column(
+        Modifier.onFocusChanged { f = it.isFocused }.clickable(onClick = onClick).padding(horizontal = dpx(6), vertical = dpx(10)),
+        horizontalAlignment = Alignment.CenterHorizontally
+    ) {
+        Text(raw = true, text = text, color = if (f) Color.White else Color(0xFF9A9A9A), fontSize = spx(18),
+            fontWeight = if (f) FontWeight.Bold else FontWeight.SemiBold, maxLines = 1)
+        Box(Modifier.padding(top = dpx(8)).width(dpx(44)).height(dpx(3)).background(if (f) LmRed else Color.Transparent))
     }
 }
 
