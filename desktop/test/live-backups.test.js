@@ -30,3 +30,18 @@ assert.ok(src.includes('await sportsBiteFor(g)'));
   assert.equal((await api.liveBackups(game)).length,0);
   console.log('Live backup and movie fallback checks passed');
 })().catch(e=>{console.error(e);process.exitCode=1});
+
+const main = fs.readFileSync(__dirname+'/../main.js','utf8');
+const opens=[];
+let popup, navigate;
+vm.runInNewContext(main.slice(main.indexOf('  win.webContents.setWindowOpenHandler'), main.indexOf('  // A downloaded version')), {
+  win:{webContents:{setWindowOpenHandler:fn=>popup=fn,on:(_,fn)=>navigate=fn}},
+  shell:{openExternal:url=>opens.push(url)},safeWebUrl:url=>url,loadedDir:null
+});
+assert.equal(popup({url:'https://example.org/player'}).action,'deny');
+let blocked=false;
+navigate({preventDefault(){blocked=true}},'https://example.org/redirect');
+assert.ok(blocked);
+assert.equal(opens.length,0);
+popup({url:'https://calendar.google.com/calendar/render?action=TEMPLATE'});
+assert.equal(opens.length,1);
