@@ -16,6 +16,13 @@ import androidx.compose.ui.viewinterop.AndroidView
 
 private const val FAMILY_URL = "https://fof-family-sports.reliablechinchilla10.chatgpt.site/"
 
+// The UI test jobs install a separate 9.9.9-test binary on a clean emulator.
+// They can open the local sample playlist without ever granting an account session.
+internal fun sampleLibrary(c: android.content.Context): Boolean =
+    BuildConfig.VERSION_NAME == "9.9.9-test" &&
+        PlaylistStore.savedUrl(c) == "http://10.0.2.2:8000/test.m3u" &&
+        !FofAccount.signedIn && !FofAccount.needsVerification
+
 /** The personal app is never composed while resolving a cached login or viewing the guest site. */
 @Composable
 fun HouseholdGate(pick: Boolean) {
@@ -23,6 +30,7 @@ fun HouseholdGate(pick: Boolean) {
     val owner = FofAccount.signedInState
     var checking by remember { mutableStateOf(FofAccount.needsVerification) }
     var retry by remember { mutableStateOf(false) }
+    var sample by remember { mutableStateOf(sampleLibrary(context) && SignInGate.skipped(context)) }
     var guest by remember { mutableStateOf(false) }
     LaunchedEffect(checking) {
         if (checking) {
@@ -36,6 +44,7 @@ fun HouseholdGate(pick: Boolean) {
         onDispose { RemoteHub.stop() }
     }
     when {
+        sample && sampleLibrary(context) -> App(pick)
         guest -> FamilyViewer { guest = false }
         owner -> App(pick)
         checking -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { FofLogo(96.dp, 64.sp) }
@@ -43,7 +52,12 @@ fun HouseholdGate(pick: Boolean) {
             PillButton("Reconnect to verify account", light = true, raw = true) { checking = true }
             PillButton("Sign out", raw = true) { FofAccount.signOut(context); retry = false }
         }
-        else -> FofSignInScreen(onSkip = { guest = true })
+        else -> FofSignInScreen(onSkip = {
+            if (sampleLibrary(context)) {
+                SignInGate.skip(context, true)
+                sample = true
+            } else guest = true
+        })
     }
 }
 
