@@ -13,3 +13,4 @@ assert.equal(ctx.openSubtitleHash(131072,bytes,bytes),'0000000000020000');
 bytes[0]=1; assert.equal(ctx.openSubtitleHash(131072,bytes,bytes),'0000000000020002');
 assert.equal(ctx.openSubtitleHash(1,bytes,bytes),null);
 assert.ok(ctx.subtitleRank({m:'h'},'')>ctx.subtitleRank({subtitleFileName:'test release'},'test release'));
+assert.equal(ctx.parseSubtitleCues('WEBVTT\n\n00:01.000 --> 00:04.000\nHello')[0].start,1000);

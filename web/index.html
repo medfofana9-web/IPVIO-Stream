@@ -138,11 +138,19 @@ async function auth(path, body) {
   if (!r.ok) throw new Error(j.error_description || j.msg || j.message || ("Error " + r.status));
   return j;
 }
-function keep(j) { S = { a: j.access_token, r: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000, email: j.user?.email, uid: j.user?.id }; saveS(); }
+async function ownerIdentity(user) {
+  if (!user?.id || !user.email_confirmed_at || !user.email) return false;
+  const bytes = new TextEncoder().encode(user.email.trim().toLowerCase());
+  const hash = await crypto.subtle.digest('SHA-256', bytes);
+  return Array.from(new Uint8Array(hash), n => n.toString(16).padStart(2, '0')).join('') === 'bf4c92a18f28137597584034194d02a9fcdf63417a08b209fbf03aced64e79f3';
+}
+async function keep(j) {
+  if (!await ownerIdentity(j.user)) throw Error("Use Guest access with your invited email.");
+  S = { a: j.access_token, r: j.refresh_token, exp: Date.now() + (j.expires_in || 3600) * 1000, email: j.user?.email, uid: j.user?.id }; saveS(); }
 async function token() {
   if (!S) throw new Error("signed out");
   if (Date.now() > S.exp - 60000) {
-    try { keep(await auth("token?grant_type=refresh_token", { refresh_token: S.r })); }
+    try { await keep(await auth("token?grant_type=refresh_token", { refresh_token: S.r })); }
     catch (e) { S = null; saveS(); render(); throw e; }
   }
   return S.a;
@@ -200,11 +208,11 @@ function signInView() {
     <label class="field"><span>Email</span><input type="email" id="em" autocomplete="username"></label>
     <label class="field"><span>Password</span><input type="password" id="pw" autocomplete="current-password"></label>
     <div class="err" id="er"></div>
-    <button class="btn pri" style="width:100%" id="go">Sign in</button></div>`;
+    <button class="btn pri" style="width:100%" id="go">Sign in</button><a class="btn" rel="noreferrer" href="https://fof-family-sports.reliablechinchilla10.chatgpt.site/">Guest access</a></div>`;
   const doIt = async () => {
     $("#er").textContent = ""; $("#go").disabled = true;
     try {
-      keep(await auth("token?grant_type=password", { email: $("#em").value.trim(), password: $("#pw").value }));
+      await keep(await auth("token?grant_type=password", { email: $("#em").value.trim(), password: $("#pw").value }));
       await rpc("fof_register_device", { p_id: devId, p_name: "Website", p_kind: "Web browser", p_version: "web-1" }).catch(() => {});
       state.view = "home"; await loadProfiles(); render();
     } catch (e) { $("#er").textContent = /invalid/i.test(e.message) ? "Wrong email or password." : e.message; }
@@ -535,7 +543,7 @@ function reauth() {
     const m = modal(`<h2>Confirm it's you</h2><p class="note">Enter your account password.</p><label class="field" style="margin-top:14px"><input type="password" id="rp" autocomplete="current-password"></label><div class="err" id="re"></div><button class="btn pri" id="ok">Confirm</button>`);
     m.querySelector("#rp").focus();
     m.querySelector("#ok").onclick = async () => {
-      try { keep(await auth("token?grant_type=password", { email: S.email, password: m.querySelector("#rp").value })); m.remove(); res(true); }
+      try { await keep(await auth("token?grant_type=password", { email: S.email, password: m.querySelector("#rp").value })); m.remove(); res(true); }
       catch { m.querySelector("#re").textContent = "Wrong password."; }
     };
   });
@@ -558,8 +566,17 @@ async function accountView() {
 }
 async function revoke(id) { if (!confirm("Sign this TV out of the account?")) return; await rpc("fof_revoke_device", { p_id: id }); toast("Signed out. That TV asks to sign in again."); accountView(); }
 
-render();
-if (S) loadProfiles().then(render).catch(() => {});
+async function bootAccount() {
+  if (S) {
+    try {
+      const user = await api("GET", "/auth/v1/user");
+      if (!await ownerIdentity(user)) { S = null; saveS(); }
+      else { S.uid=user.id; S.email=user.email; await loadProfiles(); }
+    } catch { S = null; toast("Please sign in again."); }
+  }
+  render();
+}
+bootAccount();
 </script>
 </body>
 </html>

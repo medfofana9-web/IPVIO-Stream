@@ -196,7 +196,30 @@ function createWindow() {
   win.webContents.setWindowOpenHandler(({ url }) => { const safe = safeWebUrl(url); if(safe) shell.openExternal(safe); return { action: 'deny' }; });
   win.webContents.on('will-navigate', (e, url) => {
     if (loadedDir && url === pathToFileURL(path.join(loadedDir, 'index.html')).href) return;
-    e.preventDefault(); const safe = safeWebUrl(url); if(safe) shell.openExternal(safe);
+    e.preventDefault();
+    if (url === 'https://fof-family-sports.reliablechinchilla10.chatgpt.site/') {
+      // A fresh, in-memory partition and no preload or owner IPC.
+      const guest = new BrowserWindow({parent: win, width: 1200, height: 800,
+        backgroundColor: '#090a10', title: 'FOF TV · Guest',
+        webPreferences: {partition: 'guest-' + require('crypto').randomUUID(),
+          sandbox: true, webSecurity: true, nodeIntegration: false, contextIsolation: true}});
+      guest.webContents.session.setPermissionRequestHandler((_wc, _permission, respond) => respond(false));
+      guest.webContents.session.on('will-download', event => event.preventDefault());
+      guest.webContents.setWindowOpenHandler(() => ({action:'deny'}));
+      const allow = (event, target) => {
+        const destination = new URL(target);
+        if (destination.protocol !== 'https:' || ![new URL(url).host, 'chatgpt.com', 'auth.openai.com',
+          'auth0.openai.com', 'accounts.google.com', 'appleid.apple.com', 'login.live.com',
+          'login.microsoftonline.com'].includes(destination.host)) event.preventDefault();
+      };
+      guest.webContents.on('will-navigate', allow);
+      guest.webContents.on('will-redirect', (event, target, _inPlace, mainFrame) => {
+        if (mainFrame) allow(event, target);
+      });
+      guest.loadURL(url).catch(() => { if (!guest.isDestroyed()) guest.close(); shell.openExternal(url); });
+      return;
+    }
+    const safe = safeWebUrl(url); if(safe) shell.openExternal(safe);
   });
   // A downloaded version that fails to load falls back to the one inside the app
   function rollbackRenderer() {

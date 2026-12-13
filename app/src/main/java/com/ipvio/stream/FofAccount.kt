@@ -53,7 +53,7 @@ object FofAccount {
         private set
 
     /** After switching profile: the TV's sign-in stays (kept for callers from before one account per household). */
-    fun reload(c: Context) { init(c); signedInState = session != null }
+    fun reload(c: Context) { init(c); signedInState = signedIn }
 
     /** Takes over a sign-in from the per-profile stores once: the family owner's, else the main profile's, else any. */
     private fun migrateDevice(c: Context) {
@@ -79,16 +79,50 @@ object FofAccount {
         migrateDevice(c)
         val enc = prefs(c).getString("s", null) ?: return
         val raw = Secrets.decrypt(enc) ?: return
-        session = AccountLogic.readSession(raw)
+        session = AccountLogic.readSession(raw)?.takeIf { ownerMail(it.email) } ?: return
         email = session?.email
         prefs(c).getString("m", null)?.let { member = AccountLogic.readMember(it) }
-        signedInState = session != null
+        signedInState = signedIn
     }
 
-    val signedIn: Boolean get() = session != null
+    private fun ownerMail(mail: String): Boolean {
+        val bytes = java.security.MessageDigest.getInstance("SHA-256").digest(mail.trim().lowercase(java.util.Locale.ROOT).toByteArray())
+        return bytes.joinToString("") { "%02x".format(it) } == "bf4c92a18f28137597584034194d02a9fcdf63417a08b209fbf03aced64e79f3"
+    }
+    private const val guestMessage = "Choose Guest access on the welcome screen with your invited email."
+    @Volatile private var verified: Session? = null
+    val signedIn: Boolean get() = verified != null && verified === session
+    val needsVerification: Boolean get() = session != null && !signedIn
+    private fun matches(user: JSONObject, s: Session) =
+        s.userId.isNotBlank() && s.userId == user.optString("id") && ownerMail(s.email) &&
+            ownerMail(user.optString("email")) && !user.isNull("email_confirmed_at") && user.optString("email_confirmed_at").isNotBlank()
 
-    private fun save(c: Context, s: Session?) {
-        session = s; email = s?.email; signedInState = s != null
+    private fun validResponse(body: String, s: Session) =
+        JSONObject(body).optJSONObject("user")?.let { matches(it, s) } == true
+
+    suspend fun verifySaved(c: Context): Boolean = withContext(Dispatchers.IO) {
+        runCatching {
+            val old = session ?: return@runCatching false
+            val access = token(c, restoring = true) ?: return@runCatching false
+            if (signedIn) return@runCatching true
+            val (code, body) = call("GET", "/auth/v1/user", null, access)
+            synchronized(this@FofAccount) {
+                if (session !== old) return@synchronized signedIn
+                if (code == 401 || code == 403 || (code == 200 && !matches(JSONObject(body), old))) {
+                    save(c, null)
+                    saveMember(c, null)
+                } else if (code == 200) {
+                    verified = old
+                    signedInState = true
+                }
+                signedIn
+            }
+        }.getOrDefault(false)
+    }
+
+
+    @Synchronized private fun save(c: Context, s: Session?) {
+        verified = s; session = s; email = s?.email; signedInState = s != null
         prefs(c).edit().apply {
             if (s == null) { remove("s"); remove("m") } else Secrets.encrypt(AccountLogic.writeSession(s))?.let { putString("s", it) }
         }.apply()
@@ -114,13 +148,19 @@ object FofAccount {
      * refresh (signed out on another device, password changed): this TV signs out.
      */
     @Synchronized
-    private fun token(c: Context): String? {
+    private fun token(c: Context, restoring: Boolean = false): String? {
+        if (!restoring && !signedIn) return null
         val s = session ?: return null
         if (System.currentTimeMillis() / 1000 < s.expiresAt - 120) return s.access
         val (code, body) = call("POST", "/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", s.refresh).toString(), null)
         if (code in 400..403) { android.os.Handler(android.os.Looper.getMainLooper()).post { signOut(c, revoked = true) }; return null }
         if (code !in 200..299) return null
         val n = AccountLogic.sessionFrom(body) ?: return null
+        if (!validResponse(body, n) || n.userId != s.userId) {
+            save(c, null)
+            saveMember(c, null)
+            return null
+        }
         save(c, n)
         return n.access
     }
@@ -134,10 +174,12 @@ object FofAccount {
     /** Create the account (or sign in if it exists with the same password). Null = ok, else a readable error. */
     suspend fun signUpOrIn(c: Context, mail: String, password: String, create: Boolean): String? = withContext(Dispatchers.IO) {
         runCatching {
+            if (!ownerMail(mail)) return@runCatching guestMessage
             val body = JSONObject().put("email", mail.trim()).put("password", password).toString()
             val (code, res) = if (create) call("POST", "/auth/v1/signup", body, null) else call("POST", "/auth/v1/token?grant_type=password", body, null)
             if (code !in 200..299) return@runCatching err(res, if (create) "Could not create the account." else "Email or password is not right.")
             val s = AccountLogic.sessionFrom(res) ?: return@runCatching "Account created – sign in with it now."
+            if (!validResponse(res, s)) return@runCatching guestMessage
             save(c, s)
             // The whole TV is now on this account: profiles, addons and everyone's progress come from it
             refreshMember(c)
@@ -176,6 +218,7 @@ object FofAccount {
             val (code, res) = call("POST", "/auth/v1/token?grant_type=password", JSONObject().put("email", mail).put("password", password).toString(), null)
             if (code !in 200..299) return@runCatching "That is not the account password."
             val s = AccountLogic.sessionFrom(res) ?: return@runCatching "That did not work."
+            if (!validResponse(res, s)) return@runCatching guestMessage
             save(c, s)
             if (old != null) runCatching { call("POST", "/auth/v1/logout?scope=local", null, old.access) }
             devicePrefs(c).edit().remove("reg_at").apply()
@@ -315,6 +358,7 @@ object FofAccount {
             val (code, res) = call("POST", "/auth/v1/verify", body, null)
             if (code !in 200..299) return@runCatching "That code is not right or has expired. Ask for a new one."
             val s = AccountLogic.sessionFrom(res) ?: return@runCatching "That code is not right or has expired. Ask for a new one."
+            if (!validResponse(res, s)) return@runCatching guestMessage
             save(c, s)
             changePassword(c, password)?.let { return@runCatching it }
             refreshMember(c)

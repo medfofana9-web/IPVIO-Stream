@@ -1,0 +1,86 @@
+package com.ipvio.stream
+
+import android.content.Intent
+import android.net.Uri
+import android.webkit.WebView
+import android.webkit.WebViewClient
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+
+private const val FAMILY_URL = "https://fof-family-sports.reliablechinchilla10.chatgpt.site/"
+
+/** The personal app is never composed while resolving a cached login or viewing the guest site. */
+@Composable
+fun HouseholdGate(pick: Boolean) {
+    val context = LocalContext.current
+    val owner = FofAccount.signedInState
+    var checking by remember { mutableStateOf(FofAccount.needsVerification) }
+    var retry by remember { mutableStateOf(false) }
+    var guest by remember { mutableStateOf(false) }
+    LaunchedEffect(checking) {
+        if (checking) {
+            FofAccount.verifySaved(context)
+            retry = FofAccount.needsVerification
+            checking = false
+        }
+    }
+    DisposableEffect(owner, guest) {
+        if (owner && !guest) RemoteHub.start(context) else RemoteHub.stop()
+        onDispose { RemoteHub.stop() }
+    }
+    when {
+        guest -> FamilyViewer { guest = false }
+        owner -> App(pick)
+        checking -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { FofLogo(96.dp, 64.sp) }
+        retry -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
+            PillButton("Reconnect to verify account", light = true, raw = true) { checking = true }
+            PillButton("Sign out", raw = true) { FofAccount.signOut(context); retry = false }
+        }
+        else -> FofSignInScreen(onSkip = { guest = true })
+    }
+}
+
+@Suppress("SetJavaScriptEnabled")
+@Composable
+private fun FamilyViewer(exit: () -> Unit) {
+    val context = LocalContext.current
+    val viewer = remember {
+        runCatching {
+            WebView(context).apply {
+                settings.allowFileAccess = false
+                settings.allowContentAccess = false
+                settings.javaScriptEnabled = true
+                settings.domStorageEnabled = true
+                settings.setSupportMultipleWindows(true)
+                webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(view: WebView, request: android.webkit.WebResourceRequest): Boolean {
+                        val uri = request.url
+                        if (uri.scheme != "https") return true
+                        if (!request.isForMainFrame) return false
+                        return uri.host !in setOf(Uri.parse(FAMILY_URL).host, "chatgpt.com", "auth.openai.com", "auth0.openai.com", "accounts.google.com", "appleid.apple.com", "login.live.com", "login.microsoftonline.com")
+                    }
+                }
+                loadUrl(FAMILY_URL)
+            }
+        }.getOrNull()
+    }
+    BackHandler { if (viewer?.canGoBack() == true) viewer.goBack() else exit() }
+    DisposableEffect(viewer) { onDispose { viewer?.stopLoading(); viewer?.destroy() } }
+    Column(Modifier.fillMaxSize()) {
+        Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+            PillButton("Back to sign-in", raw = true) { exit() }
+            PillButton("Open in browser", raw = true) {
+                runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(FAMILY_URL))) }
+                    .onFailure { android.widget.Toast.makeText(context, "A web browser is required on this TV.", android.widget.Toast.LENGTH_LONG).show() }
+            }
+        }
+        if (viewer != null) AndroidView(factory = { viewer }, modifier = Modifier.fillMaxSize())
+    }
+}

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased – Verified household and guest access
+
+- Mac and Android TV check the confirmed account before opening saved profiles. Guests use the private family site with separate invitations.
+- Apply docs/supabase/guest_access.sql after the account and household schemas to restrict legacy playlist reads and private account functions.
+
+## Unreleased – FOF TV Web
+
+- Added a standalone browser build with centered artwork, a preview selector, search and per-profile playback settings.
+- Added optional sandboxed players, event-based progress and prepared captions. See web/WATCH.md.
+
 ## Unreleased – Home rows ready before you reach them (12 Dec 2026)
 
 - TV: catalog rows further down Home are fetched one at a time shortly after Home is up (only lists not cached yet), so
