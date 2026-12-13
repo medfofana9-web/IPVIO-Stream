@@ -87,3 +87,36 @@ timer();assert.equal(resting,true);
 wake.onpointerenter({pointerType:'mouse'});assert.equal(resting,false);
 menu.open=true;timer();assert.equal(resting,false);
 console.log('Player overlay actions, auto-hide, pointer reveal and menu checks passed');
+
+const testUI=()=>{
+  const nodes=new Map(), commands=[];
+  function node(k){
+    if(!nodes.has(k))nodes.set(k,{
+      classList:{add(){},remove(){},toggle(){}},style:{setProperty(){}},
+      setAttribute(){},addEventListener(){},append(){},insertBefore(){},
+      querySelector:node,click(){this.onclick()}
+    });
+    return nodes.get(k);
+  }
+  const box=node('box'), f=node('iframe'), a={box,position:1160};
+  f.contentWindow={postMessage:(msg,origin)=>commands.push([msg.command,...msg.args,origin])};
+  let restored=false;
+  const app={document:{createElement:node,addEventListener(){},removeEventListener(){}},
+    fmt:String,setTimeout(){},clearTimeout(){},players:{CineSrc:'https://cinesrc.st'},active:a};
+  vm.runInNewContext(web.slice(web.indexOf('  function cinema('),web.indexOf('  let active;')),app);
+  const event=app.cinema(a,f,{title:'Example',req:{type:'movie'}},()=>restored=true);
+  const click=key=>node('[data-action="'+key+'"]').click();
+  event('play',{}); event('timeupdate',{currentTime:1160,duration:3670});
+  click('toggle');click('forward');click('rewind');click('tracks');
+  assert.deepEqual(commands,[['pause','https://cinesrc.st'],['seek',1170,'https://cinesrc.st'],['seek',1150,'https://cinesrc.st']]);
+  assert.ok(restored);
+  assert.equal(node('.cinemaSeek').value,1150);
+  app.active=null;click('toggle');assert.equal(commands.length,3);
+  const embedded=new URL(env.ws.link('CineSrc',{...episode,fofCinema:true},42));
+  assert.equal(embedded.searchParams.get('controls'),'false');
+  assert.equal(embedded.searchParams.get('color'),'#f51c38');
+  assert.equal(embedded.searchParams.get('t'),'1160');
+  assert.equal(new URL(env.ws.link('CineSrc',episode,42)).searchParams.has('controls'),false);
+  console.log('Cinema commands, seek, original control fallback, resume and stale player checks passed');
+};
+testUI();

@@ -29,6 +29,11 @@ const WebSources = (() => {
     // FOF TV already selected the saved position. A second prompt looks like a stalled stream.
     if (cine) {
       url.searchParams.set('prioritize','true');
+      url.searchParams.set('color','#f51c38');
+      if(req.fofCinema){
+        url.searchParams.set('controls','false');
+        url.searchParams.set('autonext','false');
+      }
       if (req.start>0) url.searchParams.set('continueprompt','false');
     }
     if (req.start>0 && name!=='Videasy') url.searchParams.set(cine?'t':'startAt',Math.floor(req.start/1000));
@@ -79,11 +84,154 @@ const WebSources = (() => {
     const ms=n=>stats()[n]?.ms||99999;
     return names.sort((a,b)=>priority(a)-priority(b)||(Math.round(rating(b)*10)-Math.round(rating(a)*10))||(ms(a)-ms(b))).map(n=>({webPlayer:n,tmdb:id,addonName:n,file:'External player · provider captions',url:link(n,req,id)})).filter(s=>s.url);
   }
+  // Use CineSrc's documented message interface. Keep the original controls
+  // available for track selection, casting and browsers without player events.
+  function cinema(a, frame, item, restore) {
+    const box=a.box, head=box.querySelector('header'), menu=head.querySelector('details');
+    const origin=players.CineSrc;
+    const send=(command,...args)=>{
+      if(active===a) frame.contentWindow?.postMessage({type:'cinesrc:command',command,args},origin);
+    };
+    const icon=(path)=>'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="'+path+'"/></svg>';
+    const btn=(key,label,content)=>'<button type="button" data-action="'+key+'" aria-label="'+label+'" title="'+label+'">'+content+'</button>';
+    const title=document.createElement('div');
+    title.className='cinemaTitle';
+    title.innerHTML='<strong></strong><span></span>';
+    title.querySelector('strong').textContent=item.title;
+    head.insertBefore(title,menu);
+    const overlay=document.createElement('div');
+    overlay.className='cinemaUI';
+    overlay.innerHTML='<div class="cinemaSurface"></div><div class="cinemaFoot">'+
+      '<input class="cinemaSeek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Seek" disabled>'+
+      '<div class="cinemaRow">'+
+      btn('toggle','Play',icon('M6 4 20 12 6 20Z'))+
+      btn('rewind','Back 10 seconds','<i class="ic-back10"></i>')+
+      btn('forward','Forward 10 seconds','<i class="ic-fwd10"></i>')+
+      btn('sound','Mute',icon('M3 9H7L12 5V19L7 15H3Z M16 8Q20 12 16 16 M19 5Q26 12 19 19'))+
+      '<input class="cinemaVolume" aria-label="Volume" type="range" min="0" max="1" step=".05" value="1">'+
+      '<time>0:00</time><div class="grow"></div>'+
+      btn('next','Next episode',icon('M5 4 17 12 5 20Z M20 4V20'))+
+      btn('tracks','Subtitles and original player controls','<span>CC</span>')+
+      btn('settings','Playback settings',icon('M2 7H6M10 7H22M2 17H14M18 17H22M10 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0'))+
+      btn('full','Fullscreen',icon('M9 3H3V9M15 3H21V9M21 15V21H15M9 21H3V15'))+
+      '</div></div><div class="cinemaSettings" hidden><label>Speed <select aria-label="Playback speed">'+
+      [0.75,1,1.25,1.5,2].map(v=>'<option value="'+v+'" '+(v===1?'selected':'')+'>'+v+'×</option>').join('')+
+      '</select></label>'+btn('original','Original player controls','Original player controls')+'</div>';
+    box.classList.add('cinema');
+    box.append(overlay);
+    const q=s=>overlay.querySelector(s), control=k=>q('[data-action="'+k+'"]');
+    const slider=q('.cinemaSeek'), surface=q('.cinemaSurface'), settings=q('.cinemaSettings'), volume=q('.cinemaVolume');
+    const toggle=control('toggle'), sound=control('sound'), next=control('next');
+    next.hidden=true;
+    let paused=true, muted=false, duration=0, dragging=false, timer, prev=-1;
+    const announce=(b,label)=>{b.title=label;b.setAttribute('aria-label',label);};
+    function show(){
+      clearTimeout(timer);
+      box.classList.remove('quiet');
+      timer=setTimeout(()=>{
+        if(!paused && !menu.open && settings.hidden && !dragging && !box.querySelector('button:focus-visible,summary:focus-visible,input:focus-visible'))box.classList.add('quiet');
+      },3000);
+    }
+    function state(value){
+      paused=value;
+      announce(toggle,paused?'Play':'Pause');
+      toggle.innerHTML=paused?icon('M6 4 20 12 6 20Z'):icon('M8 5V19 M16 5V19');
+      show();
+    }
+    function draw(position){
+      if(!duration)return;
+      slider.disabled=false;
+      slider.max=duration;
+      slider.value=position;
+      slider.style.setProperty('--played',Math.min(100,position/duration*100)+'%');
+      q('time').textContent=fmt(position)+' / '+fmt(duration);
+      slider.setAttribute('aria-valuetext',q('time').textContent);
+    }
+    const seek=pos=>{
+      if(!duration)return;
+      const to=Math.max(0,Math.min(duration,pos));
+      send('seek',to);draw(to);show();
+    };
+    const closeMenus=()=>{settings.hidden=true;menu.open=false;show();};
+    toggle.onclick=()=>{send(paused?'play':'pause');show();};
+    control('rewind').onclick=()=>seek(a.position-10);
+    control('forward').onclick=()=>seek(a.position+10);
+    sound.onclick=()=>send('setMuted',!muted);
+    volume.oninput=()=>{send('setMuted',false);send('setVolume',+volume.value);};
+    slider.oninput=()=>{dragging=true;draw(+slider.value);};
+    slider.onchange=()=>{dragging=false;seek(+slider.value);};
+    slider.onpointercancel=()=>{dragging=false;show();};
+    slider.onblur=()=>{dragging=false;show();};
+    control('full').onclick=async()=>{
+      try{
+        if(document.fullscreenElement)await document.exitFullscreen();
+        else await $('#player').requestFullscreen();
+      }catch{toast('Fullscreen is available in the original player controls.');}
+    };
+    control('settings').onclick=()=>{menu.open=false;settings.hidden=!settings.hidden;show();};
+    control('tracks').onclick=control('original').onclick=restore;
+    q('select').onchange=e=>{send('setPlaybackRate',+e.target.value);closeMenus();};
+    surface.onclick=()=>{
+      if(box.classList.contains('quiet')||menu.open||!settings.hidden)return closeMenus();
+      toggle.click();
+    };
+    surface.ondblclick=()=>control('full').click();
+    box.addEventListener('pointermove',e=>{if(e.pointerType==='mouse')show();});
+    box.addEventListener('focusin',show);
+    box.addEventListener('focusout',show);
+    menu.addEventListener('toggle',()=>{settings.hidden=true;show();});
+    const keys=e=>{
+      if(active!==a || document.querySelector('.sheet-bg') || e.target.matches('input,select'))return;
+      if(e.key==='Escape'&&(menu.open||!settings.hidden||document.fullscreenElement)){
+        closeMenus();e.stopImmediatePropagation();return;
+      }
+      if(e.key===' '&&e.target.closest('button,summary'))return;
+      const k=({' ':'toggle',ArrowLeft:'rewind',ArrowRight:'forward',m:'sound',f:'full',c:'tracks'})[e.key];
+      if(typeof k==='string'){e.preventDefault();e.stopImmediatePropagation();control(k).click();show();}
+    };
+    document.addEventListener('keydown',keys,true);
+    a.dispose=()=>{clearTimeout(timer);document.removeEventListener('keydown',keys,true);};
+    if(item.req.type==='series'){
+      const req=item.req, ep=title.querySelector('span');
+      ep.textContent='S'+req.season+' E'+req.episode;
+      metaOf('series',req.id).then(m=>{
+        if(active!==a||!m?.videos)return;
+        const current=m.videos.find(v=>+v.season===+req.season&&+v.episode===+req.episode);
+        if(current?.name||current?.title)ep.textContent+=' · '+(current.name||current.title);
+        const nx=nextEpisode(m.videos,req.season,req.episode);
+        if(!nx||Date.parse(nx.released)>Date.now())return;
+        next.hidden=false;
+        next.onclick=()=>watch({type:'series',id:req.id,name:req.name,season:nx.season,episode:nx.episode});
+      }).catch(()=>{});
+    }
+    show();
+    return (event,data)=>{
+      if(event==='ready'){send('getPaused');send('getDuration');send('getVolume');send('getMuted');}
+      if(event==='play')state(false);
+      if(event==='pause'||event==='ended')state(true);
+      if(event==='response'&&data.command==='getPaused'&&typeof data.result==='boolean')state(data.result);
+      const d=event==='response'&&data.command==='getDuration'?data.result:data.duration;
+      if(Number.isFinite(d)&&d>0&&d<=86400){duration=d;if(!dragging)draw(a.position);}
+      if(event==='volumechange'||event==='response'){
+        const v=event==='volumechange'?data.volume:data.command==='getVolume'?data.result:null;
+        const m=event==='volumechange'?data.muted:data.command==='getMuted'?data.result:null;
+        if(Number.isFinite(v))volume.value=v;
+        if(typeof m==='boolean'){muted=m;announce(sound,m?'Unmute':'Mute');sound.classList.toggle('silent',m);}
+      }
+      if(event==='timeupdate'||event==='seeked'){
+        const p=data.currentTime;
+        if(!Number.isFinite(p)||p<0||p>duration)return;
+        if(!dragging)draw(p);
+        if(paused&&prev>=0&&p>prev&&event==='timeupdate')state(false);
+        prev=p;
+      }
+    };
+  }
   let active;
   function stop() {
     if (!active) return;
     const a=active; active=null;
-    clearInterval(a.timer); window.removeEventListener('message',a.handler); a.box.remove();
+    a.dispose?.();clearInterval(a.timer); window.removeEventListener('message',a.handler); a.box.remove();
     if (a.duration) saveResume(true,a.position,a.duration);
   }
   function launch(item,src) {
@@ -111,6 +259,18 @@ const WebSources = (() => {
     };
     next.onclick=advance;
     frameActions(box,back,pick,next,name,item.title+(item.req.type==='series'?' · S'+item.req.season+' E'+item.req.episode:''));
+    const cine=name==='CineSrc';
+    const modern=cine && !item.originalControls && typeof window.postMessage==='function';
+    const changeMode=originalControls=>{
+      if(active===a)play({...item,start:Math.round(a.position*1000),originalControls});
+    };
+    const update=modern ? cinema(a,frame,item,()=>changeMode(true)) : null;
+    if(cine && item.originalControls){
+      const restore=document.createElement('button');
+      restore.textContent='Use FOF TV controls';
+      restore.onclick=()=>changeMode(false);
+      box.querySelector('.screenPanel').prepend(restore);
+    }
     const t=performance.now();
     let started=false, latest=t, paused=false, heard=false;
     const recentKey=key()+'.recent';
@@ -128,6 +288,11 @@ const WebSources = (() => {
       const event=name==='CineSrc' ? String(msg?.type).replace(/^cinesrc:/,'') : msg?.type==='PLAYER_EVENT' && data?.event;
       if(!event || !data || (data.tmdbId!=null && +data.tmdbId!==+src.tmdb))return;
       if(item.req.type==='series' && ((data.season!=null && +data.season!==+item.req.season)||(data.episode!=null && +data.episode!==+item.req.episode)))return;
+      update?.(event,data);
+      if(modern && event==='ended' && item.req.type==='series' && acct.onboard?.next!==false){
+        const go=box.querySelector('[data-action="next"]');
+        if(go&&!go.hidden){setTimeout(()=>{if(active===a && paused && a.duration>0 && a.position>=a.duration-3)go.click();},8000);}
+      }
       if(['pause','ended'].includes(event))heard=true;
       if(event==='error')return error();
       if(event==='pause'||event==='ended'){paused=true;return;}
@@ -154,7 +319,7 @@ const WebSources = (() => {
       if(performance.now()-latest>30000 && !next.disabled)error();
     },2000);
     frame.onerror=error;
-    frame.src=link(name,{...item.req,start:item.start},src.tmdb);
+    frame.src=link(name,{...item.req,start:item.start,fofCinema:modern},src.tmdb);
     $('#player').append(box);
   }
   // Preprocessed caption assets live beside the browser build. No API keys in the client.

@@ -185,3 +185,52 @@ body.tv :focus{outline:3px solid #fff!important;outline-offset:3px;border-radius
 #player #pl-ui .pl-top #pl-back{font-size:0!important}
 #player .screenWake:before{content:"";position:absolute;top:0;left:calc(-1 * max(24px,env(safe-area-inset-left)));width:100vw;height:10px}
 #player .directOptions .screenPanel{max-width:calc(100vw - 92px)}
+
+/* CineSrc supports FOF TV's transport controls via its embed API. */
+#player .cinema{isolation:isolate}
+#player .cinema .screenWake{display:none}
+#player .cinema .screenBar{
+  top:0;left:0;right:0;width:100%;height:auto;box-sizing:border-box;
+  padding:calc(env(safe-area-inset-top) + clamp(14px,2.5vw,36px)) max(4vw,env(safe-area-inset-right)) 7vh max(4vw,env(safe-area-inset-left));
+  gap:clamp(12px,1.3vw,22px);background:linear-gradient(#000b,transparent);
+  pointer-events:none;visibility:visible;opacity:1;transform:none;transition:opacity .22s
+}
+#player .cinema .screenBar>*{pointer-events:auto}
+#player .cinema .screenMenu{position:relative}
+#player .cinema .screenPanel{right:0;left:auto}
+#player .cinema .cinemaTitle{pointer-events:none;flex:1;min-width:0;line-height:1.24;text-shadow:0 2px 10px #0008}
+.cinemaTitle strong,.cinemaTitle span{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cinemaTitle strong{font-size:clamp(18px,2.1vw,34px);letter-spacing:-.025em}
+.cinemaTitle span{font-size:clamp(13px,1.35vw,21px);font-weight:480;margin-top:3px;color:#fffe}
+.cinemaUI,.cinemaSurface{position:absolute;inset:0;z-index:1}
+.cinemaSurface{cursor:pointer}
+.cinemaFoot{z-index:2;position:absolute;left:0;right:0;bottom:0;padding:7vh max(4vw,env(safe-area-inset-right)) calc(env(safe-area-inset-bottom) + clamp(12px,2.3vw,34px)) max(4vw,env(safe-area-inset-left));background:linear-gradient(transparent,#000b 70%,#000d);transition:opacity .22s;pointer-events:none}
+.cinemaFoot>*{pointer-events:auto}
+#player .cinema.quiet .screenBar,#player .cinema.quiet .cinemaFoot{opacity:0;visibility:hidden}
+.cinema.quiet .cinemaSurface{cursor:none}
+#player .cinemaRow{display:flex;align-items:center;gap:clamp(3px,1vw,19px);margin-top:4px;color:white}
+#player .cinemaRow button{display:grid;place-items:center;width:44px;height:44px;padding:0;background:transparent;border:none;color:white;border-radius:50%;font:24px/1 system-ui}
+#player .cinemaRow button:hover{background:#ffffff25}
+#player .cinemaRow button[hidden],#player .cinemaSettings[hidden]{display:none}
+#player .cinemaRow svg{width:clamp(21px,1.9vw,29px);height:auto;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.cinemaRow [data-action=toggle] svg{fill:white}
+.cinemaRow [data-action=sound].silent:before{content:'';position:absolute;width:28px;height:2px;background:white;transform:rotate(45deg);box-shadow:0 1px 2px black}
+.cinemaRow [data-action=tracks] span{border:2px solid white;border-radius:5px;font:700 13px/1 system-ui;padding:3px}
+#player .cinemaRow time{font:500 clamp(13px,1.2vw,18px)/1.2 system-ui;font-variant-numeric:tabular-nums;white-space:nowrap}
+#player .cinemaVolume{accent-color:white;width:clamp(55px,6vw,100px);cursor:pointer}
+#player .cinemaSeek{--played:0%;appearance:none;-webkit-appearance:none;display:block;width:100%;height:28px;padding:0;margin:0;border:0;cursor:pointer;background:linear-gradient(to right,#f51c38 var(--played),#ffffff59 var(--played)) center / 100% 4px no-repeat}
+.cinemaSeek::-webkit-slider-thumb{-webkit-appearance:none;width:16px;height:16px;border-radius:100%;background:#fff;box-shadow:0 1px 5px #0005}
+.cinemaSeek::-moz-range-thumb{width:16px;height:16px;border-radius:100%;border:none;background:white}
+#player .cinemaSettings{position:absolute;z-index:4;right:4%;bottom:calc(100px + env(safe-area-inset-bottom));display:grid;gap:12px;padding:18px;color:#fff;background:#16161af5;border:1px solid #ffffff28;backdrop-filter:blur(18px);border-radius:18px}
+.cinemaSettings label{display:flex;align-items:center;justify-content:space-between;gap:16px}
+.cinemaSettings select{font:inherit;color:white;background:#343439;border:0;border-radius:8px;padding:8px}
+@media(max-width:840px){#player .cinemaVolume{display:none}}
+@media(max-width:620px){
+ #player .cinemaRow{gap:0;justify-content:space-between;flex-wrap:wrap}
+ #player .cinemaRow time{width:100%;order:-1;margin-bottom:5px}
+ #player .cinemaRow button{width:11.3%;height:40px}
+ #player .cinemaRow .grow{display:none}
+ #player .cinema .screenBar{padding-bottom:30px}
+ #player .cinemaSettings{bottom:95px;max-height:50dvh;overflow:auto}
+}
+@media(prefers-reduced-motion:reduce){#player .cinema .screenBar,.cinemaFoot{transition:none}}
