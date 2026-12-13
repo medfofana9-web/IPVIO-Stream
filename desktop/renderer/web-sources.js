@@ -16,7 +16,8 @@ const WebSources = (() => {
   function record(name, ok, ms) {
     if (!(Object.hasOwn(players,name) || name==='DragonStreams')) return;
     const all = stats(), h = all[name] ||= {ok:0, errors:0};
-    if (ok) { h.ok++; h.ms = Math.round(ms); } else h.errors++;
+    if (ok) { h.ok++; h.ms = Math.round(ms); h.streak=0; h.until=0; }
+    else { if(typeof navigator!=='undefined'&&globalThis.navigator?.onLine===false)return;h.errors++;h.streak=(h.streak||0)+1;if(h.streak>=2)h.until=Date.now()+600000; }
     store.set(key()+'.health', all);
   }
   function link(name, req, id) {
@@ -84,7 +85,8 @@ const WebSources = (() => {
     const preferred=recent?.ok ? recent.name : 'CineSrc';
     const priority=n=>n==='Videasy'?3:recent && !recent.ok && recent.name===n && Date.now()-recent.at<120000 ? 2 : n===preferred?0:1;
     const ms=n=>stats()[n]?.ms||99999;
-    return names.sort((a,b)=>priority(a)-priority(b)||(Math.round(rating(b)*10)-Math.round(rating(a)*10))||(ms(a)-ms(b))).map(n=>({webPlayer:n,tmdb:id,addonName:n,file:'External player · provider captions',url:link(n,req,id)})).filter(s=>s.url);
+    const rates=stats(),cooling=n=>Number(rates[n]?.until>Date.now());
+    return names.sort((a,b)=>cooling(a)-cooling(b)||priority(a)-priority(b)||(Math.round(rating(b)*10)-Math.round(rating(a)*10))||(ms(a)-ms(b))).map(n=>({webPlayer:n,tmdb:id,addonName:n,file:'External player · provider captions',url:link(n,req,id)})).filter(s=>s.url);
   }
   // Use CineSrc's documented message interface. Keep the original controls
   // available for track selection, casting and browsers without player events.
@@ -373,9 +375,9 @@ const WebSources = (() => {
     a.timer=setInterval(()=>{
       refreshNext();
       // Allow slower players to finish once they signal play. Avoid switching a paused video.
-      if(name!=='Videasy' && !heard && !document.hidden && performance.now()-t>(next.disabled?25000:10000)){heard=true;error();return;}
-      if(document.hidden||paused||!started){latest=performance.now();return;}
-      if(performance.now()-latest>30000 && !next.disabled)error();
+      if(globalThis.navigator?.onLine!==false && name!=='Videasy' && !heard && !document.hidden && performance.now()-t>(next.disabled?25000:8000)){heard=true;error();return;}
+      if(document.hidden||paused||!started||globalThis.navigator?.onLine===false){latest=performance.now();return;}
+      if(performance.now()-latest>16000 && !next.disabled)error();
     },2000);
     frame.onerror=error;
     frame.src=link(name,{...item.req,start:item.start,fofCinema:modern},src.tmdb);
@@ -447,7 +449,7 @@ const WebSources = (() => {
     frame.src=u.href;
     document.getElementById('player').append(box);
   }
-  return {mountTv,remote:key=>active?.remote?.(key),captions,note,panel,choices,link,launch,stop,record,enabled,get active(){return !!active;}};
+  return {mountTv,remote:key=>active?.remote?.(key),captions,note,panel,choices,link,launch,stop,record,enabled,health:stats,snapshot:()=>active&&({position:active.position,duration:active.duration}),get active(){return !!active;}};
 })();
 
 function frameActions(box, back, pick, next, provider, label) {

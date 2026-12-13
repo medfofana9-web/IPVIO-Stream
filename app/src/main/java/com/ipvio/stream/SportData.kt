@@ -655,8 +655,17 @@ object SportData {
         }
         if (g.league == "Boxing" && notBoxing.containsMatchIn(text)) return false
         if (g.league == "NFL") return SportNet.nflMatch(text, g.home.name, g.home.abbr, g.away.name, g.away.abbr)
-        val home = eventKeys(g.home)
-        val away = eventKeys(g.away)
+        fun keys(team: Team): List<String> {
+            if (g.league.contains("Serie A", true) && listOf(team.name, team.short).any {
+                    normCached(it) in setOf("inter", "internazionale", "internazionale milano", "inter milan", "inter milano")
+                }) {
+                if (has(n, "inter miami") || has(n, "inter turku")) return emptyList()
+                return listOf("inter", "internazionale")
+            }
+            return eventKeys(team)
+        }
+        val home = keys(g.home)
+        val away = keys(g.away)
         val shared = home.intersect(away.toSet())
         val padded = " $n "
         fun spans(keys: List<String>): Sequence<IntRange> = keys.asSequence().filterNot { it in shared }.flatMap { key ->

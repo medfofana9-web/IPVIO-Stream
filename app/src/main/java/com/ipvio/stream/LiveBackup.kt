@@ -15,8 +15,32 @@ internal object LiveBackup {
     private val keyPattern = Regex("[a-zA-Z0-9_-]{1,180}")
     private var cached: Pair<Long, JSONObject>? = null
 
+    private const val SCHEDULE = "https://sportsbite.org/api/schedule?status=live&limit=100"
+    suspend fun sportsBite(g: SportData.Game): List<String> = withContext(Dispatchers.IO) {
+        val rows = read(SCHEDULE).optJSONArray("events") ?: return@withContext emptyList<String>()
+        val result = linkedSetOf<String>()
+        fun add(url: String) {
+            if (url.startsWith("https://embed.sportsbite.org/") && url.none { it.isWhitespace() }) result.add(url)
+        }
+        for (i in 0 until rows.length()) {
+            val event = rows.optJSONObject(i) ?: continue
+            val teams = event.optJSONObject("teams")
+            val home = teams?.optJSONObject("home")?.optString("name").orEmpty()
+            val away = teams?.optJSONObject("away")?.optString("name").orEmpty()
+            val title = if (home.isNotBlank() && away.isNotBlank()) "$home vs $away" else event.optString("title")
+            val stamp = event.optLong("start_timestamp", 0L)
+            val time = if (stamp < 100000000000L) stamp * 1000L else stamp
+            if (time > 0 && kotlin.math.abs(time - g.start * 1000L) > 5400000L) continue
+            if (!SportData.matches(g, title)) continue
+            val streams = event.optJSONArray("streams")
+            if (streams != null) for (j in 0 until streams.length()) add(streams.optJSONObject(j)?.optString("embed_url").orEmpty())
+            add(event.optString("embed_url"))
+        }
+        result.take(5)
+    }
+
     private fun read(path: String): JSONObject {
-        val conn = URL(API + path).openConnection() as HttpURLConnection
+        val conn = URL(if (path == SCHEDULE) SCHEDULE else API + path).openConnection() as HttpURLConnection
         try {
             conn.instanceFollowRedirects = false
             conn.connectTimeout = 3000

@@ -585,13 +585,14 @@ function renderShell(tab) {
   // The bar turns to frosted glass once the page scrolls under it
   $('#page').addEventListener('scroll', e => { const n = $('.rail'); if (n) n.classList.toggle('solid', e.target.scrollTop > 8); }, { passive: true });
   if (GUEST) { $('#me').title = acct.profile.name; $('#me').onclick = () => { if (cur) closePlayer(); guestMenu(); }; go(tab); return; }
-  $('#me').onclick = () => { if(cur)closePlayer(); if(multi.length){multi.splice(0);multiDraw();} resetPin(null); acct.profile = null; store.del('profile'); showWho(); };
+  $('#me').onclick = () => profileMenu(() => { if(cur)closePlayer(); if(multi.length){multi.splice(0);multiDraw();} resetPin(null); acct.profile = null; store.del('profile'); showWho(); });
   const shr = () => { const on = sharing(), a = $('#shr'); a.classList.toggle('off', !on); a.title = on ? 'Sharing what you watch with your other profiles. Click to stop.' : 'Not sharing what you watch. Click to share.'; $('span', a).textContent = on ? 'Sharing' : 'Private'; };
   shr(); $('#shr').onclick = () => { const on = !sharing(); store.set(shareKey(), on); acct.shareW = on; if (!on) pinSignal = ""; idleAt = presAt = 0; saveProfile(files => { (files.fof_share = files.fof_share || {}).watching = ['b', on]; }).catch(() => {}); if (!on && acct.profile) sb('/rest/v1/fof_presence?profile_id=eq.' + acct.profile.id, { method: 'DELETE' }).catch(() => {}); shr(); toast(on ? 'Others on your account can see what you watch' : 'What you watch is private now'); };
   castButton();
   go(tab);
 }
 function go(tab, arg) {
+  gameRequest++;
   if (GUEST && (GUEST_HIDE.includes(tab) || tab === 'devices' || tab === 'health')) tab = 'home';
   current = tab; setGlow(null);
   document.querySelectorAll('.rail a[data-k]').forEach(a => a.classList.toggle('on', a.dataset.k === tab || (a.dataset.k === 'library' && LIB_TABS.includes(tab))));
@@ -631,9 +632,10 @@ function guestPassSheet() {
   const bg = document.createElement('div'); bg.className = 'sheet-bg';
   bg.innerHTML = `<div class="sheet"><button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">FOF TV</small><h2>Guests</h2>
     <p class="gpi">Each guest has their own passcode. It tells FOF TV who they are, so their Continue Watching and teams follow them. They get movies, TV shows and sports, never your profiles or sources.</p>
-    <div class="glist" id="gl"><div class="skel"></div></div>
+    <button class="btn" id="copySite">Copy website link</button><p>Choose Guest and enter your personal passcode.</p><div class="glist" id="gl"><div class="skel"></div></div>
     <form class="gpass" id="gadd"><div class="gk">Add a guest</div><div class="gprow"><input class="field" id="gan" maxlength="40" placeholder="Name" autocomplete="off" required><input class="field" id="gac" type="text" inputmode="numeric" minlength="4" maxlength="64" placeholder="Passcode" autocomplete="off" required><button class="btn" type="submit">Add</button></div><small id="gam"></small></form></div>`;
   document.body.appendChild(bg); requestAnimationFrame(() => bg.classList.add('on'));
+  $('#copySite',bg).onclick=async()=>{const url='https://medfofana9-web.github.io/IPVIO-Stream/app/';try{await navigator.clipboard.writeText(url);toast('Website link copied');}catch{$('#copySite',bg).textContent=url;}};
   const shut = () => { bg.remove(); document.removeEventListener('keydown', esc2); };
   const esc2 = e => { if (e.key === 'Escape') shut(); };
   document.addEventListener('keydown', esc2);
@@ -676,7 +678,9 @@ async function renderDevices(pg) {
 function renderHealth(pg) {
   const h=playbackHealth;
   const values=[['App version',VERSION],['Last startup',h.startupMs==null?'Not measured':Math.round(h.startupMs)+' ms'],['Starts this session',h.starts],['Buffer events',h.stalls],['Buffer time',Math.round(h.stallMs/1000)+' s'],['Recovery attempts',h.recoveries],['Playback errors',h.errors]];
-  pg.innerHTML='<div class="lib"><button class="btn" id="health-back">Back to Library</button><h1>Playback health</h1><p>Local measurements for this session. No stream addresses or account credentials.</p><div class="lgrp">'+values.map(([k,v])=>'<div class="lrow"><span class="lt"><b>'+esc(k)+'</b><small>'+esc(v)+'</small></span></div>').join('')+'</div></div>';
+  values.push(['IPTV feeds cooling down',Object.entries(sportHistory(Date.now())).filter(([key,r])=>key.split(':').length===2&&r.until>Date.now()).length]);
+  for(const [name,r] of Object.entries(webPlayers?.health?.()||{}))values.push([name,(r.ok||0)+' starts · '+(r.errors||0)+' errors'+(r.ms?' · last start '+r.ms+' ms':'')]);
+  pg.innerHTML='<div class="lib"><button class="btn" id="health-back" >Back to Library</button><h1>Playback health</h1><p>Local measurements for this session. No stream addresses or account credentials.</p><div class="lgrp">'+values.map(([k,v])=>'<div class="lrow"><span class="lt"><b>'+esc(k)+'</b><small>'+esc(v)+'</small></span></div>').join('')+'</div></div>';
   $('#health-back',pg).onclick=()=>go('library');
 }
 function openTitle(type, id, play) { navStack.push(current); go('detail', { type, id, play: !!play }); }
@@ -837,6 +841,23 @@ async function newEpisodes() {
 setInterval(() => { if (acct.watch.length) newEpisodes(); }, 60 * 60 * 1000);
 
 // ------------------------------------------------------------------ Watching now: what the other profiles are playing (table fof_presence)
+function profileMenu(switchProfile){
+  if(document.getElementById('profileMenu'))return;
+  const bg=document.createElement('div');bg.id='profileMenu';bg.className='sheet-bg';
+  bg.innerHTML='<div class="sheet"><button class="sx" aria-label="Close">×</button><small class="kick">Profile</small><h2>'+esc(acct.profile.name)+'</h2><select class="field" aria-label="Watch together"></select><div class="gtools"></div></div>';
+  const select=bg.querySelector('select'),actions=bg.querySelector('.gtools');
+  acct.profiles.filter(p=>p.id!==acct.profile.id).forEach(p=>select.add(new Option(p.name,p.id)));
+  select.hidden=!select.length;select.onchange=()=>drawPin();select.after(pin);
+  const key=e=>{if(e.key==='Escape'){e.stopImmediatePropagation();dismiss();}};
+  const dismiss=bg.dismissProfile=()=>{pin.remove();bg.remove();document.removeEventListener('keydown',key,true);$('#me').focus();};
+  bg.onclick=e=>{if(e.target===bg||e.target.closest('.sx'))dismiss();};
+  document.addEventListener('keydown',key,true);
+  const add=(name,fn)=>{const b=document.createElement('button');b.className='btn';b.textContent=name;b.onclick=()=>{dismiss();fn();};actions.appendChild(b);};
+  add('Switch profile',switchProfile);
+  add(sharing()?'Turn on private viewing':'Share viewing status',()=>$('#shr').click());
+  add('Guests',guestPassSheet);add('Playback health',()=>go('health'));
+  document.body.appendChild(bg);drawPin();requestAnimationFrame(()=>{bg.classList.add('on');bg.querySelector('.sx').focus();});
+}
 let presAt = 0;
 const shareKey = () => 'shareWatching:' + (acct.profile ? acct.profile.id : '');
 const sharing = () => acct.shareW != null ? acct.shareW : store.get(shareKey(), true);
@@ -854,10 +875,10 @@ let pinOwner = null, pinBusy = false, idleAt = 0, pinRows = [], pinSignal = '', 
 const pin = document.createElement('button');
 pin.id = 'presence-pin';
 pin.hidden = true;
-document.body.appendChild(pin);
+
 const pinStyle = document.createElement('style');
 pinStyle.textContent = `
-#presence-pin{position:fixed;right:68px;top:calc(12px + env(safe-area-inset-top));z-index:51;-webkit-app-region:no-drag;
+#presence-pin{position:static;-webkit-app-region:no-drag;
  display:flex;align-items:center;gap:9px;min-height:38px;max-width:calc(100vw - 148px);background:rgba(20,20,26,.94);border:1px solid #ffffff26;
  box-shadow:0 4px 16px #0003;border-radius:28px;color:white;padding:6px 13px;font:600 13px/1.25 system-ui;cursor:pointer}
 #presence-pin[hidden],body:has(#player:not(.hidden):not(.mini)) #presence-pin{display:none}
@@ -894,9 +915,11 @@ function drawPin() {
   const me = pinOwner, now = Date.now();
   if (!me || me !== acct.profile) { pin.hidden = true; return; }
   const incoming = pinRows.find(r => Math.abs(now - Date.parse(r.updated_at)) < 75000 && signalFor(r.avatar,me.id,now) && r.avatar !== pinSeen);
-  const target = acct.profiles.find(p => p.id !== me.id && /^naya$/i.test(String(p.name).trim()));
+  document.getElementById?.('me')?.classList.toggle('hasInvite',!!incoming);
+  const select=document.querySelector?.('#profileMenu select');
+  const target = acct.profiles.find(p => p.id !== me.id && (!select || String(p.id)===select.value));
   const row = incoming || (target && pinRows.find(r => r.profile_id === target.id));
-  if (!incoming && (!target || acct.profiles[0]?.id !== me.id)) { pin.hidden = true; return; }
+  if (!incoming && (!target || (!select && acct.profiles[0]?.id !== me.id))) { pin.hidden = true; return; }
   const age = row ? now - Date.parse(row.updated_at) : Infinity;
   const online = age >= -75000 && age < 75000;
   const kind = online && incoming ? signalFor(row.avatar,me.id,now) : '';
@@ -993,11 +1016,11 @@ async function renderHome(pg) {
   const topM = mv.filter(isTt).slice(0, 10), topS = sr.filter(isTt).slice(0, 10);
   const top = takeUnique([...mv.slice(0, 10), ...sr.slice(0, 10)].flatMap((m,i)=>i<10?[m,sr[i]].filter(Boolean):[]),10);
   const genreRows = [['Action', 'movie', 'Action'], ['Laugh Out Loud', 'movie', 'Comedy'], ['Binge-worthy Crime', 'series', 'Crime'], ['Sci-Fi & Fantasy', 'movie', 'Sci-Fi'], ['Edge-of-Your-Seat Thrillers', 'movie', 'Thriller'], ['Family Movie Night', 'movie', 'Family'], ['Drama Series', 'series', 'Drama'], ['Animation', 'movie', 'Animation']];
-  pg.innerHTML = `${lmHeroHtml()}<div class="lm-body"><div class="lm-main"><div id="watchnow"></div>${continueRow()}<div id="picksrow"></div><div id="forurow"></div><div id="livenow"></div>
+  pg.innerHTML = `${lmHeroHtml()}<div class="lm-body"><div class="lm-main"><div id="watchnow"></div>${continueRow()}<div id="livenow"></div><div id="newrow"></div><div id="mylistrow"></div><div id="picksrow"></div><div id="forurow"></div><div id="pickedrow"></div>
     <div class="lm-toprow">${rowHtml('Top 10 Today', top.map(m => cardHtml(m, m.type)).join(''))}</div>
     ${rowHtml('Popular Movies', takeUnique(mv, 30).map(m => cardHtml(m, 'movie')).join(''), 'movie')}
     ${rowHtml('Popular TV Shows', takeUnique(sr, 30).map(m => cardHtml(m, 'series')).join(''), 'series')}
-    <div id="mylistrow"></div><div id="newrow"></div><div id="pickedrow"></div><div id="genres"></div></div>${lmSideHtml()}</div><div style="height:60px"></div>`;
+    <div id="genres"></div></div>${lmSideHtml()}</div><div style="height:60px"></div>`;
   lmHeroWire(pg, slides);
   lmSideWire(pg, { movie: topM, series: topS });
   newEpisodes().then(l => { if (valid() && l.length && $('#newrow')) { $('#newrow').innerHTML = rowHtml('New Episodes This Week', l.map(x => cardHtml(x.meta, 'series')).join('')); wireRows($('#newrow')); } });
@@ -1092,6 +1115,7 @@ function lmHeroWire(pg, slides) {
   // Turns every 8 s while it is in view and the window is shown; waits while the pointer rests on it
   if (slides.length > 1) lmHeroWire.t = setInterval(() => {
     if (!root.isConnected) return clearInterval(lmHeroWire.t);
+    if(root.matches(':focus-within')||window.matchMedia('(prefers-reduced-motion: reduce)').matches)return;
     if (hold || document.hidden || ($('#page') && $('#page').scrollTop > root.offsetHeight * 0.6) || !$('#player').classList.contains('hidden')) return;
     show(i + 1);
   }, 8000);
@@ -1425,6 +1449,10 @@ async function sources(req) {
   if (!document.body.contains(bg)) return;
   if (!list.length) { $('.sheet', bg).innerHTML = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">Sources</small><h2>${esc(label)}</h2><div class="sub">Nothing playable for this right now.</div>`; return; }
   $('.sheet', bg).innerHTML = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">Sources</small><h2>${esc(label)}</h2><div class="sub">${list.length} available · best first</div>${list.map((s, i) => `<div class="src" data-i="${i}"><span class="q">${esc(s.quality || '—')}</span><div class="nm2"><b>${esc(s.addonName)}</b><small>${esc(s.file)}</small></div>${s.risky ? '<span class="warn" title="Uses a format this player often cannot play">may not play</span>' : ''}<span class="sz">${esc(s.size)}</span>${DL && canDownload(s.url) ? `<button class="dl" data-d="${i}" title="Download to watch offline">&#x2B73;</button>` : ''}</div>`).join('')}`;
+  const details=document.createElement('button');details.className='btn';details.textContent='Show file details';
+  const files=bg.querySelectorAll('.nm2 small');files.forEach(el=>el.hidden=true);
+  details.onclick=()=>{const show=files[0]?.hidden;files.forEach(el=>el.hidden=!show);details.textContent=show?'Hide file details':'Show file details';};
+  $('.sub',bg).append(' ',details);
   if(cur?.req && cidOf(req)===cidOf(cur.req) && cur.list){
     const active=cur.list[cur.idx];
     const selected=list.findIndex(s=>s.webPlayer ? s.webPlayer===active?.webPlayer : s.url===active?.url);
@@ -1439,7 +1467,9 @@ async function sources(req) {
     DL.start(s.url, label, req.id); b.disabled = true; b.innerHTML = '<i class=ic-check></i>';
     toast('Downloading “' + label + '” – see Downloads', 2600);
   });
-  bg.querySelectorAll('.src').forEach(el => el.onclick = () => { shut(); play({ url: list[+el.dataset.i].url, title: req.name, sub: req.type === 'series' ? `S${req.season} E${req.episode}` : '', start: req.start || 0, list, idx: +el.dataset.i, req }); });
+  bg.querySelectorAll('.src').forEach(el => el.onclick = () => { shut(); if(el.hasAttribute('aria-current'))return;
+    const position=cur?.req&&cidOf(req)===cidOf(cur.req)?(webPlayers?.active?Math.round((webPlayers.snapshot?.()?.position||0)*1000):recoveryPosition(cur,V)):0;
+    play({ url: list[+el.dataset.i].url, title: req.name, sub: req.type === 'series' ? `S${req.season} E${req.episode}` : '', start: position || req.start || 0, list, idx: +el.dataset.i, req }); });
 }
 
 // Play: straight into the player – the title's picture while the best source is found and started (no list)
@@ -1599,7 +1629,7 @@ const cleanTxt = t => String(t || '').replace(/[\u02B0-\u02FF\u1D2C-\u1DBF\u2070
 const b64 = t => { let v; try { v = decodeURIComponent(escape(atob(t || ''))); } catch (e) { v = t || ''; } return cleanTxt(v); };
 async function epgOf(c) {
   if (!live.xt || !c.sid) return null;
-  const hit = epg.get(c.sid); if (hit && Date.now() - hit.t < 600000) return hit.v;
+  const hit = epg.get(c.sid); if (hit && Date.now()-hit.t<(hit.v?600000:45000) && (!hit.v?.now||hit.v.now.end>Date.now()/1000)) return hit.v;
   const api = `${live.xt.base}/player_api.php?username=${encodeURIComponent(live.xt.user)}&password=${encodeURIComponent(live.xt.pass)}`;
   let v = null;
   try {
@@ -1607,7 +1637,7 @@ async function epgOf(c) {
     const j = await fetch(`${api}&action=get_short_epg&stream_id=${c.sid}&limit=3`, { referrerPolicy: 'no-referrer', signal: ctl.signal }).then(r => r.json()).finally(()=>clearTimeout(timeout));
     const now = Date.now() / 1000;
     const l = (j.epg_listings || []).map(e => ({ title: b64(e.title), start: +e.start_timestamp, end: +e.stop_timestamp })).filter(e => e.end > now).sort((a, b) => a.start - b.start);
-    if (l.length) v = { now: l[0], next: l[1] || null };
+    if(l.length)v={now:l.find(e=>e.start<=now&&e.end>now)||null,next:l.find(e=>e.start>now)||null};
   } catch (e) {}
   epg.set(c.sid, { t: Date.now(), v });
   return v;
@@ -1615,7 +1645,7 @@ async function epgOf(c) {
 const hm = ts => new Date(ts * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 async function fillGuide(list, root) {
   const queue = list.slice(0, 120).map((c, i) => [c, i]);
-  const worker = async () => { while (queue.length) { const [c, i] = queue.shift(); const v = await epgOf(c); const el = root.querySelector(`[data-i="${i}"] .epg`); if (!el || !v) continue;
+  const worker = async () => { while (queue.length) { const [c, i] = queue.shift(); const v = await epgOf(c); const el = root.querySelector(`[data-i="${i}"] .epg`); if (!el || !v?.now) continue;
     const pct = Math.max(0, Math.min(100, (Date.now() / 1000 - v.now.start) * 100 / (v.now.end - v.now.start)));
     el.innerHTML = `<div class="nowt">${esc(v.now.title)}</div><div class="bar"><i style="width:${pct}%"></i></div>${v.next ? `<div class="nextt">Next ${hm(v.next.start)} · ${esc(v.next.title)}</div>` : ''}`; } };
   await Promise.all(Array.from({ length: 6 }, worker));
@@ -1633,7 +1663,8 @@ async function renderLive(pg) {
   }
   if (current !== 'live') return;
   const ppvIds = live.ppvIds || new Set();
-  const displayCats = ppvIds.size ? [{ id: EVENT_PPV_ID, name: 'Pay Per View (PPV)', n: live.cats.filter(c => ppvIds.has(c.id)).reduce((n, c) => n + c.n, 0) }, ...live.cats] : live.cats;
+  const displayCats = ppvIds.size ? [{ id: EVENT_PPV_ID, name: 'Pay Per View (PPV)', n: live.cats.filter(c => ppvIds.has(c.id)).reduce((n, c) => n + c.n, 0) }, ...live.cats.filter(c=>!ppvIds.has(c.id))] : live.cats;
+  if(ppvIds.has(live.cat))live.cat=EVENT_PPV_ID;
   if (!displayCats.some(c => c.id === live.cat)) live.cat = (displayCats.find(c => /sport/i.test(c.name)) || displayCats[0] || {}).id;
   pg.innerHTML = `<div class="livepage"><div class="cats"><input id="lf" placeholder="Find a category"><div class="viewsw"><button id="vg" class="${store.get('liveView', 'grid') === 'grid' ? 'on' : ''}">Channels</button><button id="vl" class="${store.get('liveView', 'grid') === 'guide' ? 'on' : ''}">Guide</button></div><button id="mycats" class="mycats" title="Choose which categories your TVs load">My categories${live.keep && live.keep.length ? ' (' + live.keep.length + ')' : ''}</button><div id="cl"></div></div><div class="chgrid ${store.get('liveView', 'grid') === 'guide' ? 'guide' : ''}" id="cg"></div></div>`;
   $('#vg').onclick = () => { store.set('liveView', 'grid'); renderLive(pg); };
@@ -1853,7 +1884,7 @@ function spPanel(g) {
   if (live && HOVER && !WEB) setTimeout(async () => {
     if (!$('#spv') || renderSports.sel !== g.id) return;
     try { await loadLive(); } catch (e) { return; }
-    const c = gameChannels(g).find(sameGameFeed); if (!c || renderSports.sel !== g.id || !$('#spv')) return;
+    const c = (await matchFeeds(g))[0]; if (!c || renderSports.sel !== g.id || !$('#spv')) return;
     $('#spch').textContent = chShort(c.name); startPreview($('#spv').parentNode, c);
   }, 1200);
 }
@@ -1950,7 +1981,7 @@ function tvRemoteWire() {
 }
 async function tvWatchGame(g) {
   try { await loadLive(); } catch (e) {}
-  const list = gameChannels(g), c = list[0];
+  const list = await matchFeeds(g), c = list[0];
   if (!sameGameFeed(c)) return watchGame(g);   // no sure channel: the sources sheet lets you pick
   store.set('castGame', g.id);
   if (await castLive({ url: c.url, title: c.name, zap: list, zi: 0 })) renderSports($('#page'));
@@ -2055,7 +2086,7 @@ async function renderSports(pg) {
 }
 
 // Channels in the playlist that carry a game: the teams' own channels first, then the national network
-const NET_ALIASES = { 'ESPN': ['espn'], 'ESPN2': ['espn2', 'espn 2'], 'ABC': ['abc'], 'TNT': ['tnt'], 'TBS': ['tbs'], 'NBA TV': ['nba tv', 'nbatv'], 'FOX': ['fox'], 'FS1': ['fs1', 'fox sports 1'], 'CBS': ['cbs'], 'NBC': ['nbc'], 'Peacock': ['peacock'], 'Prime Video': ['prime', 'amazon'], 'NFL Network': ['nfl network'], 'NHL Network': ['nhl network'], 'MLB Network': ['mlb network'], 'truTV': ['trutv', 'tru tv'], 'USA Net': ['usa network'], 'SEC Network': ['sec network'], 'ACC Network': ['acc network'], 'Big Ten Network': ['big ten', 'btn'] };
+const NET_ALIASES = { CBSSN:['cbssn','cbs sports network'], 'ESPN': ['espn'], 'ESPN2': ['espn2', 'espn 2'], 'ABC': ['abc'], 'TNT': ['tnt'], 'TBS': ['tbs'], 'NBA TV': ['nba tv', 'nbatv'], 'FOX': ['fox'], 'FS1': ['fs1', 'fox sports 1'], 'CBS': ['cbs'], 'NBC': ['nbc'], 'Peacock': ['peacock'], 'Prime Video': ['prime', 'amazon'], 'NFL Network': ['nfl network'], 'NHL Network': ['nhl network'], 'MLB Network': ['mlb network'], 'truTV': ['trutv', 'tru tv'], 'USA Net': ['usa network'], 'SEC Network': ['sec network'], 'ACC Network': ['acc network'], 'Big Ten Network': ['big ten', 'btn'] };
 // Fold letters that accent-stripping misses ("Bodø/Glimt" → "bodo glimt", "Malmö" → "malmo", "Æ" → "ae")
 function foldName(s) { return String(s || '').toLowerCase().replace(/ø/g, 'o').replace(/æ/g, 'ae').replace(/œ/g, 'oe').replace(/ß/g, 'ss')
   .replace(/[đð]/g, 'd').replace(/ł/g, 'l').replace(/ı/g, 'i').replace(/þ/g, 'th').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -2122,17 +2153,21 @@ function rankGameFeeds(g, out, now = Date.now()) {
   const rows = sportHistory(now);
   for (const c of out) {
     const row = rows[sportFeedKey(g, c.url)];
-    c.cooling = (row?.until || 0) > now;
+    c.cooling = (row?.until || 0) > now || (rows[sportFeedKey(g,c.url)+':'+g.id]?.until||0)>now;
     c.health = row?.quality || 0;
   }
   return out.sort((a,b) => Number(b.exact) - Number(a.exact) ||
     Number(a.cooling) - Number(b.cooling) || b.sc - a.sc || b.health - a.health);
 }
-function gameChannels(g) {
+function isItalianInter(g,t){
+  return (g.lk==='seriea'||g.path==='soccer/ita.1'||g.league==='Serie A') &&
+    [t.name,t.short].some(x=>/^(fc )?(inter milan|internazionale( milano)?|inter milano|inter)$/.test(foldName(x)));
+}
+function gameChannels(g, inputs=live.chans) {
   const norm = s => ' ' + foldName(s) + ' ';
   const has = (n, w) => { const k = foldName(w); return k.length > 2 && n.includes(' ' + k + ' '); };
   const league = { nba: 'nba', wnba: 'wnba', nfl: 'nfl', nhl: 'nhl', mlb: 'mlb', ncaaf: 'ncaa', ncaab: 'ncaa' }[g.lk] || '';
-  const nets = g.nets.flatMap(n => NET_ALIASES[n] || [n]).map(foldName).filter(Boolean);   // "Paramount+" → "paramount"
+  const nets = (g.nets||[]).flatMap(n => NET_ALIASES[n] || [n]).map(foldName).filter(Boolean);   // "Paramount+" → "paramount"
   const out = [];
   // Event channels ("DAZN 59: Tenerife vs. Barcelona @ 22 Nov") must name both teams and, when dated, the game's day –
   // otherwise old or unrelated events ("Sunderland vs Hull City @ 8 Sep", "Barcelona: Coppa Shell") showed up and never started
@@ -2143,15 +2178,19 @@ function gameChannels(g) {
   const words = t => new Set([t.name, t.short, t.nick].flatMap(x => foldName(x).split(' ')).filter(w => w.length >= 4 && !/^\d+$/.test(w) && !TEAM_GENERIC.has(w)));
   const hw = words(g.home), aw = words(g.away);
   const own = { home: [...hw].filter(w => !aw.has(w)), away: [...aw].filter(w => !hw.has(w)) };
-  const teamHit = (n, t) => has(n, t.nick) || has(n, t.short) || has(n, t.name) || (t.city && t.nick && has(n, t.city + ' ' + t.nick))
+  const teamHit = (n, t) => isItalianInter(g,t) ?
+    / (inter|internazionale) /.test(n)&&!/(?: inter (miami|turku|baku|de limeira)| ac milan )/.test(n) :
+    has(n, t.nick) || has(n, t.short) || has(n, t.name) || (t.city && t.nick && has(n, t.city + ' ' + t.nick))
     || own[t === g.home ? 'home' : 'away'].some(w => n.includes(' ' + w + ' '));
-  live.chans.forEach(c => {
+  inputs.forEach(c => {
     if (sportRejected(g, c.name)) return;
     if (g.lk === 'boxing' && /\b(ufc|mma|wwe|wrestling|kickboxing)\b/i.test(c.name)) return;
     const n = norm(c.name); let sc = 0;
     const lower = String(c.name || '').toLowerCase();
     const dm = lower.match(/\b(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/) || lower.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{1,2})\b/);
-    const isEvent = !!dm || / vs?\.? | v | @ | at |: .+ [-–—] /i.test(' ' + c.name + ' ');
+    const iso=lower.match(/\b(20\d\d)-(\d\d)-(\d\d)\b/);
+    if(iso && (+iso[1]!==gd.getFullYear()||+iso[2]!==gMon+1||+iso[3]!==gDay))return;
+    const isEvent = !!dm || !!iso || (/[a-z][–—-][a-z]/i.test(c.name)&&teamHit(n,g.home)&&teamHit(n,g.away)) || / vs?\.? | v | @ | at |: .+ [-–—] /i.test(' ' + c.name + ' ');
     if (isEvent) {
       if (dm) {
         const day = +(/\d/.test(dm[1]) ? dm[1] : dm[2]), mon = MON.indexOf((/\d/.test(dm[1]) ? dm[2] : dm[1]).slice(0, 3));
@@ -2174,13 +2213,17 @@ function gameChannels(g) {
       else if (has(n, t.name)) sc = Math.max(sc, 9);
     }
     if (g.lk === 'boxing' && sc !== 12) return;
-    if (!sc && nets.some(w => n.includes(' ' + w + ' ')) && /\b(us|usa)\b/.test(n)) sc = 5;
+    if(!sc){
+      const clean=n.trim().replace(/^(?:us|usa) /,'').replace(/(?: (?:hd|fhd|sd|uhd|4k|1080p|720p|60fps|backup|hevc))+$/g,'');
+      if(nets.includes(clean))sc=5;
+    }
     if (!sc) return;
     const exact = sc === 12;
     if (/\b(fhd|hd|1080)\b/.test(n)) sc += 0.5;
     if (/\b(4k|uhd)\b/.test(n)) sc += 0.3;
     if (/\b(backup|raw|plus)\b/.test(n)) sc -= 0.4;
     if (/\bradio\b/.test(n)) sc -= 6;   // audio only: after every TV channel
+    if(exact && nets.some(k=>has(n,k)))sc+=1;
     out.push(Object.assign({}, c, { sc, exact }));
   });
   const seen = new Set();
@@ -2190,16 +2233,35 @@ function gameChannels(g) {
 const chShort = n => String(n || '').replace(/\s*@\s*\d{1,2}\s+[A-Za-z]{3,9}\.?\s+\d{1,2}:\d{2}\s*([AP]M)?\s*[A-Z]{0,4}\s*$/i, '').trim();
 // A click on a game plays its best channel at once (the one that worked last time first); the full list stays one
 // click away (Sources in the player, or the game's sheet when nothing matches or the game has not started)
+function guideVerdict(g,title){
+  if(!title)return 0;
+  if(sportRejected(g,title)||/\b(no programming|sign off|paid programming|movie marathon|test card)\b/i.test(title))return -1;
+  if(gameChannels(g,[{name:title,url:'guide'}]).some(sameGameFeed))return 1;
+  return /\s(?:vs?\.?|at|@|–|—|-)\s/i.test(title)?-1:0;
+}
+async function matchFeeds(g){
+  const candidates=gameChannels(g).filter(c=>!c.cooling&&c.url);
+  const checks=await Promise.all(candidates.slice(0,10).map(async c=>{
+    if(g.state!=='in'||!c.sid||!live.xt)return c.exact?c:null;
+    const guide=await Promise.race([epgOf(c).catch(()=>null),new Promise(r=>setTimeout(()=>r(null),c.exact?600:1050))]);
+    const verdict=guideVerdict(g,guide?.now?.title);
+    if(verdict<0||(!c.exact&&!verdict))return null;
+    return {...c,exact:true,guideMatch:verdict===1};
+  }));
+  return checks.filter(Boolean).sort((a,b)=>Number(b.guideMatch||false)-Number(a.guideMatch||false));
+}
+let gameRequest=0;
 async function quickGame(g) {
-  if (g.state !== 'in') return watchGame(g);
-  if (GUEST) { const l = await sportsBiteFor(g).catch(() => []); return l.length ? guestGame(g, l, 0) : watchGame(g); }
-  try { await loadLive(); } catch (e) {}
-  const list = gameChannels(g);
+  if(g.state!=='in')return watchGame(g);
+  const request=++gameRequest,screen=current,viewer=acct.profile;
+  const valid=()=>request===gameRequest&&screen===current&&acct.profile===viewer;
+  if(GUEST){const l=await sportsBiteFor(g).catch(()=>[]);if(!valid())return;return l.length?guestGame(g,l,0):watchGame(g);}
+  try {await loadLive();}catch{}
+  if(!valid())return;
+  const list=await matchFeeds(g);
+  if(!valid())return;
   // A team channel or a network alone does not prove it carries this game: only a feed naming both teams starts by itself
   if (!list.length || !sameGameFeed(list[0])) return watchGame(g);
-  const keys = [teamKey(g, g.home), teamKey(g, g.away)], picks = store.get('gamePick', {});
-  const lastU = keys.map(k => picks[k]).find(Boolean), li = list.findIndex(c => c.url === lastU && !c.cooling && sameGameFeed(c));
-  if (li > 0) list.unshift(list.splice(li, 1)[0]);
   if (castTV) store.set('castGame', g.id);
   playGame(g, list, 0);
 }
@@ -2213,28 +2275,41 @@ function playGame(g, list, i, o = {}) {
 // Guests watch games through SportsBite (public schedule API with embeddable players; no key). The game picked on the
 // Sports screen is matched to a SportsBite fixture by both teams, then plays inside FOF TV. Owners keep their IPTV.
 const SB_API = 'https://sportsbite.org/api/schedule';
-const sbWords = t => [t.nick, t.short, t.name, t.city].filter(Boolean).join(' ').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').split(/[^a-z0-9]+/).filter(w => w.length > 2 && !['the','club','fc','cf','sc','afc'].includes(w));
-const sbHas = (words, name) => { const n = ' ' + String(name || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ') + ' '; return words.some(w => n.includes(' ' + w + ' ')); };
+function scheduleMatch(g,rows){
+  const norm=s=>foldName(s).replace(/\b(?:fc|afc|cf|sc)\b/g,' ').replace(/\s+/g,' ').trim();
+  const names=t=>{
+    const all=[t.name,t.nick,t.short].map(norm).filter(x=>x.length>2&&!TEAM_GENERIC.has(x));
+    if(isItalianInter(g,t))all.push('inter','internazionale','inter milano');
+    return [...new Set(all)];
+  };
+  const h=names(g.home),a=names(g.away);
+  const hit=(list,n)=>list.some(x=>x===n||(x!=='inter'&&n.endsWith(' '+x)));
+  const matches=rows.filter(r=>{
+    if(!r||/ended|finished|cancelled|postponed|final/i.test(r.status||'')||sportRejected(g,r.title))return false;
+    const raw=r.start_time||r.startTime||r.start_timestamp||r.starts_at;
+    const ts=Number(raw)>1000000000 ? +raw*(+raw<1e12?1000:1) : Date.parse(raw);
+    if(Number.isFinite(ts)&&Math.abs(ts-Date.parse(g.date))>90*60000)return false;
+    const sides=r.teams?.home?.name&&r.teams?.away?.name?[r.teams.home.name,r.teams.away.name]:String(r.title||'').split(/\s+(?:vs?\.?|at|@|-|–)\s+/i);
+    const [x,y]=sides.map(norm);
+    return sides.length===2&&x!==y&&((hit(h,x)&&hit(a,y))!==(hit(a,x)&&hit(h,y)));
+  });
+  return matches.length===1?matches[0]:null;
+}
 async function sportsBiteEvents(date) {
   const day = new Date(date || Date.now()).toISOString().slice(0, 10);
-  const pages = await Promise.all([1, 2].map(p => getJson(`${SB_API}?date=${day}&limit=100&page=${p}`, 60 * 1000).catch(() => null)));
+  const pages = Promise.all([1, 2].map(p => getJson(`${SB_API}?date=${day}&limit=100&page=${p}`, 60 * 1000).catch(() => null)));
   const live = await getJson(`${SB_API}?status=live&limit=100`, 60 * 1000).catch(() => null);
   const seen = new Set();
-  return [live, ...pages].flatMap(j => (j && j.events) || []).filter(e => e && !seen.has(e.id) && seen.add(e.id));
+  return [live, ...await pages].flatMap(j => (j && j.events) || []).filter(e => e && !seen.has(e.id) && seen.add(e.id));
 }
 async function sportsBiteFor(g) {
-  const hw = sbWords(g.home), aw = sbWords(g.away);
-  const evs = await sportsBiteEvents(g.date);
-  const e = evs.find(e => { const h = e.teams?.home?.name || '', a = e.teams?.away?.name || '', t = e.title || '';
-    return (sbHas(hw, h) && sbHas(aw, a)) || (sbHas(hw, a) && sbHas(aw, h)) || (sbHas(hw, t) && sbHas(aw, t)); });
+  const e=scheduleMatch(g,await sportsBiteEvents(g.date));
   if (!e) return [];
   const ok = u => /^https:\/\/embed\.sportsbite\.org\//.test(u || '');
-  const list = (e.streams || []).filter(x => ok(x.embed_url)).map((x, i) => ({ url: x.embed_url, name: 'Server ' + (i + 1), detail: [x.quality, x.language].filter(Boolean).join(' · ') }));
-  if (!list.length && ok(e.embed_url)) list.push({ url: e.embed_url, name: 'Server 1', detail: '' });
-  return list;
+  const list = (e.streams || []).filter(x => ok(x.embed_url)).map((x, i) => ({ url: x.embed_url, name: 'SportsBite ' + (i + 1), detail: [x.quality, x.language].filter(Boolean).join(' · ') }));
+  if (!list.length && ok(e.embed_url)) list.push({ url: e.embed_url, name: 'SportsBite 1', detail: '' });
+  return list.filter((x,i)=>list.findIndex(y=>y.url===x.url)===i);
 }
-// No sandbox: SportsBite's player refuses to run in a sandboxed frame. Guests hold no account session, so the frame
-// can reach nothing of the owner's.
 // Separate from the channel rankings. Never pass an embed URL to the IPTV player.
 function backupFixture(g, rows) {
   const category = ({nba:'basketball',wnba:'basketball',nfl:'football',boxing:'combat'})[g.lk] ||
@@ -2405,25 +2480,21 @@ async function watchGame(g, playing = null) {
   const head = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">${esc(g.league || 'Watch')}</small><h2>${esc(g.away.short)}${g.lk === 'boxing' ? ' vs ' : ' at '}${esc(g.home.short)}</h2>`;
   bg.innerHTML = `<div class="sheet">${head}<div class="sub">Finding channels…</div>${'<div class="skel"></div>'.repeat(5)}</div>`;
   const close = channelDrawer(bg);
-  if (!playing && !GUEST) { try { await loadLive(); } catch (e) {} }
-  const list = playing ? playing.list.map(c=>({...c})) : GUEST ? await sportsBiteFor(g).catch(() => []) : gameChannels(g);
+  const backups=g.state==='in'?sportsBiteFor(g).catch(()=>[]):Promise.resolve([]);
+  if (!GUEST) { try { await loadLive(); } catch (e) {} }
+  const list = GUEST ? (playing?.list || await backups).slice() : await matchFeeds(g);
   const currentUrl=()=>playing && (cur?.live ? cur.url : playing.url);
-  const lastK = [teamKey(g, g.home), teamKey(g, g.away)], picks = store.get('gamePick', {});
-  const lastU = lastK.map(k => picks[k]).find(Boolean);
-  const li = list.findIndex(c => c.url === lastU);
-  if (li > 0) list.unshift(list.splice(li, 1)[0]);
-  if (li >= 0) list[0].last = true;
   if (!document.body.contains(bg)) return;
   const currentIndex=list.findIndex(c=>c.url===currentUrl());
   if(currentIndex>0)list.unshift(list.splice(currentIndex,1)[0]);
   const live = g.state === 'in', pre = g.state === 'pre';
   const side = (t, dir) => `<div class="wh-t" style="background:linear-gradient(${dir},${teamCol(t.color)},${teamCol(t.color)}33)"><span class="wh-lg">${t.logo ? `<img src="${esc(t.logo)}" onerror="this.style.visibility='hidden'">` : esc(t.abbr || '')}</span><b>${esc(t.short || t.name)}</b><small>${esc(t.record || '')}</small></div>`;
   const mid = `<div class="wh-m">${live ? '<span class="live">LIVE</span>' : ''}<b>${pre ? esc(new Date(g.date).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) : esc((g.away.score || '0') + ' – ' + (g.home.score || '0'))}</b><small>${esc([live ? g.detail : g.state === 'post' ? 'Final' : new Date(g.date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }), g.nets.length ? 'On ' + g.nets.join(', ') : ''].filter(Boolean).join(' · '))}</small></div>`;
-  const why = c => GUEST ? (c.detail || 'Plays in FOF TV') : sameGameFeed(c) ? 'This game' : c.sc >= 9 ? 'Team channel · may show something else' : 'National broadcast · check it carries this game';
+  const why = c => GUEST ? esc(c.detail || 'Plays in FOF TV') : c.guideMatch ? 'TV guide match' : 'Both teams listed';
   $('.sheet', bg).classList.add('wl');
   $('.sheet', bg).innerHTML = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">${esc(g.league || 'Watch')}</small><div class="wh">${side(g.away, '135deg')}${mid}${side(g.home, '225deg')}</div>` +
-    (list.length ? `<div class="wl-h">Sources <small>${list.length} found · best first</small></div><div class="chlist">${list.map((c, i) => `<div class="src" data-i="${i}" tabindex="0"><span class="wl-lg">${c.logo ? `<img loading="lazy" src="${esc(c.logo)}" onerror="this.remove()">` : ''}</span><div class="nm2"><b>${esc(chShort(c.name))}</b><small>${why(c)}</small></div><span class="wl-cs">${i === 0 ? '<span class="wl-c best">Best pick</span>' : ''}${c.last ? '<span class="wl-c ok">Worked before</span>' : '<span class="wl-c">Available</span>'}</span></div>`).join('')}</div>`
-      : `<div class="sub">${GUEST ? (pre ? 'Servers open about 30 minutes before the game starts.' : 'No stream for this game right now. Try again in a few minutes.') : !acct.playlist ? 'Add your IPTV playlist to watch games.' : !live.loaded ? 'Your playlist could not be loaded right now. Check the connection and open the game again.' : 'No reliable match for this game in your playlist. Try the league\'s category in Live TV.'}</div>`);
+    (list.length ? `<div class="wl-h">Sources <small>${list.length} found · best first</small></div><div class="chlist">${list.map((c, i) => `<div class="src" data-i="${i}" tabindex="0"><span class="wl-lg">${c.logo ? `<img loading="lazy" src="${esc(c.logo)}" onerror="this.remove()">` : ''}</span><div class="nm2"><b>${esc(chShort(c.name))}</b><small>${why(c)}</small></div><span class="wl-cs"></span></div>`).join('')}</div>`
+      : `<div class="sub">${GUEST ? (pre ? 'Servers open about 30 minutes before the game starts.' : 'No stream for this game right now. Try again in a few minutes.') : !acct.playlist ? 'Add your IPTV playlist to watch games.' : 'No matching IPTV listing right now.'}</div>`);
   if(playing){
     const row=bg.querySelector('.src[data-i="0"]');
     if(row&&list[0].url===currentUrl()){
@@ -2432,7 +2503,7 @@ async function watchGame(g, playing = null) {
     }
     $('.sx',bg).focus({preventScroll:true});
   }
-  bg.querySelectorAll('.src').forEach(el => el.onclick = () => { const i = +el.dataset.i; const same=list[i].url===currentUrl(); close(); if(same)return; if (GUEST) return guestGame(g, list, i); if (castTV) store.set('castGame', g.id); const pk = store.get('gamePick', {}); lastK.forEach(k => pk[k] = list[i].url); store.set('gamePick', pk); playGame(g, list, i); });
+  bg.querySelectorAll('.src').forEach(el => el.onclick = () => { const i = +el.dataset.i; const same=list[i].url===currentUrl(); close(); if(same)return; if (GUEST) return guestGame(g, list, i); if (castTV) store.set('castGame', g.id); playGame(g, list, i); });
   // Follow a team (its games first, a score bar while you watch something else, a notification when they start),
   // Add to Calendar for later games, and a second game in the corner of the player
   const tools = document.createElement('div'); tools.className = 'gtools';
@@ -2441,6 +2512,32 @@ async function watchGame(g, playing = null) {
     `<button class="btn" data-sco="1">Score in player: ${scoreOverlayOn() ? 'On' : 'Off'}</button>`;
   tools.querySelector('[data-sco]').onclick = ev => { store.set('scoreOverlay', !scoreOverlayOn()); ev.currentTarget.textContent = 'Score in player: ' + (scoreOverlayOn() ? 'On' : 'Off'); };
   $('.sheet', bg).appendChild(tools);
+  if(!GUEST&&live){
+    const section=document.createElement('div');section.className='gtools';
+    $('.sheet',bg).insertBefore(section,tools);
+    const show=async task=>{
+      section.textContent='Checking SportsBite…';
+      const options=await task;
+      if(!bg.isConnected)return;
+      section.replaceChildren();
+      const add=(label,click)=>{const b=document.createElement('button');b.className='btn';b.textContent=label;b.onclick=click;section.appendChild(b);};
+      if(!options.length)add('Retry SportsBite',()=>show(sportsBiteFor(g).catch(()=>[])));
+      options.forEach((c,i)=>add([c.name,c.detail,c.url===currentUrl()?'Playing':''].filter(Boolean).join(' · '),()=>{
+        close();if(c.url!==currentUrl())guestGame(g,options,i);
+      }));
+    };
+    show(backups);
+    if(playing&&cur?.game?.id===g.id&&cur.live){
+      const wrong=document.createElement('button');wrong.className='btn';wrong.textContent='Wrong game';
+      const item=cur;
+      wrong.onclick=()=>{close();if(cur!==item)return;
+        const rows=sportHistory(Date.now());
+        rows[sportFeedKey(g,item.url)+':'+g.id]={quality:-12,at:Date.now(),until:Date.now()+21600000};
+        store.set('sportHealth1',rows);fail('Wrong game','stream');
+      };
+      tools.appendChild(wrong);
+    }
+  }
   addBackupPicker(g, $('.sheet', bg), close, !list.length);
   tools.querySelectorAll('[data-team]').forEach(b => b.onclick = () => { toggleFollow(b.dataset.team); close(); watchGame(g,playing); });
   const cal = tools.querySelector('[data-cal]');
@@ -2607,6 +2704,8 @@ async function playVlc(item, startS) {
   if (!nat || !nat.playVlc) return fail('This source does not play on the iPhone (format). Trying the next one.');
   if (cur && !cur.live) saveResume(true);
   trackIntroSource(item);
+  const volume=store.get('volume:'+acct.profile?.id,1);
+  if(Number.isFinite(volume)&&volume>=0&&volume<=1){try{V.volume=volume;}catch{}$('#pl-vol').value=volume;}
   cur = item; window.__fofNativePlaying = true; stopEngines(); starting(false); $('#player').classList.add('hidden');
   try {
     const captionId = String(Date.now()) + ':' + Math.random();
@@ -3070,7 +3169,7 @@ function startEngine(item, url, attempt) {
   delete item.remux;
   const R = u => WEB && relay.on && (/^http:/i.test(u) || isHls || isTs) ? relayLink('s', u) : u;
   if (isHls && window.Hls && Hls.isSupported()) {
-    const h = hls = new Hls({ enableWorker: true, lowLatencyMode: false, liveSyncDurationCount: 4, maxBufferLength: 40, maxMaxBufferLength: 90, backBufferLength: 30,
+    const h = hls = new Hls({ enableWorker: true, capLevelToPlayerSize:true, startLevel:-1, lowLatencyMode: false, liveSyncDurationCount: 4, maxBufferLength: 40, maxMaxBufferLength: 90, backBufferLength: 30,
       manifestLoadingMaxRetry: 4, levelLoadingMaxRetry: 6, fragLoadingMaxRetry: 8, fragLoadingRetryDelay: 600 });
     let netRetries = 0;
     h.loadSource(R(hlsUrl)); h.attachMedia(V);
@@ -3133,7 +3232,7 @@ setInterval(() => {
   if (firstPicture && V.currentTime > 1 && !V.paused && !V.seeking && !V.ended) {
     vodFrozenFor = Math.abs(V.currentTime - vodLast) < 0.05 && V.readyState < 3 ? vodFrozenFor + 2 : 0;
     vodLast = V.currentTime;
-    if (vodFrozenFor >= 14) {
+    if (vodFrozenFor >= (cur.list?.[cur.idx+1]&&!cur.noFallback?8:14)) {
       vodFrozenFor = 0;
       if (!cur.recoveredOnce) {
         const it = Object.assign({}, cur, { start: recoveryPosition(cur, V), recoveredOnce: true, remembered: false });
@@ -3145,17 +3244,17 @@ setInterval(() => {
   } else { vodFrozenFor = 0; vodLast = -1; }
   if ((firstPicture && V.currentTime > 1) || V.paused && V.readyState >= 2) { vodWait = 0; return; }
   vodWait += 2;
-  if (vodWait >= (!firstPicture && cur.list?.[cur.idx+1] && !cur.noFallback && !cur.remux ? 8 : 14)) { vodWait = 0; fail('This source does not start.'); }
+  if (vodWait >= (!firstPicture && cur.list?.[cur.idx+1] && !cur.noFallback && !cur.remux ? 6 : 14)) { vodWait = 0; fail('This source does not start.'); }
 }, 2000);
 
 // Live watchdog: a channel frozen for 12 s reconnects by itself (up to 3 times in a row)
 let lastT = -1, frozenFor = 0, reconnects = 0;
 setInterval(() => {
-  if (!cur || !cur.live || V.paused || $('#player').classList.contains('hidden')) { frozenFor = 0; return; }
+  if (document.hidden || navigator.onLine===false || !cur || !cur.live || (V.paused && (!cur.game||firstPicture)) || $('#player').classList.contains('hidden')) { frozenFor = 0; return; }
   if (Math.abs(V.currentTime - lastT) < 0.05) frozenFor += 2; else { frozenFor = 0; if (V.currentTime > 30) reconnects = 0; }
   lastT = V.currentTime;
-  if (cur.game && navigator.onLine !== false && V.currentTime < 0.1 && frozenFor >= 10) { frozenFor = 0; return fail('The feed did not start.', 'stream'); }   // a game feed with no picture: next same-game feed now
-  if (frozenFor >= 12 && cur.game && navigator.onLine !== false && nextGameFeed(cur) != null) {
+  if (cur.game && navigator.onLine !== false && V.currentTime < 0.1 && frozenFor >= 7) { frozenFor = 0; return fail('The feed did not start.', 'stream'); }   // a game feed with no picture: next same-game feed now
+  if (frozenFor >= 8 && cur.game && navigator.onLine !== false && nextGameFeed(cur) != null) {
     frozenFor = 0;
     return fail('The feed froze.', 'stream');
   }
@@ -3168,7 +3267,7 @@ function nextGameFeed(c) {
   if (!c || !c.live || !c.game || !c.zap) return null;
   const tried = c.tried || [c.url];
   if (tried.length >= GAME_TRIES) return null;
-  const i = c.zap.findIndex(x => sameGameFeed(x) && !tried.includes(x.url));
+  const i = c.zap.findIndex(x => sameGameFeed(x) && !x.cooling && !tried.includes(x.url));
   return i < 0 ? null : i;
 }
 function gameFailMsg(c) {
@@ -3199,14 +3298,16 @@ function fail(t, kind) {
       toast(`Feed did not play – trying another feed for this game (${tried.length} of ${Math.min(GAME_TRIES, c.zap.filter(sameGameFeed).length)})`, 3500);
       return playGame(c.game, c.zap, n, { tried });
     }
-    return gameFailMsg(cur);
+    gameFailMsg(cur);
+    if(!document.querySelector('.sheet-bg'))return watchGame(cur.game);
+    return;
   }
   // Next source automatically, like the TV's failover
   if (cur && cur.list && cur.idx + 1 < cur.list.length && !cur.noFallback) { const n = cur.idx + 1; const starting_ = !$('#pl-start').classList.contains('hidden'); if (starting_) starting(true, { note: 'Trying another copy' }); else toast('Source did not start – trying the next one'); return play(Object.assign({}, cur, { url: cur.list[n].url, idx: n, keepStart: starting_, start: recoveryPosition(cur, V), recoveredOnce: false, remembered: false })); }
   if (!$('#pl-start').classList.contains('hidden')) return starting(true, { note: 'This one will not start right now. Try Sources on the title page.', stop: true });
   msg(t);
 }
-function closePlayer() { videoOptions.open=false; finishStall(); startTok++; playTok++; starting(false); stopCorner(); clearScoreBar(); saveResume(true); if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {}); stopEngines(); cur = null; $('#player').classList.add('hidden'); if (document.fullscreenElement) document.exitFullscreen(); }
+function closePlayer() { gameRequest++;videoOptions.open=false; finishStall(); startTok++; playTok++; starting(false); stopCorner(); clearScoreBar(); saveResume(true); if (document.pictureInPictureElement) document.exitPictureInPicture().catch(() => {}); stopEngines(); cur = null; $('#player').classList.add('hidden'); if (document.fullscreenElement) document.exitFullscreen(); }
 function fmt(s) { if (!isFinite(s)) return 'LIVE'; s = Math.floor(s); const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60; return (h ? h + ':' + String(m).padStart(2, '0') : m) + ':' + String(x).padStart(2, '0'); }
 function poke() { $('#player').classList.remove('idle'); updateIntro(); clearTimeout(idleT); idleT = setTimeout(() => { if (!V.paused && !videoOptions.open && !$('#pl-ui :focus-visible')) $('#player').classList.add('idle'); updateIntro(); }, 3000); }
 V.ontimeupdate = () => {
@@ -3244,7 +3345,16 @@ V.addEventListener('playing', () => {
 $('#pl-play').onclick = () => V.paused ? V.play() : V.pause();
 $('#pl-rw').onclick = () => seekTo((seekWant != null ? seekWant : pT()) - 10);
 $('#pl-ff').onclick = () => seekTo((seekWant != null ? seekWant : pT()) + 10);
-$('#pl-vol').oninput = e => { V.volume = +e.target.value; };
+$('#pl-vol').oninput = e => { V.volume = +e.target.value; store.set('volume:'+acct.profile?.id,V.volume); };
+function checkpointPlayer(){
+  if(!cur||cur.live)return;
+  const snap=webPlayers?.snapshot?.();
+  if(snap?.duration>0)saveResume(true,snap.position,snap.duration);
+  else if(!webPlayers?.active&&firstPicture)saveResume(true);
+}
+window.addEventListener('pagehide',checkpointPlayer);
+document.addEventListener('visibilitychange',()=>{if(document.hidden)checkpointPlayer();});
+V.addEventListener('pause',()=>{if(!V.ended&&!V.seeking)checkpointPlayer();});
 // Mac: AirPlay through Apple's QuickTime Player (the Mac shell opens the stream there; its AirPlay button lists the TVs)
 (function macAirPlay() {
   if (!window.fof || !window.fof.airplay) return;
@@ -3519,7 +3629,7 @@ async function startGuest(hello) {
   acct.addons = []; acct.playlist = ''; acct.profiles = [profile]; acct.pins = {};
   webPlayers = typeof WebSources !== 'undefined' ? WebSources : null;
   await openProfile(profile);
-  if (acct.onboard && typeof acct.onboard.subs === 'boolean') store.set(captionKey(), acct.onboard.subs);
+  if (acct.onboard && typeof acct.onboard.subs === 'boolean' && store.get(captionKey(),null)==null) store.set(captionKey(), acct.onboard.subs);
   if (acct.onboard && (acct.onboard.sports || []).length === 1) { sportPick = acct.onboard.sports[0]; store.set('sport', sportPick); }
   if (!acct.onboard) return showOnboarding();
   if (hello) toast('Hi, ' + profile.name, 2200);
@@ -4239,6 +4349,7 @@ if (TVMODE) {
   }, true);
   // Back on the remote: close the top panel, then the player, then the title page. False: nothing left to close.
   window.fofBack = () => {
+    const profile=document.getElementById('profileMenu');if(profile){profile.dismissProfile();return true;}
     const sheets = document.querySelectorAll('.sheet-bg'); if (sheets.length) { const sheet=sheets[sheets.length-1]; if(sheet.dismissChannels)sheet.dismissChannels();else sheet.remove(); return true; }
     if (!$('#player').classList.contains('hidden')) {
       if(!webPlayers?.remote?.('Back'))closePlayer();

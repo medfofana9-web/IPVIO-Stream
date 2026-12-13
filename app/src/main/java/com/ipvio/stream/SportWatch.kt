@@ -341,7 +341,7 @@ object SportWatch {
             g.nets.hashCode(), g.tv.hashCode(), g.state,
             g.start.hashCode(), g.end.hashCode(), (System.currentTimeMillis() / 30_000L).toInt()
         ).fold(17) { acc, n -> acc * 31 + n }
-        synchronized(cache) { cache[g.key]?.let { if (it.first == fullSig) return it.second } }
+        synchronized(cache) { cache[g.key]?.let { if (it.first == fullSig) return it.second.filterNot { h -> g.state == 1 && DeadLinks.isDead(h.ch.url) } } }
         val out = ArrayList<Hit>()
         if (fixed != null) live.firstOrNull { it.id == fixed }?.let { out.add(Hit(it, 0, "")) }
         val soccer = SportData.isSoccer(g)
@@ -401,10 +401,10 @@ object SportWatch {
         // Working channels before ones marked broken; the rest of the list is the backup order for the player
         // The network on the game card (Paramount+) is tried first: its event feed for this game, then the network channel
         // Soccer: the provider's section for the competition first, then the listed network (Paramount+), then the rest
-        val r = out.sortedWith(compareBy<Hit>({ if (it.autoEligible) 0 else 1 }, { if (it.show == "Addon") 1 else 0 }, { sectionRank(g, it) }, { netRank(g, it) }, { prio(it.why) }))
+        val r = out.filter { g.state != 1 || it.autoEligible }.sortedWith(compareBy<Hit>({ if (it.autoEligible) 0 else 1 }, { if (it.show == "Addon") 1 else 0 }, { sectionRank(g, it) }, { netRank(g, it) }, { prio(it.why) }))
             .distinctBy { it.ch.id }.sortedBy { if (DeadLinks.isDead(it.ch.url)) 1 else 0 }
         synchronized(cache) { if (cache.size > 800) cache.clear(); cache[g.key] = fullSig to r }
-        return r
+        return r.filterNot { g.state == 1 && DeadLinks.isDead(it.ch.url) }
     }
 
     private data class ChannelFamily(val source: Int, val group: String, val language: String, val name: String)
@@ -441,9 +441,7 @@ object SportWatch {
                 SportGuard.Verdict.OK -> if (h.why == 4 && guide != null && (showMatches(g, guide.title) || showMatches(g, guide.desc)))
                     out[i] = Hit(h.ch, 1, guide.title)
                 SportGuard.Verdict.INACTIVE -> out[i] = Hit(h.ch, 6, "No event on this channel now")
-                // Team feed of a team that plays today: a guide placeholder ("No EVENT Today") is often stale on these
-                // feeds, so it stays automatic; network and learned guesses need the guide to agree
-                SportGuard.Verdict.GUIDE_INACTIVE -> if (h.why != 4 && !(h.why == 2 && showMatches(g, title))) out[i] = Hit(h.ch, 6, "Guide: no event on this channel")
+                SportGuard.Verdict.GUIDE_INACTIVE -> out[i] = Hit(h.ch, 6, "Guide: no event on this channel")
                 SportGuard.Verdict.OTHER_EVENT -> out[i] = Hit(h.ch, 6, "Guide shows another event: " + guide?.title.orEmpty())
             }
         }
@@ -643,6 +641,19 @@ internal fun WatchPage(g0: SportData.Game, hub: HubCtx) {
             Row(horizontalArrangement = Arrangement.spacedBy(dpx(10))) {
                 FilterPill(if (pending) "Checking backups…" else label, false, Modifier.trackFocus(), aicon = AIcon.Refresh) {
                     if (!pending) attempt++
+                }
+            }
+            var sportsBite by remember(g.key) { mutableStateOf(emptyList<String>()) }
+            LaunchedEffect(g.key, attempt) {
+                sportsBite = try { LiveBackup.sportsBite(g) }
+                catch (e: CancellationException) { throw e }
+                catch (_: Exception) { emptyList() }
+            }
+            sportsBite.chunked(3).forEachIndexed { group, batch ->
+                Row(horizontalArrangement = Arrangement.spacedBy(dpx(10))) {
+                    batch.forEachIndexed { index, url ->
+                        PillButton("SportsBite " + (group * 3 + index + 1), raw = true) { selected = url }
+                    }
                 }
             }
             links.chunked(3).forEachIndexed { group, batch ->

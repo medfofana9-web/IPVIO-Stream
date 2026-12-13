@@ -12,7 +12,9 @@ const code = [
   ...['nflCodes','nflNames','nflRejected','nflMatch','nflTeamFeed'].map(n => grab(new RegExp('function ' + n + '\\([^\\n]*\\) \\{[\\s\\S]*?\\n\\}\\n'))),
   grab(/function sportRejected\(g, title\) \{[\s\S]*?\n\}\n/),
   src.slice(src.indexOf('function sportFeedKey('), src.indexOf('function gameChannels(')),
-  grab(/function gameChannels\(g\) \{[\s\S]*?\n\}\n/),
+  src.slice(src.indexOf('function gameChannels('), src.indexOf('// Channel name without')),
+  src.slice(src.indexOf('function guideVerdict'),src.indexOf('let gameRequest')),
+  src.slice(src.indexOf('function scheduleMatch'),src.indexOf('async function sportsBiteEvents')),
   grab(/const sameGameFeed = [^\n]+\n/),
   grab(/const GAME_TRIES = [^\n]+\n/),
   grab(/function nextGameFeed\(c\) \{[\s\S]*?\n\}\n/),
@@ -163,3 +165,18 @@ ctx.navigator.onLine=true;
 for(let i=0;i<260;i++) ctx.observeGame({...sample,url:'fixture'+i},3,now+4+i);
 assert.strictEqual(Object.keys(history).length,240);
 console.log('league recovery, expiry, offline and storage checks passed');
+
+const ita={id:'ita',lk:'seriea',league:'Serie A',date:'2026-12-13T14:00:00Z',state:'in',nets:['CBSSN','Paramount+'],home:team('Internazionale','Inter Milan','Inter Milan','','INT'),away:team('Torino','Torino','Torino','','TOR')};
+const good=['VGTV NO 04: Serie A Inter - Torino Dec 13 14:45 CET','Fubo Sports Network 05: Inter vs. Torino @ 13 Dec 09:00 AM ET','Paramount+ 05: Serie A: Inter vs. Torino @ 13 Dec 09:50 AM ET','Serie A 02: Inter vs. Torino @ 13 Dec 09:00 AM ET','TV2 Play DK 03: Serie A: Inter-Torino @ 13 Dec 02:45 PM Copenhagen','Kayo AU 37: Football Serie A Inter Milan v Torino @ Dec 13 11:53PM AEST'];
+const bad=['Torino vs AC Milan','Inter Miami vs Torino','Juventus vs Torino','Inter vs Torino @ 12 Dec','Inter vs Torino 2026-12-12','Inter vs Torino replay','US: Paramount Network HD','US: Paramount+ Picks','Paramount Movie Channel Pluto'];
+for(const name of good) assert.equal(ctx.guideVerdict(ita,name),1,name);
+for(const name of bad)assert.notEqual(ctx.guideVerdict(ita,name),1,name);
+assert.equal(ctx.scheduleMatch(ita,[{title:'Inter Miami vs Torino'},{title:'Torino vs Inter',start_time:ita.date}])?.title,'Torino vs Inter');
+ctx.live.chans=[...good,...bad,'CBSSN'].map((name,i)=>({url:'channel'+i,name,sid:i+1}));
+ctx.live.xt=true;ctx.setTimeout=()=>{};ctx.epgOf=async c=>({now:{title:c.name==='CBSSN'?'Torino vs Inter':c.name===good[0]?'Juventus vs Torino':''}});
+ctx.matchFeeds(ita).then(list=>{
+  assert.equal(list.length,6);
+  assert.equal(list[0].name,'CBSSN');
+  assert(!list.some(c=>bad.includes(c.name)||c.name===good[0]));
+  console.log('Serie A, sports backups and guide conflict tests passed');
+}).catch(e=>{console.error(e);process.exitCode=1;});
