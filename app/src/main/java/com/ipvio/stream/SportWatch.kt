@@ -291,8 +291,14 @@ object SportWatch {
      * "Other streams" in the player: the sure matches (like the Mac app), then the numbered feeds of the game's network.
      * Never channels of other matches.
      */
-    fun pickerChannels(g: SportData.Game, live: List<Item>): List<Item> =
-        resolve(g, live).filter { it.autoEligible || it.why in 4..5 || it.show.endsWith(" feed") || it.show.startsWith("Unconfirmed broadcast") }.map { it.ch }
+    fun pickerChannels(g: SportData.Game, live: List<Item>): List<Item> {
+        val ranked = resolve(g, live).filter { it.autoEligible && it.why != 3 }.map { it.ch }
+        // The category index misses short fixture names and ungrouped event channels.
+        val exact = SportData.channelsFor(g, live).map { Hit(it, 2, "") }.toMutableList()
+        guard(g, exact)
+        return (ranked + exact.filter { it.autoEligible }.map { it.ch })
+            .filterNot { SportSession.rejected(it.id) || DeadLinks.isDead(it.url) }.distinctBy { it.url }
+    }
 
     /**
      * The live game a channel opened outside the sports area belongs to (e.g. "US: NBA ATLANTA HAWKS" from the provider's
