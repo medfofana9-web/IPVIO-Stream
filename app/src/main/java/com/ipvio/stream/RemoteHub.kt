@@ -50,7 +50,7 @@ object RemoteHub {
         appCtx = ctx.applicationContext
         server?.let { if (active) return it }
         val s = PhoneImport { }
-        s.onList = { name, bytes -> main.post { appCtx?.let { ListImportApply.run(it, name, bytes) } } }
+        s.onList = { name, bytes -> main.post { if (FofAccount.signedIn) appCtx?.let { ListImportApply.run(it, name, bytes) } } }
         s.api = { name, q ->
             // The phone opened the page or used it: close the QR card on the TV (it would otherwise stay in front of the player).
             // "state" is polled all the time and must not count.
@@ -63,11 +63,11 @@ object RemoteHub {
                 phoneSignInAt = System.currentTimeMillis()
                 val o = org.json.JSONObject(String(body, Charsets.UTF_8))
                 kotlinx.coroutines.runBlocking { AccountWeb.go(c, o.keys().asSequence().associateWith { k -> o.optString(k) }) }
-            } else AccountWeb.avatarUpload(c, q, body)
+            } else if (FofAccount.signedIn) AccountWeb.avatarUpload(c, q, body) else null
         }.getOrNull() } }
         s.image = { path ->
             val id = Regex("^p(\\d{1,3})\\.jpg$").find(path.substringBefore('?'))?.groupValues?.get(1)?.toIntOrNull()
-            appCtx?.let { c -> id?.let { ProfileAvatars.photoBytes(c, it) } }?.let { it to "image/jpeg" }
+            if (!FofAccount.signedIn) null else appCtx?.let { c -> id?.let { ProfileAvatars.photoBytes(c, it) } }?.let { it to "image/jpeg" }
         }
         if (!s.start()) return null
         server = s
@@ -100,6 +100,7 @@ object RemoteHub {
     }
 
     private fun handle(name: String, q: Map<String, String>): String? {
+        if (!FofAccount.signedIn) return if (name == "acct") """{"signedIn":false,"avatars":[]}""" else null
         val all = PlaylistStore.channels
         return when (name) {
             "search" -> {

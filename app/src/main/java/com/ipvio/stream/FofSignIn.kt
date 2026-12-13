@@ -106,12 +106,12 @@ private fun Welcome(onSignIn: () -> Unit, onCreate: () -> Unit, onSkip: (() -> U
         Spacer(Modifier.height(54.dp))
         Row(horizontalArrangement = Arrangement.spacedBy(18.dp)) {
             PillButton("Sign in", Modifier.focusRequester(first), light = true, icon = AIcon.Person, raw = true) { onSignIn() }
-            PillButton("Create account", icon = AIcon.Plus, raw = true) { onCreate() }
         }
         if (onSkip != null) {
-            Spacer(Modifier.height(30.dp))
-            SmallPill("Use this TV without an account") { onSkip() }
+            Spacer(Modifier.height(24.dp))
+            PillButton(if (BuildConfig.VERSION_NAME == "9.9.9-test") "Sample library" else "Guest access", raw = true) { onSkip() }
         }
+
     }
 }
 

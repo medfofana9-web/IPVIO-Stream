@@ -6,6 +6,21 @@
   lower (540 instead of 640), and a tab row under it (Episodes, Cast, Reviews, More like this) jumps to that section and
   puts the focus in it. Episode cards are bigger (420 x 236) and carry an episode tag. Not moved: the Director line
   (still under the buttons).
+## Unreleased – Verified household and guest access
+
+- Mac and Android TV check the confirmed account before opening saved profiles. Guests use the private family site with separate invitations.
+- Apply docs/supabase/guest_access.sql after the account and household schemas to restrict legacy playlist reads and private account functions.
+
+## Unreleased – FOF TV Web
+
+- Added a standalone browser build with centered artwork, a preview selector, search and per-profile playback settings.
+- Added optional sandboxed players, event-based progress and prepared captions. See web/WATCH.md.
+
+## Unreleased – Home rows ready before you reach them (12 Dec 2026)
+
+- TV: catalog rows further down Home are fetched one at a time shortly after Home is up (only lists not cached yet), so
+  moving down does not meet a placeholder and a network wait on the same press.
+- A catalog row that is still loading keeps the height of a poster row (it was 300 px, so the rows below moved).
 
 ## Unreleased – Back returns to the same row and card (12 Dec 2026)
 

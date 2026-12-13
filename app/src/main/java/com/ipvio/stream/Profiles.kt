@@ -233,10 +233,8 @@ fun ProfilePicker(onPick: (Int) -> Unit) {
         else if (FofAccount.signedIn) gate = id
         else onPick(id)
     }
-    // Not signed in and not chosen to use the TV without an account: the welcome / sign-in screen first
     FofAccount.init(ctx)
-    var skipped by remember { mutableStateOf(SignInGate.skipped(ctx)) }
-    if (!FofAccount.signedInState && !skipped) { FofSignInScreen(onSkip = { SignInGate.skip(ctx, true); skipped = true }); return }
+    if (!FofAccount.signedInState && !sampleLibrary(ctx)) return
     FofWelcome(pick)
 }
 

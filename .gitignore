@@ -24,3 +24,4 @@ docs/screenshots/*.png
 
 # Python bytecode from the CI helper scripts
 __pycache__/
+/web/watch/
