@@ -206,6 +206,7 @@ function readProfile(files) {
   acct.favTeams = (strOf(files, 'ipvio_sportfavs', 'k') || '').split('|').filter(Boolean);
   acct.searches = (strOf(files, 'fof_search', 'hist') || strOf(files, 'ipvio_settings', 'search_hist') || '').split('\n').filter(Boolean);
   acct.teamInfo = {}; (strOf(files, 'ipvio_sporthub', 't') || '').split('\n').forEach(l => { const x = l.split('\t'); if (x.length >= 6) acct.teamInfo[x[0]] = { name: x[1], short: x[2], logo: x[3], path: x[4], id: x[5] }; });
+  try { acct.onboard = JSON.parse(strOf(files, 'fof_onboard', 'v') || 'null'); } catch (e) { acct.onboard = null; }
   acct.catItems = {}; try { JSON.parse(strOf(files, 'fof_catalog_items', 'a') || '[]').forEach(o => acct.catItems[o.i] = o); } catch (e) {}
 }
 async function loadWatch(pid) {
@@ -536,7 +537,7 @@ function renderShell(tab) {
   document.querySelectorAll('.rail a[data-k]').forEach(a => a.onclick = () => go(a.dataset.k));
   // The bar turns to frosted glass once the page scrolls under it
   $('#page').addEventListener('scroll', e => { const n = $('.rail'); if (n) n.classList.toggle('solid', e.target.scrollTop > 8); }, { passive: true });
-  if (GUEST) { $('#me').title = 'Leave guest'; $('#me').onclick = () => { if (cur) closePlayer(); leaveGuest(); }; go(tab); return; }
+  if (GUEST) { $('#me').title = acct.profile.name; $('#me').onclick = () => { if (cur) closePlayer(); guestMenu(); }; go(tab); return; }
   $('#me').onclick = () => { if(cur)closePlayer(); if(multi.length){multi.splice(0);multiDraw();} resetPin(null); acct.profile = null; store.del('profile'); showWho(); };
   const shr = () => { const on = sharing(), a = $('#shr'); a.classList.toggle('off', !on); a.title = on ? 'Sharing what you watch with your other profiles. Click to stop.' : 'Not sharing what you watch. Click to share.'; $('span', a).textContent = on ? 'Sharing' : 'Private'; };
   shr(); $('#shr').onclick = () => { const on = !sharing(); store.set(shareKey(), on); acct.shareW = on; if (!on) pinSignal = ""; idleAt = presAt = 0; saveProfile(files => { (files.fof_share = files.fof_share || {}).watching = ['b', on]; }).catch(() => {}); if (!on && acct.profile) sb('/rest/v1/fof_presence?profile_id=eq.' + acct.profile.id, { method: 'DELETE' }).catch(() => {}); shr(); toast(on ? 'Others on your account can see what you watch' : 'What you watch is private now'); };
@@ -941,7 +942,7 @@ async function renderHome(pg) {
   const topM = mv.filter(isTt).slice(0, 10), topS = sr.filter(isTt).slice(0, 10);
   const top = takeUnique([...mv.slice(0, 10), ...sr.slice(0, 10)].flatMap((m,i)=>i<10?[m,sr[i]].filter(Boolean):[]),10);
   const genreRows = [['Action', 'movie', 'Action'], ['Laugh Out Loud', 'movie', 'Comedy'], ['Binge-worthy Crime', 'series', 'Crime'], ['Sci-Fi & Fantasy', 'movie', 'Sci-Fi'], ['Edge-of-Your-Seat Thrillers', 'movie', 'Thriller'], ['Family Movie Night', 'movie', 'Family'], ['Drama Series', 'series', 'Drama'], ['Animation', 'movie', 'Animation']];
-  pg.innerHTML = `${lmHeroHtml()}<div class="lm-body"><div class="lm-main"><div id="watchnow"></div>${continueRow()}<div id="picksrow"></div><div id="livenow"></div>
+  pg.innerHTML = `${lmHeroHtml()}<div class="lm-body"><div class="lm-main"><div id="watchnow"></div>${continueRow()}<div id="picksrow"></div><div id="forurow"></div><div id="livenow"></div>
     <div class="lm-toprow">${rowHtml('Top 10 Today', top.map(m => cardHtml(m, m.type)).join(''))}</div>
     ${rowHtml('Popular Movies', takeUnique(mv, 30).map(m => cardHtml(m, 'movie')).join(''), 'movie')}
     ${rowHtml('Popular TV Shows', takeUnique(sr, 30).map(m => cardHtml(m, 'series')).join(''), 'series')}
@@ -950,6 +951,7 @@ async function renderHome(pg) {
   lmSideWire(pg, { movie: topM, series: topS });
   newEpisodes().then(l => { if (valid() && l.length && $('#newrow')) { $('#newrow').innerHTML = rowHtml('New Episodes This Week', l.map(x => cardHtml(x.meta, 'series')).join('')); wireRows($('#newrow')); } });
   if (acct.mylist.length) myListItems(30).then(l => { if (valid() && l.length && $('#mylistrow')) { $('#mylistrow').innerHTML = rowHtml('My List', l.map(m => cardHtml(m, m.type)).join('')); wireRows($('#mylistrow')); } });
+  if (acct.onboard) forYouRows($('#forurow', pg), valid);
   if (GUEST) guestPicks().then(l => { if (valid() && l.length && $('#picksrow')) { $('#picksrow').innerHTML = rowHtml('Picked by Med', l.map(m => cardHtml(m, m.type)).join('')); wireRows($('#picksrow')); } });
   drawWatchNow();
   handoff(pg);
@@ -3138,7 +3140,7 @@ async function endOfTitle() {
       const goNext = () => { clear(); watch({ type: 'series', id: req.id, name: req.name, season: nx.season, episode: nx.episode }); };
       $('#nxgo', box).onclick = goNext;
       $('#nxno', box).onclick = clear;
-      endOfTitle.t = setInterval(() => { n--; const s = $('#nxn', box); if (s) s.textContent = n; if (n <= 0) goNext(); }, 1000);
+      endOfTitle.t = setInterval(() => { n--; const s = $('#nxn', box); if (s) s.textContent = n; if (n <= 0) { if (acct.onboard && acct.onboard.next === false) { clearInterval(endOfTitle.t); const s = $('#nxn', box); if (s) s.parentNode.textContent = 'Up next'; } else goNext(); } }, 1000);
       return;
     }
   }
@@ -3207,6 +3209,9 @@ async function startGuest(hello) {
   acct.addons = []; acct.playlist = ''; acct.profiles = [profile]; acct.pins = {};
   webPlayers = typeof WebSources !== 'undefined' ? WebSources : null;
   await openProfile(profile);
+  if (acct.onboard && typeof acct.onboard.subs === 'boolean') store.set(captionKey(), acct.onboard.subs);
+  if (acct.onboard && (acct.onboard.sports || []).length === 1) { sportPick = acct.onboard.sports[0]; store.set('sport', sportPick); }
+  if (!acct.onboard) return showOnboarding();
   if (hello) toast('Hi, ' + profile.name, 2200);
 }
 async function guestPicks() { const l = await guestRpc('fof_picks').catch(() => []); return (l || []).filter(x => /^tt\d+$/.test(x.id)).map(x => ({ id: x.id, type: x.type, name: x.name })); }
@@ -3917,4 +3922,166 @@ if (TVMODE) {
     if (current !== 'home') { go('home'); return true; }
     return false;
   };
+}
+
+// ------------------------------------------------------------------ first-time setup for guests (Dec 2026)
+// Five questions on the first sign-in shape the guest's Home: who they watch with, moods, three favorites, teams, and
+// two preferences. Saved with their guest profile (fof_onboard), so it follows them to every device.
+const MOODS = [
+  { k: 'edge', t: 'Edge of my seat', s: 'Thrillers, crime, action', row: 'Edge of your seat', g: ['Thriller', 'Crime', 'Action'], c: '#3a0d10' },
+  { k: 'laugh', t: 'Make me laugh', s: 'Comedy, sitcoms', row: 'Something to laugh at', g: ['Comedy'], c: '#2b2410' },
+  { k: 'true', t: 'True stories', s: 'Docs, biopics', row: 'True stories', g: ['Documentary', 'Biography'], c: '#0f2a24' },
+  { k: 'mind', t: 'Mind-bending', s: 'Sci-fi, mysteries', row: 'Mind-bending', g: ['Sci-Fi', 'Mystery'], c: '#1a1630' },
+  { k: 'feel', t: 'Feel-good', s: 'Romance, light dramas', row: 'Feel-good picks', g: ['Romance', 'Drama'], c: '#30131f' },
+  { k: 'faith', t: 'Faith and family', s: 'Uplifting, all ages', row: 'Faith and family', g: ['Family', 'Animation'], c: '#142334' }
+];
+const ROOMS = [
+  { k: 'me', t: 'Just me', s: 'Everything is on the table' },
+  { k: 'partner', t: 'Me and my partner', s: 'Date-night picks rise to the top' },
+  { k: 'family', t: 'The whole family', s: 'Family-friendly first, kids\' picks included' },
+  { k: 'friends', t: 'Friends', s: 'Big games and group watches' }
+];
+const SPORTS = [
+  { k: 'basketball', t: 'Basketball', s: 'NBA, college', c: '#33190c' },
+  { k: 'nfl', t: 'Football', s: 'NFL', c: '#0f1d33' },
+  { k: 'soccer', t: 'Soccer', s: 'Premier League, Champions League and more', c: '#0f2a1a' },
+  { k: 'boxing', t: 'Boxing and fights', s: 'Big fight nights', c: '#2e0e10' }
+];
+const teamSport = t => sportForLeague(['', '', t.path || '']);
+const TEAM_PICKS = ['New York Knicks', 'Indiana Pacers', 'Los Angeles Lakers', 'Boston Celtics', 'Golden State Warriors', 'Indianapolis Colts', 'Dallas Cowboys', 'Kansas City Chiefs', 'Arsenal', 'Liverpool', 'Manchester United', 'Real Madrid', 'Barcelona', 'Paris Saint-Germain'];
+function showOnboarding(edit) {
+  const prev = acct.onboard || {};
+  const st = { room: prev.room || 'me', moods: new Set(prev.moods || []), favs: new Map((prev.favs || []).map(f => [f.id, f])), teams: new Set(acct.favTeams || []), teamInfo: {}, sports: new Set(prev.sports || []), subs: prev.subs !== false, next: prev.next !== false };
+  const name = (acct.profile && acct.profile.name) || 'there';
+  const wrap = document.createElement('div'); wrap.className = 'onb';
+  wrap.innerHTML = `<div class="onb-in"><div class="onb-top"><span class="onb-logo">FOF TV</span><div class="onb-dots">${'<i></i>'.repeat(6)}</div></div><div class="onb-body" id="ob"></div>
+    <div class="onb-bar"><button class="onb-ghost" id="obb">Back</button><button class="onb-cta" id="obn">Continue</button></div></div>`;
+  document.body.appendChild(wrap);
+  let step = 0, posters = null, teams = null, q = '';
+  const body = $('#ob', wrap);
+  const head = (eb, h, sub) => `<p class="onb-eb">${eb}</p><h1>${h}</h1><p class="onb-sub">${sub}</p>`;
+  async function draw() {
+    wrap.querySelectorAll('.onb-dots i').forEach((d, i) => d.classList.toggle('on', i <= step));
+    $('#obb', wrap).style.visibility = step ? 'visible' : 'hidden';
+    $('#obn', wrap).textContent = step === 5 ? (edit ? 'Save' : 'Build my Home') : 'Continue';
+    if (step === 0) {
+      body.innerHTML = head(edit ? 'YOUR PICKS' : 'WELCOME, ' + esc(name.toUpperCase()), 'Who\'s usually watching with you?', 'We\'ll keep what we show right for the room.') +
+        `<div class="onb-g2">${ROOMS.map(r => `<button class="onb-opt${st.room === r.k ? ' on' : ''}" data-r="${r.k}"><b>${esc(r.t)}</b><span>${esc(r.s)}</span></button>`).join('')}</div>`;
+      body.querySelectorAll('[data-r]').forEach(b => b.onclick = () => { st.room = b.dataset.r; body.querySelectorAll('[data-r]').forEach(x => x.classList.toggle('on', x === b)); });
+    } else if (step === 1) {
+      body.innerHTML = head('YOUR TASTE', 'What do you reach for?', 'Pick any that sound like you.') +
+        `<div class="onb-g3">${MOODS.map(m => `<button class="onb-mood${st.moods.has(m.k) ? ' on' : ''}" data-m="${m.k}" style="background:${m.c}"><b>${esc(m.t)}</b><span>${esc(m.s)}</span></button>`).join('')}</div>`;
+      body.querySelectorAll('[data-m]').forEach(b => b.onclick = () => { const k = b.dataset.m; st.moods.has(k) ? st.moods.delete(k) : st.moods.add(k); b.classList.toggle('on', st.moods.has(k)); });
+    } else if (step === 2) {
+      body.innerHTML = head('YOUR FAVORITES', 'Shows and movies you love.', 'Pick at least three. Search for anything that isn\'t here.') + '<input class="onb-search" id="obs" placeholder="Search shows and movies" autocomplete="off"><div class="onb-posters" id="obp"><div class="spin"></div></div>';
+      if (!posters) {
+        const [sr, mv] = await Promise.all([catalog('series'), catalog('movie')]);
+        posters = []; for (let i = 0; i < 12; i++) { if (sr[i] && ttOf(sr[i].id)) posters.push(Object.assign({ type: 'series' }, sr[i])); if (mv[i] && ttOf(mv[i].id)) posters.push(Object.assign({ type: 'movie' }, mv[i])); }
+        st.favs.forEach(f => { if (!posters.some(p => p.id === f.id)) posters.unshift({ id: f.id, name: f.name, type: f.type }); });
+      }
+      if (step !== 2) return;
+      const box = $('#obp', body), sin = $('#obs', body);
+      let shown = posters.slice(0, 24), seq = 0;
+      sin.oninput = async () => {
+        const n = sin.value.trim(), my = ++seq;
+        if (n.length < 2) { shown = posters.slice(0, 24); return paint(); }
+        const [mv, sr] = await Promise.all([catalog('movie', 'search=' + encodeURIComponent(n)), catalog('series', 'search=' + encodeURIComponent(n))]);
+        if (my !== seq) return;
+        shown = [...sr.map(x => Object.assign({ type: 'series' }, x)), ...mv.map(x => Object.assign({ type: 'movie' }, x))].filter(m => ttOf(m.id)).slice(0, 24);
+        shown.forEach(m => { if (!posters.some(p => p.id === m.id)) posters.push(m); });
+        paint();
+      };
+      const paint = () => {
+      box.innerHTML = (shown.length ? '' : '<p class="onb-sub">Nothing by that name.</p>') + shown.map(m => `<button class="onb-post${st.favs.has(m.id) ? ' on' : ''}" data-p="${esc(m.id)}"><img loading="lazy" src="${esc(posterOf(m))}" alt="" onerror="this.remove()"><span>${esc(m.name)}</span></button>`).join('');
+      box.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
+        const m = posters.find(x => x.id === b.dataset.p); if (!m) return;
+        if (st.favs.has(m.id)) st.favs.delete(m.id); else st.favs.set(m.id, { id: m.id, name: m.name, type: m.type });
+        b.classList.toggle('on', st.favs.has(m.id));
+      });
+      };
+      paint();
+    } else if (step === 3) {
+      body.innerHTML = head('YOUR SPORTS', 'Which sports do you watch?', 'We\'ll open Sports on what you follow.') +
+        `<div class="onb-g2">${SPORTS.map(x => `<button class="onb-mood${st.sports.has(x.k) ? ' on' : ''}" data-sp="${x.k}" style="background:${x.c}"><b>${esc(x.t)}</b><span>${esc(x.s)}</span></button>`).join('')}</div>`;
+      body.querySelectorAll('[data-sp]').forEach(b => b.onclick = () => { const k = b.dataset.sp; st.sports.has(k) ? st.sports.delete(k) : st.sports.add(k); b.classList.toggle('on', st.sports.has(k)); });
+    } else if (step === 4) {
+      body.innerHTML = head('YOUR TEAMS', 'Who do you ride with?', 'Their games go first in Sports and on your Home screen.') +
+        '<input class="onb-search" id="obq" placeholder="Search any team" autocomplete="off"><div class="onb-teams" id="obt"><div class="spin"></div></div>';
+      if (!teams) teams = await allTeams().catch(() => []);
+      if (step !== 4) return;
+      const box = $('#obt', body), inp = $('#obq', body);
+      const inSport = t => !st.sports.size || st.sports.has(teamSport(t));
+      const list = () => {
+        const n = q.trim().toLowerCase();
+        const l = n.length >= 2 ? teams.filter(t => t.name.toLowerCase().includes(n)).slice(0, 18)
+          : TEAM_PICKS.map(nm => teams.find(t => t.name === nm)).filter(Boolean).filter(inSport).concat(teams.filter(t => st.teams.has(favKey(t.name)) && !TEAM_PICKS.includes(t.name)));
+        box.innerHTML = l.map(t => `<button class="onb-team${st.teams.has(favKey(t.name)) ? ' on' : ''}" data-k="${esc(favKey(t.name))}">${t.logo ? `<img src="${esc(t.logo)}" alt="" onerror="this.remove()">` : '<i></i>'}<span>${esc(t.short)}</span></button>`).join('') || '<p class="onb-sub">No team by that name.</p>';
+        box.querySelectorAll('[data-k]').forEach(b => b.onclick = () => {
+          const k = b.dataset.k, t = l.find(x => favKey(x.name) === k);
+          if (st.teams.has(k)) st.teams.delete(k); else { st.teams.add(k); if (t) st.teamInfo[k] = t; }
+          b.classList.toggle('on', st.teams.has(k));
+        });
+      };
+      inp.value = q; inp.oninput = () => { q = inp.value; list(); }; list();
+    } else {
+      const sw = (k, t, s) => `<button class="onb-sw" data-s="${k}"><span><b>${t}</b><small>${s}</small></span><i class="onb-tg${st[k] ? ' on' : ''}"></i></button>`;
+      body.innerHTML = head('HOW YOU WATCH', 'A couple of preferences.', 'You can change these any time from your profile.') +
+        sw('subs', 'English subtitles on', 'Shows and movies start with English subtitles') + sw('next', 'Play the next episode', 'Rolls on after a short countdown');
+      body.querySelectorAll('[data-s]').forEach(b => b.onclick = () => { const k = b.dataset.s; st[k] = !st[k]; $('.onb-tg', b).classList.toggle('on', st[k]); });
+    }
+    const f = body.querySelector('.on, button'); if (f && TVMODE) f.focus();
+  }
+  $('#obb', wrap).onclick = () => { if (step > 0) { step--; draw(); } };
+  $('#obn', wrap).onclick = async () => {
+    if (step < 5) { step++; draw(); return; }
+    const b = $('#obn', wrap); b.disabled = true; b.textContent = 'Building your Home';
+    const p = { v: 1, room: st.room, moods: [...st.moods], sports: [...st.sports], favs: [...st.favs.values()].slice(0, 6), subs: st.subs, next: st.next, at: Date.now() };
+    const ok = await saveProfile(files => {
+      setStr(files, 'fof_onboard', 'v', JSON.stringify(p));
+      const ks = (strOf(files, 'ipvio_sportfavs', 'k') || '').split('|').filter(Boolean).filter(k => st.teams.has(k));
+      st.teams.forEach(k => { if (!ks.includes(k)) ks.push(k); });
+      setStr(files, 'ipvio_sportfavs', 'k', ks.join('|'));
+      const cl = v => String(v || '').replace(/[\t\n]/g, ' ');
+      const ls = (strOf(files, 'ipvio_sporthub', 't') || '').split('\n').filter(x => x && st.teams.has(x.split('\t')[0]));
+      Object.entries(st.teamInfo).forEach(([k, t]) => { if (!ls.some(x => x.split('\t')[0] === k)) ls.push([k, t.name, t.short, t.logo, t.path, t.id].map(cl).join('\t')); });
+      setStr(files, 'ipvio_sporthub', 't', ls.join('\n'));
+    }).catch(() => false);
+    if (!ok) { b.disabled = false; b.textContent = edit ? 'Save' : 'Build my Home'; toast('Could not save. Check the connection and try again.'); return; }
+    store.set(captionKey(), st.subs);
+    if (st.sports.size === 1) { sportPick = [...st.sports][0]; store.set('sport', sportPick); }
+    wrap.classList.add('out'); setTimeout(() => wrap.remove(), 260);
+    renderShell('home');
+    toast(edit ? 'Your picks are saved' : 'Your Home is ready, ' + name, 2400);
+  };
+  draw();
+}
+function guestMenu() {
+  const bg = document.createElement('div'); bg.className = 'sheet-bg';
+  bg.innerHTML = `<div class="sheet"><button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">FOF TV</small><h2>${esc(acct.profile.name)}</h2><div class="lgrp"><button class="lrow" id="gmp"><span class="lt"><b>Edit my picks</b><small>Who you watch with, moods, favorites and teams</small></span><i class=ic-chevr></i></button><button class="lrow" id="gmo"><span class="lt"><b>Sign out</b><small>Use your passcode to come back</small></span><i class=ic-chevr></i></button></div></div>`;
+  document.body.appendChild(bg); requestAnimationFrame(() => bg.classList.add('on'));
+  bg.onclick = e => { if (e.target === bg || e.target.closest('.sx')) bg.remove(); };
+  $('#gmp', bg).onclick = () => { bg.remove(); showOnboarding(true); };
+  $('#gmo', bg).onclick = () => leaveGuest();
+  if (TVMODE) $('#gmp', bg).focus();
+}
+// Home rows built from the answers: the room first, then "Because you love" for two favorites, then up to three moods
+async function forYouRows(el, valid) {
+  const p = acct.onboard; if (!el || !p) return;
+  const seen = new Set((p.favs || []).map(f => f.id));
+  const uniq = l => l.filter(m => m && m.id && ttOf(m.id) && !seen.has(m.id) && seen.add(m.id));
+  const jobs = [];
+  if (p.room === 'family') jobs.push(['Family movie night', () => catalog('movie', 'genre=Family')]);
+  if (p.room === 'partner') jobs.push(['Date night', () => catalog('movie', 'genre=Romance')]);
+  (p.favs || []).slice(0, 2).forEach(f => jobs.push(['Because you love ' + f.name, async () => {
+    const m = await metaOf(f.type, f.id); const g = m && (m.genres || [])[0];
+    return g ? (await catalog(f.type, 'genre=' + encodeURIComponent(g))).map(x => Object.assign({ type: f.type }, x)) : [];
+  }]));
+  (p.moods || []).forEach(k => { const md = MOODS.find(x => x.k === k); if (md) jobs.push([md.row + (GUEST ? ' for ' + acct.profile.name : ''), async () => {
+    const [a, b] = await Promise.all([catalog('movie', 'genre=' + encodeURIComponent(md.g[0])), catalog('series', 'genre=' + encodeURIComponent(md.g[0]))]);
+    const out = []; for (let i = 0; i < 15; i++) { if (a[i]) out.push(Object.assign({ type: 'movie' }, a[i])); if (b[i]) out.push(Object.assign({ type: 'series' }, b[i])); } return out;
+  }]); });
+  const lists = await Promise.all(jobs.map(([, f]) => f().catch(() => [])));
+  if (!valid() || !el.isConnected) return;
+  el.innerHTML = jobs.map(([title], i) => { const l = uniq(lists[i]).slice(0, 20); return l.length ? rowHtml(title, l.map(m => cardHtml(m, m.type)).join('')) : ''; }).join('');
+  wireRows(el);
 }
