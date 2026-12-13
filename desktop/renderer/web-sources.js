@@ -26,6 +26,11 @@ const WebSources = (() => {
     const url = new URL((cine||name==='Videasy'?'/embed':'')+'/'+(tv?'tv':'movie')+'/'+id,players[name]);
     if (tv && cine) { url.searchParams.set('s',req.season); url.searchParams.set('e',req.episode); }
     else if (tv) url.pathname += '/'+req.season+'/'+req.episode;
+    // FOF TV already selected the saved position. A second prompt looks like a stalled stream.
+    if (cine) {
+      url.searchParams.set('prioritize','true');
+      if (req.start>0) url.searchParams.set('continueprompt','false');
+    }
     if (req.start>0 && name!=='Videasy') url.searchParams.set(cine?'t':'startAt',Math.floor(req.start/1000));
     return url.href;
   }
