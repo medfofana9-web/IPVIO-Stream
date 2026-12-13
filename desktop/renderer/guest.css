@@ -259,3 +259,5 @@ body.tv #player .cinema :is([data-action=full],.cinemaVolume){display:none}
 #page .viewsw button.on{background:#fff!important;color:#111!important}
 .sheet .nm2 small[hidden]{display:none!important}
 .sheet .btn:focus-visible,#me:focus-visible{outline:2px solid #fff;outline-offset:3px}
+
+body.noScores :is(.spt>b,.spr>b,.lml-t>b,#tvr-sc,.wh-m:has(.live)>b,#scorebar){visibility:hidden!important}

@@ -575,16 +575,18 @@ const navStack = [];
 
 const GUEST_HIDE = ['calendar', 'live', 'mylist', 'library', 'downloads'];
 function renderShell(tab) {
+  document.body.classList.toggle('noScores',!!store.get('hideScores:'+acct.profile?.id,false));
   const p = acct.profile;
   $('#app').innerHTML = `<div class="shell"><nav class="rail"><img class="mark" src="mark.png"><div class="tabs">
     ${NAV.filter(([k]) => !GUEST || !GUEST_HIDE.includes(k)).map(([k, l]) => `<a data-k="${k}" class="${k === tab ? 'on' : ''}" title="${l}">${ICONS[k]}<span>${l}</span></a>`).join('')}</div><div class="tend">
     <a class="shr" id="shr"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg><span></span></a>
-    <a class="me" id="me" title="Switch profile"><div class="av">${avatarHtml(p, 0)}</div><span>${esc(p.name)}</span></a></div></nav>
+    <a class="me" id="me" role="button" tabindex="0" title="Profile"><div class="av">${avatarHtml(p, 0)}</div><span>${esc(p.name)}</span></a></div></nav>
     <main class="page" id="page"></main></div>`;
   document.querySelectorAll('.rail a[data-k]').forEach(a => a.onclick = () => go(a.dataset.k));
   // The bar turns to frosted glass once the page scrolls under it
   $('#page').addEventListener('scroll', e => { const n = $('.rail'); if (n) n.classList.toggle('solid', e.target.scrollTop > 8); }, { passive: true });
   if (GUEST) { $('#me').title = acct.profile.name; $('#me').onclick = () => { if (cur) closePlayer(); guestMenu(); }; go(tab); return; }
+  $('#me').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('#me').click();}};
   $('#me').onclick = () => profileMenu(() => { if(cur)closePlayer(); if(multi.length){multi.splice(0);multiDraw();} resetPin(null); acct.profile = null; store.del('profile'); showWho(); });
   const shr = () => { const on = sharing(), a = $('#shr'); a.classList.toggle('off', !on); a.title = on ? 'Sharing what you watch with your other profiles. Click to stop.' : 'Not sharing what you watch. Click to share.'; $('span', a).textContent = on ? 'Sharing' : 'Private'; };
   shr(); $('#shr').onclick = () => { const on = !sharing(); store.set(shareKey(), on); acct.shareW = on; if (!on) pinSignal = ""; idleAt = presAt = 0; saveProfile(files => { (files.fof_share = files.fof_share || {}).watching = ['b', on]; }).catch(() => {}); if (!on && acct.profile) sb('/rest/v1/fof_presence?profile_id=eq.' + acct.profile.id, { method: 'DELETE' }).catch(() => {}); shr(); toast(on ? 'Others on your account can see what you watch' : 'What you watch is private now'); };
@@ -892,6 +894,7 @@ pinStyle.textContent = `
 `;
 document.head.appendChild(pinStyle);
 function resetPin(profile) {
+  document.getElementById?.('me')?.classList.remove('hasInvite');
   clearTimeout(pinTimer); pin.hidden = true; pinOwner = profile; pinOnline = pinExpanded = false;
   pinRows = []; pinSignal = pinSeen = ''; idleAt = presAt = 0;
   if (profile) pollPin();
@@ -937,7 +940,7 @@ function drawPin() {
   pin.hidden = false; pin.disabled = !online; pin.className = online ? 'online' : '';
   pin.title = online ? action + ' · ' + name : name + ' · ' + status;
   pin.innerHTML = '<i></i><span>'+esc(name)+(kind || status.startsWith('just')?' ':' · ')+status+'</span>' +
-    (online && (kind || pinExpanded) ? '<b>'+action+'</b>' : '');
+    (online && (kind || pinExpanded || select) ? '<b>'+action+'</b>' : '');
   pin.onclick = async () => {
     if (!online || pinOwner !== me || Date.now()-Date.parse(row.updated_at)>=75000) return;
     if (kind === 'ready') { pinSeen = row.avatar; drawPin(); return; }
@@ -2007,6 +2010,10 @@ async function renderSports(pg) {
   pg.innerHTML = `<div class="sports"><h1>Sports</h1><div class="chips">${SPORT_TABS.map(([k, l]) => `<button data-k="${k}" class="${k === sportPick ? 'on' : ''}">${l}</button>`).join('')}</div>${sportPick === "boxing" ? '<button class="btn" id="boxsettings">Boxing schedule settings</button>' : ""}<div id="sg"><div class="spin"></div></div></div>`;
   if ($('#boxsettings',pg)) $('#boxsettings',pg).onclick=()=>boxingFeedSettings(pg);
   pg.querySelectorAll('.chips button').forEach(b => b.onclick = () => { sportPick = b.dataset.k; store.set('sport', sportPick); renderSports(pg); });
+  const scores=document.createElement('button'),scoreKey='hideScores:'+acct.profile?.id;
+  const showScores=hide=>{document.body.classList.toggle('noScores',hide);scores.textContent=hide?'Show scores':'Hide scores';};
+  showScores(!!store.get(scoreKey,false));scores.onclick=()=>{const hide=!document.body.classList.contains('noScores');store.set(scoreKey,hide);showScores(hide);};
+  $('.chips',pg).appendChild(scores);
   const selectedSport = sportPick;
   const ls = leaguesForSport(selectedSport);
   const lists = await Promise.all(ls.map(async l => {
@@ -2181,7 +2188,7 @@ function gameChannels(g, inputs=live.chans) {
   const teamHit = (n, t) => isItalianInter(g,t) ?
     / (inter|internazionale) /.test(n)&&!/(?: inter (miami|turku|baku|de limeira)| ac milan )/.test(n) :
     has(n, t.nick) || has(n, t.short) || has(n, t.name) || (t.city && t.nick && has(n, t.city + ' ' + t.nick))
-    || own[t === g.home ? 'home' : 'away'].some(w => n.includes(' ' + w + ' '));
+    || (!['nba','wnba','nhl','mlb'].includes(g.lk)&&own[t === g.home ? 'home' : 'away'].some(w => n.includes(' ' + w + ' ')));
   inputs.forEach(c => {
     if (sportRejected(g, c.name)) return;
     if (g.lk === 'boxing' && /\b(ufc|mma|wwe|wrestling|kickboxing)\b/i.test(c.name)) return;
@@ -2190,11 +2197,12 @@ function gameChannels(g, inputs=live.chans) {
     const dm = lower.match(/\b(\d{1,2})\s+(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/) || lower.match(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+(\d{1,2})\b/);
     const iso=lower.match(/\b(20\d\d)-(\d\d)-(\d\d)\b/);
     if(iso && (+iso[1]!==gd.getFullYear()||+iso[2]!==gMon+1||+iso[3]!==gDay))return;
-    const isEvent = !!dm || !!iso || (/[a-z][–—-][a-z]/i.test(c.name)&&teamHit(n,g.home)&&teamHit(n,g.away)) || / vs?\.? | v | @ | at |: .+ [-–—] /i.test(' ' + c.name + ' ');
+    const isEvent = !!dm || !!iso || (/[a-z]\s*[–—-]\s*[a-z]/i.test(c.name)&&teamHit(n,g.home)&&teamHit(n,g.away)) || / vs?\.? | v | @ | at |: .+ [-–—] /i.test(' ' + c.name + ' ');
     if (isEvent) {
       if (dm) {
         const day = +(/\d/.test(dm[1]) ? dm[1] : dm[2]), mon = MON.indexOf((/\d/.test(dm[1]) ? dm[2] : dm[1]).slice(0, 3));
-        if (day !== gDay || mon !== gMon) return;
+        const year=lower.slice(dm.index+dm[0].length).match(/^[, ]+(20\d\d)\b/);
+        if (day !== gDay || mon !== gMon || (year && +year[1]!==gd.getFullYear())) return;
       }
       if (g.lk === 'nfl' ? !nflMatch(g, c.name) : !(teamHit(n, g.home) && teamHit(n, g.away))) return;
       sc = 12;
@@ -2235,7 +2243,7 @@ const chShort = n => String(n || '').replace(/\s*@\s*\d{1,2}\s+[A-Za-z]{3,9}\.?\
 // click away (Sources in the player, or the game's sheet when nothing matches or the game has not started)
 function guideVerdict(g,title){
   if(!title)return 0;
-  if(sportRejected(g,title)||/\b(no programming|sign off|paid programming|movie marathon|test card)\b/i.test(title))return -1;
+  if(sportRejected(g,title)||/\b(tba|to be announced|channel closed|currently unavailable|no signal|no broadcast|no live event|paid program|signoff)\b/i.test(title)||/\b(no programming|sign off|paid programming|movie marathon|test card)\b/i.test(title))return -1;
   if(gameChannels(g,[{name:title,url:'guide'}]).some(sameGameFeed))return 1;
   return /\s(?:vs?\.?|at|@|–|—|-)\s/i.test(title)?-1:0;
 }
@@ -2261,7 +2269,7 @@ async function quickGame(g) {
   const list=await matchFeeds(g);
   if(!valid())return;
   // A team channel or a network alone does not prove it carries this game: only a feed naming both teams starts by itself
-  if (!list.length || !sameGameFeed(list[0])) return watchGame(g);
+  if (!list.length || !sameGameFeed(list[0])) return watchGame(g,null,list);
   if (castTV) store.set('castGame', g.id);
   playGame(g, list, 0);
 }
@@ -2475,14 +2483,14 @@ function liveChannels(item) {
   filter.oninput=()=>{limit=100;draw();};draw();
   if(!TVMODE && !matchMedia('(pointer: coarse)').matches)filter.focus({preventScroll:true});
 }
-async function watchGame(g, playing = null) {
+async function watchGame(g, playing = null, checked = null) {
   const bg = document.createElement('div'); bg.className = 'sheet-bg';
   const head = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">${esc(g.league || 'Watch')}</small><h2>${esc(g.away.short)}${g.lk === 'boxing' ? ' vs ' : ' at '}${esc(g.home.short)}</h2>`;
   bg.innerHTML = `<div class="sheet">${head}<div class="sub">Finding channels…</div>${'<div class="skel"></div>'.repeat(5)}</div>`;
   const close = channelDrawer(bg);
   const backups=g.state==='in'?sportsBiteFor(g).catch(()=>[]):Promise.resolve([]);
-  if (!GUEST) { try { await loadLive(); } catch (e) {} }
-  const list = GUEST ? (playing?.list || await backups).slice() : await matchFeeds(g);
+  if (!GUEST && !checked) { try { await loadLive(); } catch (e) {} }
+  const list = GUEST ? (playing?.list || await backups).slice() : checked || await matchFeeds(g);
   const currentUrl=()=>playing && (cur?.live ? cur.url : playing.url);
   if (!document.body.contains(bg)) return;
   const currentIndex=list.findIndex(c=>c.url===currentUrl());
@@ -2704,8 +2712,6 @@ async function playVlc(item, startS) {
   if (!nat || !nat.playVlc) return fail('This source does not play on the iPhone (format). Trying the next one.');
   if (cur && !cur.live) saveResume(true);
   trackIntroSource(item);
-  const volume=store.get('volume:'+acct.profile?.id,1);
-  if(Number.isFinite(volume)&&volume>=0&&volume<=1){try{V.volume=volume;}catch{}$('#pl-vol').value=volume;}
   cur = item; window.__fofNativePlaying = true; stopEngines(); starting(false); $('#player').classList.add('hidden');
   try {
     const captionId = String(Date.now()) + ':' + Math.random();
@@ -3132,6 +3138,8 @@ function play(item) {
   finishStall(); playbackHealth.starts++; playStartedAt=performance.now(); firstPicture=false;
   trackIntroSource(item);
   webPlayers?.stop();
+  const volume=store.get('volume:'+acct.profile?.id,1);
+  if(Number.isFinite(volume)&&volume>=0&&volume<=1){try{V.volume=volume;}catch{}$('#pl-vol').value=volume;}
   cur = item; window.__fofNativePlaying = false; playTok++; stopEngines(); msg(''); frozenFor = 0; reconnects = 0; lastT = -1; vodWait = 0; vodFrozenFor = 0; vodLast = -1; lastSave = 0;
   if (!item.keepStart) starting(false);
   $('#player').classList.remove('mini');
