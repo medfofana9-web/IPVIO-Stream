@@ -949,7 +949,8 @@ private fun SearchGrid(list: List<Item>, cardW: Int, first: FocusRequester?, onO
 private fun SearchHeroResult(item: Item, first: FocusRequester?, onFocus: (Item) -> Unit, onOpen: (Item) -> Unit) {
     val ctx = LocalContext.current
     val m = rememberFullMeta(item, rememberMeta(item))
-    Box(Modifier.fillMaxWidth().height(330.dp)) {
+    // Without a scene picture the block shrinks to its text and buttons (no empty dark band)
+    Box(Modifier.fillMaxWidth().then(if (m?.backdrop != null) Modifier.height(330.dp) else Modifier.padding(top = 6.dp, bottom = 18.dp))) {
         m?.backdrop?.let { bg ->
             Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }) {
                 coil.compose.AsyncImage(cardBackdrop(bg), null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop, alignment = Alignment.TopEnd)
@@ -957,7 +958,7 @@ private fun SearchHeroResult(item: Item, first: FocusRequester?, onFocus: (Item)
                 Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color(0xFF07090C))))
             }
         }
-        Column(Modifier.align(Alignment.CenterStart).padding(start = DS.PageX, top = 24.dp).widthIn(max = 430.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(Modifier.align(Alignment.CenterStart).padding(start = DS.PageX, top = if (m?.backdrop != null) 24.dp else 8.dp).widthIn(max = 430.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("TOP RESULT · " + kindLabel(item).uppercase(), color = Color(0xFFFF6B74), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.6.sp, raw = true)
             Text(item.title, color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 40.sp, maxLines = 2,
                 overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, raw = true)
