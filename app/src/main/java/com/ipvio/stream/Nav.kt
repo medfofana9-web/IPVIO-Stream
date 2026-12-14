@@ -8,6 +8,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.FocusDirection
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.focusGroup
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import kotlinx.coroutines.delay
@@ -128,7 +131,46 @@ object AppNav {
 
 object RowStates {
     private val m = HashMap<String, LazyListState>()
-    fun get(k: String): LazyListState = m.getOrPut(k) { LazyListState() }
+    // When Home is about to show a row, its first cards are prepared with it (no cards popping in under the highlight
+    // after an Up/Down press)
+    @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+    fun get(k: String): LazyListState = m.getOrPut(k) {
+        LazyListState(prefetchStrategy = androidx.compose.foundation.lazy.LazyListPrefetchStrategy(nestedPrefetchItemCount = 8))
+    }
+}
+
+/**
+ * Up/Down between rows (Med, 13 Dec 2026, onn video: "it doesn't always go up to the tile above or down to the tile
+ * below"). The geometric search picked whichever card of the next row was physically closest, so rows of different
+ * shapes (game tiles, Top 10, posters) landed on random cards. Now Up/Down always enter a row on the card in its first
+ * slot, where every row keeps its selected card (Stremio / Netflix): the card straight above or below.
+ */
+class RowEntry(private val state: LazyListState) {
+    private val reqs = HashMap<Int, FocusRequester>()
+    fun put(i: Int, fr: FocusRequester) { reqs[i] = fr }
+    fun remove(i: Int, fr: FocusRequester) { if (reqs[i] === fr) reqs.remove(i) }
+    /** The card in the first slot: the first card at least half on screen. */
+    fun target(): FocusRequester {
+        val v = state.layoutInfo.visibleItemsInfo
+        val first = v.firstOrNull { it.offset + it.size / 2 >= 0 } ?: v.firstOrNull() ?: return FocusRequester.Default
+        return reqs[first.index] ?: FocusRequester.Default
+    }
+}
+
+@Composable
+fun rememberRowEntry(state: LazyListState): RowEntry = remember(state) { RowEntry(state) }
+
+/** On the row's container: Up/Down into the row go to [RowEntry.target]; Left/Right are unchanged. */
+fun Modifier.rowEntryGroup(e: RowEntry): Modifier = this
+    .focusProperties { enterTo { d -> if (d == FocusDirection.Up || d == FocusDirection.Down) e.target() else FocusRequester.Default } }
+    .focusGroup()
+
+/** On each card of the row (index [i] in the LazyRow). */
+@Composable
+fun Modifier.rowEntryItem(e: RowEntry, i: Int): Modifier {
+    val fr = remember { FocusRequester() }
+    androidx.compose.runtime.DisposableEffect(e, i) { e.put(i, fr); onDispose { e.remove(i, fr) } }
+    return this.focusRequester(fr)
 }
 
 @Composable

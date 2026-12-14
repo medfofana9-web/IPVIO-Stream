@@ -8,6 +8,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -120,17 +121,21 @@ fun LiveSportsRow(live: List<Item>, onOpen: (Item) -> Unit, onSports: () -> Unit
     }
     if (teamGames.isNotEmpty()) Column(Modifier.padding(top = dpx(10)), verticalArrangement = Arrangement.spacedBy(dpx(10))) {
         Text("Your teams today", color = Color.White, fontSize = spx(24), fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = RowPadX))
-        LazyRow(contentPadding = PaddingValues(horizontal = RowPadX, vertical = dpx(10)), horizontalArrangement = Arrangement.spacedBy(dpx(14))) {
-            items(teamGames, key = { "t" + it.key }) { g -> WebLiveCard(g, place = "home-teams") { onSports() } }
+        val ts = androidx.compose.foundation.lazy.rememberLazyListState()
+        val te = rememberRowEntry(ts)
+        LazyRow(Modifier.rowEntryGroup(te), state = ts, contentPadding = PaddingValues(horizontal = RowPadX, vertical = dpx(10)), horizontalArrangement = Arrangement.spacedBy(dpx(14))) {
+            itemsIndexed(teamGames, key = { _, it -> "t" + it.key }) { i, g -> WebLiveCard(g, Modifier.rowEntryItem(te, i), place = "home-teams") { onSports() } }
         }
     }
     if (games.isEmpty()) return
     Column(Modifier.padding(top = dpx(10)), verticalArrangement = Arrangement.spacedBy(dpx(10))) {
         Text("Live Now", color = Color.White, fontSize = spx(24), fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = RowPadX))
         // The website's compact Live Now cards (about a third of the matchup tile): more games fit, less to draw
-        LazyRow(contentPadding = PaddingValues(horizontal = RowPadX, vertical = dpx(10)), horizontalArrangement = Arrangement.spacedBy(dpx(14))) {
-            items(games, key = { it.key }) { g ->
-                WebLiveCard(g, place = "home-live") {
+        val ls = androidx.compose.foundation.lazy.rememberLazyListState()
+        val le = rememberRowEntry(ls)
+        LazyRow(Modifier.rowEntryGroup(le), state = ls, contentPadding = PaddingValues(horizontal = RowPadX, vertical = dpx(10)), horizontalArrangement = Arrangement.spacedBy(dpx(14))) {
+            itemsIndexed(games, key = { _, it -> it.key }) { i, g ->
+                WebLiveCard(g, Modifier.rowEntryItem(le, i), place = "home-live") {
                     // Same game again while it resolves: ignored. Another game: it replaces the first, which can
                     // then never start late on top of it
                     if (openingGame == g.key) return@WebLiveCard

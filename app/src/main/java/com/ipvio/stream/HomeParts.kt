@@ -701,7 +701,8 @@ fun CardRow(
         // If the row has focus, the other
         // cards step back (LocalRowFocus); sideways the calm scrolling (SmoothSpec) applies, not the holding of the home screen.
         var rowFocused by remember { mutableStateOf(false) }
-        Box(Modifier.onFocusChanged { rowFocused = it.hasFocus }) {
+        val entry = rememberRowEntry(state)
+        Box(Modifier.onFocusChanged { rowFocused = it.hasFocus }.rowEntryGroup(entry)) {
         // Sideways only CenterGlide moves the row (one glide per press); two scrollers at once made it jerky
         CompositionLocalProvider(LocalRowFocus provides rowFocused, LocalRowId provides state, androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides NoBringSpec) {
         LazyRow(
@@ -720,7 +721,7 @@ fun CardRow(
                     else -> style
                 }
             }) { i, it ->
-                val fr = if (i == 0) Modifier.focusRequester(firstCard) else Modifier
+                val fr = (if (i == 0) Modifier.focusRequester(firstCard) else Modifier).rowEntryItem(entry, i)
                 // Up/Down go straight to the row above/below (same column). "Show all" is reached with Right on the last card
                 val last = i == minOf(list.size, 60) - 1
                 val track = Modifier.onPreviewKeyEvent { ev ->
