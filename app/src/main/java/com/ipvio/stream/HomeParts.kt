@@ -738,7 +738,7 @@ fun CardRow(
                     style == CARD_SPOT -> SpotlightCard(it, track.width(g.land * 1.45f).restoreFocus(it.id).then(fr)) { onOpen(it) }
                     // TryBox-style Top 10: a huge outlined rank number with the cover tucked against it
                     // Website "Top 10 on FOF" (look.css .lmr): number, small cover, title and year · rating in one calm tile
-                    style == CARD_TOP10 && i < 10 && LmLook.ON -> WebTop10Tile(it, i + 1, track.restoreFocus(it.id).then(fr)) { onOpen(it) }
+                    style == CARD_TOP10 && i < 10 && LmLook.ON -> RowPosterCard(it, g.poster, track.restoreFocus(it.id).then(fr), overlay0 = 3, expand = true, rank = i + 1) { onOpen(it) }
                     style == CARD_TOP10 && i < 10 -> Row(verticalAlignment = Alignment.Bottom) {
                         Top10Number(i + 1)
                         RowPosterCard(it, g.poster, track.restoreFocus(it.id).then(fr).offset(x = -dpx(34)), overlay0 = 0, expand = true) { onOpen(it) }
@@ -843,7 +843,7 @@ fun CenterFollow(state: LazyListState, cur: Int) {
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, aspect: Float = 1.5f, expand: Boolean = true, onClick: () -> Unit) {
+fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, aspect: Float = 1.5f, expand: Boolean = true, rank: Int = 0, onClick: () -> Unit) {
     val ctx = LocalContext.current
     val lowRam = remember(ctx) { Mem.tier(ctx) == 0 }
     // Clean look (Nuvio style): calm focus (small scale, white frame), no dimming, no preview; title and year under the poster
@@ -945,7 +945,10 @@ fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, 
         }
         if (item.kind != Kind.SERIES && DeadLinks.isDead(item.url)) AppIcon(AIcon.Warning, DS.Gold, Modifier.align(Alignment.TopStart).padding(dpx(8)), dpx(18))
         // Netflix-style badges: TOP 10 corner tag, red "New Episodes" / "Recently Added" strip at the bottom
-        if (item.id in Top10.ids && p < 0.5f) Top10Tag(Modifier.align(Alignment.TopEnd))
+        // Top 10 row: the rank in a red corner badge on a normal poster (same size as every other tile, Med 13 Dec 2026)
+        if (rank > 0 && p < 0.5f) Text(raw = true, text = "#$rank", color = Color.White, fontSize = spx(15), fontWeight = FontWeight.Black, maxLines = 1,
+            modifier = Modifier.align(Alignment.TopEnd).background(LmRed, RoundedCornerShape(bottomStart = dpx(8))).padding(horizontal = dpx(9), vertical = dpx(4)))
+        else if (item.id in Top10.ids && p < 0.5f) Top10Tag(Modifier.align(Alignment.TopEnd))
         val strip = when {
             item.kind == Kind.SERIES && NewEpisodes.list.any { it.id == item.id } -> "New Episodes"
             (m?.year ?: item.year?.toString())?.take(4)?.toIntOrNull()?.let { it >= THIS_YEAR } == true -> "New"
