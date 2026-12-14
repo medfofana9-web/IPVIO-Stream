@@ -1245,6 +1245,8 @@ private fun Hero(
                     })
                     Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0x5503050A), 0.24f to Color.Transparent, 0.83f to Color.Transparent, 1f to Color(0x3D03050A))))
                     Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Bg)))
+                    // Movies / TV Shows: a soft dark band at the top so the genre tabs stay readable on bright pictures
+                    if (category != null) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x9903050A), 0.2f to Color.Transparent)))
                 } else {
                     // Light shading only where the text sits (bottom left), the picture stays bright
                     Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Bg.copy(alpha = 0.92f), 0.38f to Bg.copy(alpha = 0.45f), 0.65f to Color.Transparent)))
