@@ -325,8 +325,11 @@ fun SearchScreen(
         Row(Modifier.fillMaxSize().sidebarPad()) {
             // Left: input, quick filters, suggestions and last searches above the keyboard, the keyboard at the bottom
             Column(
-                Modifier.width(350.dp).fillMaxHeight().padding(start = DS.PageX, top = 16.dp, bottom = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                // Search option B (Med, 13 Dec 2026): the keyboard sits on its own calm panel beside the results
+                Modifier.width(if (LmLook.ON) 370.dp else 350.dp).fillMaxHeight()
+                    .then(if (LmLook.ON) Modifier.background(Color(0xFF0A0D12)).padding(start = DS.PageX, end = 20.dp, top = 22.dp, bottom = 12.dp)
+                        else Modifier.padding(start = DS.PageX, top = 16.dp, bottom = 12.dp)),
+                verticalArrangement = Arrangement.spacedBy(if (LmLook.ON) 12.dp else 8.dp)
             ) {
                 if (AppSettings.systemKeyboard) {
                     // The device's own keyboard (e.g. Gboard) in a normal text field: OK or a tap opens it
@@ -445,7 +448,9 @@ fun SearchScreen(
                     if (sg.any { it.state == 1 }) item(key = "games") { SearchGameRow(sg, fr("games"), onGame) }
                     // Redesign "Screen 1": the best match as a large card with the next two beside it, then rows by type,
                     // shows then movies, best match first in each
-                    if (both.isNotEmpty()) item(key = "best") { SearchTopResult(both, cardW, fr("cmm"), report, openS) }
+                    if (both.isNotEmpty()) item(key = "best") {
+                        if (LmLook.ON) SearchHeroResult(both[0], fr("cmm"), report, openS) else SearchTopResult(both, cardW, fr("cmm"), report, openS)
+                    }
                     val showsFirst = cmS.isNotEmpty() && (cmM.isEmpty() || both.firstOrNull()?.kind == Kind.SERIES)
                     if (cmS.isNotEmpty()) item(key = "cmm") { SearchTitleRow("TV Shows", cmS, cardW, null, report, openS) }
                     if (cmM.isNotEmpty()) item(key = "cmm2") { SearchTitleRow("Movies", cmM, cardW, null, report, openS) }
@@ -599,6 +604,20 @@ private fun SearchRow(
 /** Display of the input (read only: typing is done with the on-screen keyboard on the left). */
 @Composable
 private fun QueryBox(text: String, modifier: Modifier) {
+    if (LmLook.ON) {
+        // Search option B: a rounded search field with the magnifier, the typed text and a caret
+        Row(
+            modifier.height(52.dp).clip(RoundedCornerShape(50)).background(Color(0x10FFFFFF)).border(1.dp, Color(0x1CFFFFFF), RoundedCornerShape(50))
+                .padding(horizontal = 18.dp),
+            verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            MenuIcon(4, Color(0x99FFFFFF), Modifier.size(22.dp))
+            if (text.isEmpty()) Text("Search movies and shows", color = Color(0x80FFFFFF), fontSize = 18.sp, maxLines = 1, raw = true)
+            else Text(text, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, raw = true)
+            Box(Modifier.width(2.dp).height(24.dp).background(Color.White))
+        }
+        return
+    }
     // Netflix: magnifier and the typed text on a plain line, no box
     Row(
         modifier.height(54.dp).drawBehind { drawLine(Color(0xFF5A5A5A), androidx.compose.ui.geometry.Offset(0f, size.height - 1f), androidx.compose.ui.geometry.Offset(size.width, size.height - 1f), 2f) },
@@ -676,8 +695,8 @@ private fun KbKey(label: String, modifier: Modifier, onFocusChange: (Boolean) ->
     val shape = RoundedCornerShape(8.dp)
     Box(
         // Dark key boxes, light letters; the selected key is white with dark text
-        modifier.height(40.dp).graphicsLayer { scaleX = sc; scaleY = sc }.clip(shape)
-            .background(if (f) DS.FocusFill else Color(0xFF1B2030))
+        modifier.height(if (LmLook.ON) 44.dp else 40.dp).graphicsLayer { scaleX = sc; scaleY = sc }.clip(if (LmLook.ON) RoundedCornerShape(12.dp) else shape)
+            .background(if (f) DS.FocusFill else if (!LmLook.ON) Color(0xFF1B2030) else if (label.length > 1 || icon != null) Color(0x0FFFFFFF) else Color.Transparent)
             .onPreviewKeyEvent { e ->
                 if (onRight != null && e.type == KeyEventType.KeyDown && e.key == Key.DirectionRight) onRight() else false
             }
@@ -687,7 +706,7 @@ private fun KbKey(label: String, modifier: Modifier, onFocusChange: (Boolean) ->
     ) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
             if (icon != null) AppIcon(icon, if (f) DS.FocusInk else Color(0xFFE6E8EE), size = 18.dp)
-            if (label.isNotEmpty()) Text(label, color = if (f) DS.FocusInk else Color(0xFFE6E8EE), fontSize = if (label.length > 1) 14.sp else 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+            if (label.isNotEmpty()) Text(label, color = if (f) DS.FocusInk else Color(0xFFE6E8EE), fontSize = if (label.length > 1) 14.sp else if (LmLook.ON) 20.sp else 18.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
     }
 }
@@ -913,6 +932,50 @@ private fun SearchGrid(list: List<Item>, cardW: Int, first: FocusRequester?, onO
                     row.forEachIndexed { c, x ->
                         val m = if (r == 0 && c == 0 && first != null) Modifier.focusRequester(first) else Modifier
                         RowPosterCard(x, w, m.restoreFocus(x.id).onFocusChanged { if (it.hasFocus) report(x) }, expand = false) { onOpen(x) }
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+/**
+ * Search option B (Med, 13 Dec 2026): the best match fills the top of the results like the top of Home – its scene
+ * picture melting into the page, TOP RESULT, the title, the website's info lines, two lines of description and the
+ * website's pills (Watch opens its page and starts the best stream, Details opens the page, My List).
+ */
+@Composable
+private fun SearchHeroResult(item: Item, first: FocusRequester?, onFocus: (Item) -> Unit, onOpen: (Item) -> Unit) {
+    val ctx = LocalContext.current
+    val m = rememberFullMeta(item, rememberMeta(item))
+    Box(Modifier.fillMaxWidth().height(330.dp)) {
+        m?.backdrop?.let { bg ->
+            Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }) {
+                coil.compose.AsyncImage(cardBackdrop(bg), null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop, alignment = Alignment.TopEnd)
+                Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xFF07090C), 0.18f to Color(0xCC07090C), 0.6f to Color.Transparent)))
+                Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.5f to Color.Transparent, 1f to Color(0xFF07090C))))
+            }
+        }
+        Column(Modifier.align(Alignment.CenterStart).padding(start = DS.PageX, top = 24.dp).widthIn(max = 430.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("TOP RESULT · " + kindLabel(item).uppercase(), color = Color(0xFFFF6B74), fontSize = 12.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 1.6.sp, raw = true)
+            Text(item.title, color = Color.White, fontSize = 38.sp, fontWeight = FontWeight.ExtraBold, lineHeight = 40.sp, maxLines = 2,
+                overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, raw = true)
+            if (item.kind != Kind.LIVE) WebDetailMeta(item, m, item.episodes.map { it.season }.distinct().size)
+            m?.overview?.takeIf { it.isNotBlank() }?.let {
+                Text(it, color = Color(0xD9FFFFFF), fontSize = 15.sp, lineHeight = 22.sp, maxLines = 2, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, raw = true)
+            }
+            Row(Modifier.padding(top = 8.dp), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                WebPill("Watch", AIcon.Play, true, (if (first != null) Modifier.focusRequester(first) else Modifier).restoreFocus(item.id)
+                    .onFocusChanged { if (it.isFocused) onFocus(item) }, 46) {
+                    if (item.id.startsWith("stremio:")) AppNav.autoStream = item.id
+                    onOpen(item)
+                }
+                WebPill("Details", null, false, Modifier, 46) { onOpen(item) }
+                if (item.kind != Kind.LIVE) {
+                    var saved by remember(item.id) { mutableStateOf(Library.isWatch(item.id)) }
+                    WebPill(if (saved) "In My List" else "My List", if (saved) AIcon.Check else AIcon.Plus, false, Modifier, 46) {
+                        Library.toggleWatch(ctx, item.id); saved = Library.isWatch(item.id)
                     }
                 }
             }

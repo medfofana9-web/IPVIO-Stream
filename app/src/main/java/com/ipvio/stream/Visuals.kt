@@ -32,6 +32,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.border
 import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.BoxWithConstraints
 
@@ -64,6 +66,21 @@ private fun iconOf(k: Kind) = when (k) { Kind.LIVE -> AIcon.Live; Kind.SERIES ->
 @Composable
 fun ArtPlaceholder(item: Item, modifier: Modifier = Modifier, showTitle: Boolean = true) {
     // Round 17c: slim (without BoxWithConstraints, which was expensive in long rows); fixed, small sizes
+    if (LmLook.ON) {
+        // Clean card for a title without a picture (Med, 13 Dec 2026): calm dark card, a small type label and the name.
+        // No big faded initials, so a missing poster never looks broken.
+        Box(modifier.background(Brush.linearGradient(listOf(Color(0xFF1F2833), Color(0xFF0E1218))))) {
+            Text(raw = true, text = when (item.kind) { Kind.SERIES -> "SERIES"; Kind.MOVIE -> "MOVIE"; else -> "LIVE" }, color = Color(0x99FFFFFF),
+                fontSize = spx(11), fontWeight = FontWeight.ExtraBold, letterSpacing = 1.5.sp, maxLines = 1,
+                modifier = Modifier.align(Alignment.TopStart).padding(dpx(12)).border(1.dp, Color(0x40FFFFFF), RoundedCornerShape(dpx(5))).padding(horizontal = dpx(6), vertical = dpx(2)))
+            if (showTitle) Text(
+                raw = true, text = item.title, color = Color.White, fontSize = spx(19), lineHeight = spx(23),
+                fontWeight = FontWeight.Bold, maxLines = 4, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.align(Alignment.BottomStart).padding(dpx(14))
+            )
+        }
+        return
+    }
     val base = colorFor(item)
     Box(modifier.background(Brush.linearGradient(listOf(lerp(base, Color.Black, 0.15f), lerp(Look.bg, base, 0.22f), Look.bg)))) {
         Text(
