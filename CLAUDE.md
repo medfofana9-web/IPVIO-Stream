@@ -19,6 +19,10 @@ Working rules for AI-assisted changes to this repository. Read this file first i
 5. Prefer the smallest change that solves the problem.
 6. One task, one problem. Do not mix unrelated issues.
 
+### Apps stay in step (Med, 13 Dec 2026)
+
+- FOF TV has several apps: the TV app (this repo's `app/`), the website (`desktop/renderer`, foftv.com), the Mac app and the iPhone app. A visible change to one (design, wording, a feature) is made in every other one in the same task, so they always match. List each app touched in the report; if one cannot be changed in that task, say so and open a follow-up task.
+
 ## 3. Environment limits
 
 - The assistant cannot run Gradle, has no Android SDK, and cannot test on a device.
