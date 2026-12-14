@@ -43,6 +43,8 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
@@ -706,6 +708,8 @@ fun CardRow(
         // Sideways only CenterGlide moves the row (one glide per press); two scrollers at once made it jerky
         CompositionLocalProvider(LocalRowFocus provides rowFocused, LocalRowId provides state, androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides NoBringSpec) {
         LazyRow(
+            // The card before the selected one must not peek out as a thin slice at the left edge (onn photo, 13 Dec 2026)
+            Modifier.drawWithContent { clipRect(left = dpx(12).toPx()) { this@drawWithContent.drawContent() } },
             state = state,
             contentPadding = PaddingValues(start = RowPadX, end = RowPadX, top = dpx(30), bottom = dpx(30)),
             horizontalArrangement = Arrangement.spacedBy(if (live || style == CARD_LAND || style == CARD_SPOT) g.gap else g.posterGap)
@@ -731,7 +735,7 @@ fun CardRow(
                 when {
                     it.kind == Kind.LIVE -> ChannelNowCard(it, track.width(g.chan).then(fr)) { onOpen(it) }
                     style == CARD_LAND -> LandscapeCard(it, track.width(g.land).restoreFocus(it.id).then(fr)) { onOpen(it) }
-                    style == CARD_SPOT -> SpotlightCard(it, track.width(g.land * 1.75f).restoreFocus(it.id).then(fr)) { onOpen(it) }
+                    style == CARD_SPOT -> SpotlightCard(it, track.width(g.land * 1.45f).restoreFocus(it.id).then(fr)) { onOpen(it) }
                     // TryBox-style Top 10: a huge outlined rank number with the cover tucked against it
                     // Website "Top 10 on FOF" (look.css .lmr): number, small cover, title and year · rating in one calm tile
                     style == CARD_TOP10 && i < 10 && LmLook.ON -> WebTop10Tile(it, i + 1, track.restoreFocus(it.id).then(fr)) { onOpen(it) }
@@ -1324,24 +1328,24 @@ fun WebTop10Tile(item: Item, rank: Int, modifier: Modifier = Modifier, onClick: 
     val shape = RoundedCornerShape(dpx(12))
     val m = rememberMeta(item)
     Row(
-        modifier.width(dpx(360)).height(dpx(118)).graphicsLayer { scaleX = s; scaleY = s }.clip(shape)
+        modifier.width(dpx(440)).height(dpx(150)).graphicsLayer { scaleX = s; scaleY = s }.clip(shape)
             .background(if (f) Color(0xFF1C1F24) else Color(0xFF10151B))
             .border(if (f) 2.5.dp else 1.dp, if (f) Color.White else Color(0x14FFFFFF), shape)
             .onFocusChanged { f = it.isFocused }
             .trackFocus()
             .clickable(onClick = onClick)
-            .padding(horizontal = dpx(14), vertical = dpx(12)),
+            .padding(horizontal = dpx(18), vertical = dpx(14)),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(dpx(14))
+        horizontalArrangement = Arrangement.spacedBy(dpx(16))
     ) {
-        Text(raw = true, text = "%02d".format(rank), color = Color(0xFFF5F5F7), fontSize = spx(20), fontWeight = FontWeight.ExtraBold, maxLines = 1)
-        Box(Modifier.width(dpx(62)).fillMaxHeight().clip(RoundedCornerShape(dpx(6))).background(Color(0xFF1A1E24))) {
+        Text(raw = true, text = "%02d".format(rank), color = Color(0xFFF5F5F7), fontSize = spx(26), fontWeight = FontWeight.ExtraBold, maxLines = 1)
+        Box(Modifier.width(dpx(82)).fillMaxHeight().clip(RoundedCornerShape(dpx(6))).background(Color(0xFF1A1E24))) {
             m?.poster?.let { AsyncImage(cardPoster(it), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop) }
         }
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dpx(5))) {
-            Text(raw = true, text = item.title, color = Color.White, fontSize = spx(17), fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(raw = true, text = item.title, color = Color.White, fontSize = spx(20), fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
             val meta = listOfNotNull((m?.year ?: item.year?.toString())?.take(4), m?.rating?.takeIf { it > 0.0 }?.let { "★ " + String.format(java.util.Locale.US, "%.1f", it) })
-            if (meta.isNotEmpty()) Text(raw = true, text = meta.joinToString("  ·  "), color = Color(0x9EFFFFFF), fontSize = spx(14), fontWeight = FontWeight.SemiBold, maxLines = 1)
+            if (meta.isNotEmpty()) Text(raw = true, text = meta.joinToString("  ·  "), color = Color(0x9EFFFFFF), fontSize = spx(16), fontWeight = FontWeight.SemiBold, maxLines = 1)
         }
     }
 }
