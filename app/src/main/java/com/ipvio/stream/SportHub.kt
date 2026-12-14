@@ -315,6 +315,27 @@ fun SportHub(live: List<Item>, onPlay: (Item, List<Item>) -> Unit) {
 
     val sportReq = remember { FocusRequester() }
     Column(Modifier.fillMaxSize()) {
+        // Website look (Med, 13 Dec 2026, option A): a "Sports" title, then one row of pills – All, the sports playing
+        // today, Your channels, Live, Schedule, Leagues – instead of the underlined tab bar plus a second filter row
+        if (LmLook.ON) {
+            Text(raw = true, text = "Sports", color = Color.White, fontSize = spx(40), fontWeight = FontWeight.Bold,
+                modifier = Modifier.padding(start = DS.PageX, top = dpx(18), bottom = dpx(6)))
+            val counts = remember(feed.games) { feed.games.groupingBy { SportData.sportOf(it) }.eachCount() }
+            val sportsToday = SportData.SPORTS.filter { (counts[it.key] ?: 0) > 0 }
+            fun req(on: Boolean) = if (on) Modifier.focusRequester(ContentFocus.req) else Modifier.trackFocus()
+            LazyRow(contentPadding = PaddingValues(horizontal = DS.PageX, vertical = dpx(10)),
+                horizontalArrangement = Arrangement.spacedBy(dpx(12)), verticalAlignment = Alignment.CenterVertically) {
+                item(key = "all") { val on = tab == 0 && sport == null; WebPill(Lang.tr("All"), null, on, req(on), h = 46) { tab = 0; HubMemory.tab = 0; sport = null; HubMemory.sport = null } }
+                items(sportsToday, key = { "s" + it.key }) { s ->
+                    val on = tab == 0 && sport == s.key
+                    WebPill(Lang.tr(s.label), null, on, req(on), h = 46) { tab = 0; HubMemory.tab = 0; sport = s.key; HubMemory.sport = s.key }
+                }
+                listOf(7 to "Your channels", 1 to "Live", 2 to "Schedule", 3 to "Leagues").forEach { (i, label) ->
+                    item(key = "t$i") { val on = tab == i; WebPill(label, null, on, req(on), h = 46) { tab = i; HubMemory.tab = i } }
+                }
+                item(key = "scoreov") { WebPill("Score box", null, false, Modifier.trackFocus(), h = 46) { scoreDlg = true } }
+            }
+        } else
         LazyRow(
             contentPadding = PaddingValues(horizontal = DS.PageX - dpx(16), vertical = dpx(8)),
             horizontalArrangement = Arrangement.spacedBy(dpx(2)), verticalAlignment = Alignment.CenterVertically
@@ -337,7 +358,7 @@ fun SportHub(live: List<Item>, onPlay: (Item, List<Item>) -> Unit) {
                     modifier = Modifier.padding(start = dpx(8), top = dpx(10)))
             }
         }
-        if (tab == 0 && General.sportLive) {
+        if (tab == 0 && General.sportLive && !LmLook.ON) {
             SportFilter(sport, null) { sport = it; HubMemory.sport = it }
         }
         // Content ends at the tab bar: rows and enlarged tiles never slide over the tabs
@@ -353,7 +374,7 @@ fun SportHub(live: List<Item>, onPlay: (Item, List<Item>) -> Unit) {
                     SportFeed.State(feed.games.filter { sportMatch(it, selected) }, feed.done, feed.total, feed.failed)
                 }
                 key(selected) {
-                    if (FofPrefs.cleanLook && filtered.games.isNotEmpty()) SportSplit(filtered.games, hub)
+                    if (FofPrefs.cleanLook && !LmLook.ON && filtered.games.isNotEmpty()) SportSplit(filtered.games, hub)
                     else HubOverview(filtered, hub, selected) { retry++ }
                 }
             }
@@ -492,7 +513,7 @@ private fun HubOverview(feed: SportFeed.State, hub: HubCtx, selectedSport: Strin
             else -> item(key = "empty") { if (selectedSport == "boxing") HubEmpty(AIcon.Info, "No boxing matches found", "Boxing listings come from your TV guide and optional boxing schedule feed. Add or refresh a guide, or configure the feed on Mac or iPhone.", "Retry") { onRetry() } else HubEmpty(AIcon.Info, "Heute keine Spiele gefunden.", "In deinen Ligen ist heute nichts angesetzt. Im Spielplan siehst du die nächsten Tage.", "Spielplan öffnen") { hub.goTab(2, null) } }
         }
         // Same as the Mac app: a plain "Sports" title, then Live Now, Coming Up and Final as grids of game cards
-        item(key = "gameday-masthead") {
+        if (!LmLook.ON) item(key = "gameday-masthead") {
             Text("Sports", raw = true, color = Color.White, fontSize = spx(40), fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(top = dpx(14)))
         }
@@ -508,11 +529,16 @@ private fun HubOverview(feed: SportFeed.State, hub: HubCtx, selectedSport: Strin
                 Box(Modifier.padding(top = dpx(16))) { HubSectionTitle(title, raw = true) }
             }
             // One row of cards per list item, so long lists stay lazy
-            l.chunked(4).forEachIndexed { r, row ->
+            // Website look: five compact game cards per row (the Live Now cards of Home), otherwise the Mac app's four
+            val per = if (LmLook.ON) 5 else 4
+            l.chunked(per).forEachIndexed { r, row ->
                 item(key = key + "_" + r) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dpx(14))) {
-                        row.forEach { g -> MacGameCard(g, hub, Modifier.weight(1f), place = key) }
-                        repeat(4 - row.size) { Spacer(Modifier.weight(1f)) }
+                        row.forEach { g ->
+                            if (LmLook.ON) WebLiveCard(g, Modifier.weight(1f), place = key, fill = true) { if (g.state == 1) hub.watch(g) else hub.open(g) }
+                            else MacGameCard(g, hub, Modifier.weight(1f), place = key)
+                        }
+                        repeat(per - row.size) { Spacer(Modifier.weight(1f)) }
                     }
                 }
             }
@@ -521,11 +547,11 @@ private fun HubOverview(feed: SportFeed.State, hub: HubCtx, selectedSport: Strin
         val top10 = games.filter { it.state != 2 && !it.solo && statusKind(it) != 6 }
             .sortedWith(compareBy({ if (it.state == 1) 0 else 1 }, { if (SportHubFavs.isFavGame(it)) 0 else 1 }, { popularity(it) })).take(10)
         grid("live", "Live Now", liveAll)
-        if (top10.size >= 3) item(key = "top10") { Box(Modifier.padding(top = dpx(8))) { GameTileRow("Top 10 Games Today", top10, hub, null) } }
+        if (top10.size >= 3 && !LmLook.ON) item(key = "top10") { Box(Modifier.padding(top = dpx(8))) { GameTileRow("Top 10 Games Today", top10, hub, null) } }
         // My teams: only games not already in the Top 10 above (the same games side by side made the page repeat itself)
-        val shown = if (top10.size >= 3) top10.map { it.key }.toSet() else emptySet()
+        val shown = if (top10.size >= 3 && !LmLook.ON) top10.map { it.key }.toSet() else emptySet()
         val mineRest = mine.filter { it.key !in shown }
-        if (mineRest.isNotEmpty()) item(key = "myteams") { GameTileRow("My teams", mineRest.take(12), hub, null) }
+        if (mineRest.isNotEmpty() && !LmLook.ON) item(key = "myteams") { GameTileRow("My teams", mineRest.take(12), hub, null) }
         grid("soon", "Coming Up", comingUp)
         grid("final", "Final", finals.take(24))
         if (!SportData.lastOk && games.isNotEmpty()) item(key = "stale") {

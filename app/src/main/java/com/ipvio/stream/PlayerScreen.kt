@@ -3037,6 +3037,29 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                         // squares, catch-up actions on the left. Sizes keep the middle and right groups apart on a 960 dp screen.
                         val tBtn = 48.dp
                         val oBtn = 46.dp
+                        // Website look (Med, 13 Dec 2026, option A): one calm row of text pills under the bar instead of the
+                        // three icon groups. Left/Right on the bar still seeks; the same panels and focus targets as before.
+                        if (LmLook.ON) Row(
+                            Modifier.fillMaxWidth().onPreviewKeyEvent { e ->
+                                if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) { runCatching { seekFocus.requestFocus() }; true }
+                                else if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionDown) { controls = false; true }
+                                else false
+                            },
+                            horizontalArrangement = Arrangement.spacedBy(14.dp), verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            PPill(if (playing) "Pause" else "Play", Modifier.focusRequester(playBtn), icon = { PlayerIcon(if (playing) PIcon.Pause else PIcon.Play, it, size = 20.dp) }) { togglePlay() }
+                            if (arch) {
+                                PPill("Return to live") { backToLive() }
+                                PPill("Missed shows", Modifier.focusRequester(btn.getValue(Panel.ARCHIVE))) { openPanel(Panel.ARCHIVE) }
+                            }
+                            PPill("Audio & Subtitles", Modifier.focusRequester(btn.getValue(Panel.TRACKS))) { openPanel(Panel.TRACKS) }
+                            if (epList.size > 1) PPill("Episodes", Modifier.focusRequester(btn.getValue(Panel.EPISODES))) { openPanel(Panel.EPISODES) }
+                            if (arch) { if (archNext != null) PPill("Next program ›") { val ch = curItem; val nx = archNext; if (ch != null && nx != null) playArchive(ch, nx) } }
+                            else if (hasNext) PPill("Next episode ›") { playEpisode(epList[epIdx + 1]) }
+                            if (addonContent || currentAlts().size > 1) PPill("Sources") { if (addonContent) { controls = false; srcPanel = true } else openPanel(Panel.QUALITY) }
+                            if (FofAccount.signedInState) PPill("Watch together") { controls = false; partyPanel = true }
+                            PPill("Settings", Modifier.focusRequester(btn.getValue(Panel.MENU))) { openPanel(Panel.MENU) }
+                        } else
                         Box(
                             Modifier.fillMaxWidth().onPreviewKeyEvent { e ->
                                 if (e.type == KeyEventType.KeyDown && e.key == Key.DirectionUp) { runCatching { seekFocus.requestFocus() }; true }

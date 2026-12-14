@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased – Player, Sports and Library redesign
+
+- Player: calm bottom bar – white timeline and one row of text pills (Pause, Audio & Subtitles, Episodes, Next episode, Sources, Settings).
+- Sports: "Sports" title with pills (All, today's sports, Your channels, Live, Schedule, Leagues) and Live Now / Coming Up / Final as grids of the website's game cards, five per row.
+- Library (My List tab): one page of rows – Continue Watching, My List, Favorite channels, Recently watched.
+
 ## Unreleased – smooth moving everywhere
 
 - The quarter-second glide and pre-built rows now apply across the app: details, Sports, Live TV, browse and category lists, and left/right in every row.
