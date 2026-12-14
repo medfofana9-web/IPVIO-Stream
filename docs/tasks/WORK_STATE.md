@@ -11,7 +11,9 @@
   PR #285 fixes the check. Until it is merged, every playback run on main or auto-fix* fails and promotion stays held.
 - Closed as not app-caused: watch party socket drops (#198, #199, #201, #206, #215), addon 111477 server (#202, #221),
   #259 provider refused reconnects, #203 provider start, #234 background close, #233 start frames after zapping.
-- Ran: tools/check_compose_state.py (pass). No kotlinc here; CI compiles. Not run: any TV.
+- Ran: tools/check_compose_state.py (pass). No kotlinc here. CI on branch auto-fix-reports-1214 (5836a32; force push to
+  auto-fix-reports was refused): pr-quality passed; playback-test failed only on the Skip intro check (same as main).
+  **Not released.** Next run: once #285 is merged, rebase this branch on main, rerun the checks, release.
 
 ## 13 Dec 2026 – foftv.com and the website-style TV sign-in (branch claude/tv-login-foftv-domain)
 - foftv.com bought at Cloudflare (Med's account); DNS: four GitHub Pages A records on @, www CNAME, DNS only.
