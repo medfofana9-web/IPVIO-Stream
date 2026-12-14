@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased – Movies and TV Shows top section
+
+- Movies and TV Shows use Home's centered top section (title, info line, white Play pill, picks on the right) instead of the slanted one.
+
 ## Unreleased – Player, Sports and Library redesign
 
 - Player: calm bottom bar – white timeline and one row of text pills (Pause, Audio & Subtitles, Episodes, Next episode, Sources, Settings).
