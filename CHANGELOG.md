@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased – smoother up/down
+
+- Home, Movies and TV Shows build the rows just above and below the screen ahead of time (no hitch when a row slides in).
+- Up/Down now glide for about a quarter second instead of snapping.
+
 ## Unreleased – foftv.com and the website's sign-in on the TV (13 Dec 2026)
 
 - The screens now live at foftv.com (GitHub Pages custom domain; the old github.io address forwards there).
