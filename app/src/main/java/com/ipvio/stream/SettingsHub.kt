@@ -335,16 +335,18 @@ internal fun ToggleRow(title: String, desc: String?, checked: Boolean, onChange:
     ) {
         val clean = FofPrefs.cleanLook
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-            Text(title, color = if (clean && f) Color.Black else Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-            if (desc != null) Text(desc, color = if (clean && f) Color(0xFF555555) else Muted, fontSize = 13.sp, lineHeight = 17.sp)
+            Text(title, color = if (clean && f) Color.Black else Color.White, fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+            if (desc != null) Text(desc, color = if (clean && f) Color(0xFF555555) else Color(0x8CFFFFFF), fontSize = 14.sp, lineHeight = 18.sp)
         }
         // iPhone-style switch (6 Dec 2026): green when on, the knob slides instead of jumping
         val knob by androidx.compose.animation.core.animateFloatAsState(if (checked) 1f else 0f, FocusMotion, label = "knob")
         val track by androidx.compose.animation.animateColorAsState(
-            if (checked) (if (clean) Color(0xFF30D158) else Accent1) else if (clean) Color(if (f) 0xFFC9CCD2 else 0xFF39393D) else Color(0x44FFFFFF),
+            if (checked) (if (clean) (if (f) Color(0xFF0B0D10) else Color.White) else Accent1) else if (clean) Color(if (f) 0xFFC9CCD2 else 0xFF39393D) else Color(0x44FFFFFF),
             androidx.compose.animation.core.tween(160), label = "track")
         Box(Modifier.width(54.dp).height(30.dp).clip(RoundedCornerShape(50)).background(track).padding(3.dp)) {
-            Box(Modifier.graphicsLayer { translationX = knob * 24.dp.toPx() }.size(24.dp).clip(CircleShape).background(Color.White))
+            // Quiet look: on = white track with a dark knob (dark track and white knob while the row is selected)
+            Box(Modifier.graphicsLayer { translationX = knob * 24.dp.toPx() }.size(24.dp).clip(CircleShape)
+                .background(if (clean && checked) (if (f) Color.White else Color(0xFF0B0D10)) else Color.White))
         }
         if (!clean) Text(if (checked) "An" else "Aus", color = if (checked) Accent2 else Muted, fontSize = 15.sp, fontWeight = FontWeight.Bold, modifier = Modifier.width(30.dp))
     }
@@ -389,7 +391,7 @@ internal fun SelectRow(label: String, value: String, options: List<String>, sele
 /** Row surface: flat dark row with a white focus in the clean look, the glass row otherwise. */
 @Composable
 private fun cleanRow(shape: androidx.compose.ui.graphics.Shape, f: Boolean): Modifier =
-    if (FofPrefs.cleanLook) Modifier.clip(RoundedCornerShape(12.dp)).background(if (f) Color.White else Color(0xFF151A26))
+    if (FofPrefs.cleanLook) Modifier.clip(RoundedCornerShape(16.dp)).background(if (f) Color.White else Color(0xFF111318)).border(1.dp, if (f) Color.White else Color(0x10FFFFFF), RoundedCornerShape(16.dp))
     else Modifier.widthIn(max = 760.dp).glass(shape, 1, f)
 
 /** Number pad for the PIN: arrow keys + OK or directly the digit keys of the remote. */
@@ -1555,14 +1557,16 @@ private fun SettingsTwoPane(onAdd: () -> Unit, reload: () -> Unit) {
     val h = LocalConfiguration.current.screenHeightDp.dp - dpx(96)
     Row(Modifier.fillMaxWidth().height(h)) {
         Column(
-            Modifier.width(dpx(400)).fillMaxHeight().background(Color(0xFF111114))
+            // Settings option A (Med, 13 Dec 2026: "the settings page looks tacky"): a quiet list – big title, small grey
+            // section labels, plain white entries with a chevron, no colored icons, no panel behind it
+            Modifier.width(dpx(470)).fillMaxHeight()
                 .verticalScroll(rememberScrollState()).padding(start = DS.PageX, end = dpx(20), top = dpx(10), bottom = dpx(40)),
             verticalArrangement = Arrangement.spacedBy(dpx(2))
         ) {
-            Text("Einstellungen", color = Color.White, fontSize = spx(32), fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp, modifier = Modifier.padding(start = dpx(12), bottom = dpx(4)))
+            Text("Einstellungen", color = Color.White, fontSize = spx(44), fontWeight = FontWeight.ExtraBold, letterSpacing = (-1).sp, modifier = Modifier.padding(start = dpx(16), bottom = dpx(10)))
             SECTIONS.forEach { (label, ids) ->
-                Text(Lang.tr(label), raw = true, color = Color(0xFF8E8E95), fontSize = spx(14), fontWeight = FontWeight.Medium,
-                    modifier = Modifier.padding(start = dpx(12), top = dpx(16), bottom = dpx(4)))
+                Text(Lang.tr(label).uppercase(), raw = true, color = Color(0x73FFFFFF), fontSize = spx(13), fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp,
+                    modifier = Modifier.padding(start = dpx(16), top = dpx(20), bottom = dpx(6)))
                 ids.forEach { idx ->
                     NavEntry(CATS[idx], catColor(idx), idx == sel, Modifier.focusRequester(navFocus[idx]),
                         onFocus = { hover = idx }) {
@@ -1578,14 +1582,9 @@ private fun SettingsTwoPane(onAdd: () -> Unit, reload: () -> Unit) {
                     .verticalScroll(rememberScrollState()).padding(start = dpx(56), end = DS.PageX, top = dpx(14), bottom = dpx(60)),
                 verticalArrangement = Arrangement.spacedBy(dpx(10))
             ) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dpx(18)), modifier = Modifier.padding(bottom = dpx(6))) {
-                    Box(Modifier.size(dpx(56)).clip(RoundedCornerShape(dpx(14))).background(catColor(sel)), contentAlignment = Alignment.Center) {
-                        AppIcon(CATS[sel].icon, Color.White, size = dpx(30))
-                    }
-                    Column {
-                        Text(CATS[sel].title, color = Color.White, fontSize = spx(32), fontWeight = FontWeight.SemiBold, letterSpacing = (-0.3).sp)
-                        Text(CATS[sel].sub, color = Color(0xFF8E8E95), fontSize = spx(17))
-                    }
+                Column(Modifier.padding(bottom = dpx(14))) {
+                    Text(CATS[sel].title, color = Color.White, fontSize = spx(34), fontWeight = FontWeight.Bold, letterSpacing = (-0.6).sp)
+                    Text(CATS[sel].sub, color = Color(0x80FFFFFF), fontSize = spx(17), modifier = Modifier.padding(top = dpx(4)))
                 }
                 SettingsPageBody(sel, ctx, onAdd, reload) { p -> if (p < 0) runCatching { navFocus[sel].requestFocus() } else sel = p }
             }
@@ -1596,8 +1595,8 @@ private fun SettingsTwoPane(onAdd: () -> Unit, reload: () -> Unit) {
 @Composable
 private fun NavEntry(cat: Cat, color: Color, current: Boolean, modifier: Modifier, onFocus: () -> Unit, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(dpx(12))
-    val bg by androidx.compose.animation.animateColorAsState(if (f) Color.White else if (current) Color(0x1FFFFFFF) else Color.Transparent,
+    val shape = RoundedCornerShape(dpx(16))
+    val bg by androidx.compose.animation.animateColorAsState(if (f) Color.White else if (current) Color(0x14FFFFFF) else Color.Transparent,
         androidx.compose.animation.core.tween(140), label = "navbg")
     Row(
         modifier.fillMaxWidth().clip(shape)
@@ -1605,13 +1604,11 @@ private fun NavEntry(cat: Cat, color: Color, current: Boolean, modifier: Modifie
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocus() }
             .trackFocus()
             .clickable(onClick = onClick)
-            .padding(horizontal = dpx(12), vertical = dpx(8)),
+            .padding(horizontal = dpx(16), vertical = dpx(12)),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dpx(14))
     ) {
-        Box(Modifier.size(dpx(34)).clip(RoundedCornerShape(dpx(9))).background(color), contentAlignment = Alignment.Center) {
-            AppIcon(cat.icon, Color.White, size = dpx(19))
-        }
-        Text(cat.title, color = if (f) Color.Black else if (current) Color.White else Color(0xFFD0D3D9), fontSize = spx(19),
-            fontWeight = if (f || current) FontWeight.SemiBold else FontWeight.Normal, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(cat.title, color = if (f) Color(0xFF0B0D10) else if (current) Color.White else Color(0xFFD6DAE0), fontSize = spx(21),
+            fontWeight = if (f || current) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        Text(raw = true, text = "›", color = if (f) Color(0x800B0D10) else Color(0x40FFFFFF), fontSize = spx(24), fontWeight = FontWeight.Medium)
     }
 }
