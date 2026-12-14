@@ -815,7 +815,13 @@ object WatchParty {
                 if (event == "phx_reply" && o.optString("topic") == "realtime:party-$code") {
                     val ok = o.optJSONObject("payload")?.optString("status") == "ok"
                     if (ok && !connected) { connected = true; main.postDelayed({ hello(code, answer = false) }, 800) }
-                    if (!ok) AutoReport.issue(c, "watch party", "channel join refused", o.optJSONObject("payload")?.optJSONObject("response")?.toString()?.take(160).orEmpty())
+                    if (!ok) {
+                        val why = o.optJSONObject("payload")?.optJSONObject("response")?.toString()?.take(160).orEmpty()
+                        // "unmatched topic": the server no longer has our channel on this socket (it answered a heartbeat
+                        // pass or a message for it), so nothing arrives until the 15 s watchdog. Join again now (#216).
+                        if (why.contains("unmatched topic")) { reconnect(c, code, "channel not joined (unmatched topic)"); return }
+                        AutoReport.issue(c, "watch party", "channel join refused", why)
+                    }
                 }
                 if (event == "broadcast") {
                     val p = o.optJSONObject("payload") ?: return

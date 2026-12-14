@@ -110,7 +110,10 @@ object FrameStats {
             sampledAt[hot] = now
             val app = c.applicationContext
             MainSampler.sample(8_000) { busy, appTop, appAll, _ ->
-                if (screen() == hot) send(app, listOf("perf: hot " + hot + " · busy " + busy + "% (main thread, 8 s)") +
+                // A main thread idle for the whole sample (busy under 5 %) names no app code, only this report's own
+                // work (#231, #260, #261: "busy 0%", FrameStats.flush / details): the slow frames were drawing, which
+                // the summary's phase split already shows. Nothing to send then.
+                if (screen() == hot && busy >= 5) send(app, listOf("perf: hot " + hot + " · busy " + busy + "% (main thread, 8 s)") +
                     appTop.take(8).map { "perf: hot " + hot + " top " + it } + appAll.take(8).map { "perf: hot " + hot + " stack " + it })
             }
         }
