@@ -807,7 +807,8 @@ private fun DetailScreenFull(
                 // panel's text follows the focus. Left/Right stay in a row; Up: episodes → seasons → Play; Down: seasons →
                 // episodes → full synopsis (when cut) → Cast, Ratings, Trailer.
                 // Option A: bigger episode cards (were 360 x 202)
-                val cardW = dpx(if (LmLook.ON) 420 else 360)
+                // About 5 episodes across (Med: "tiles not too big")
+                val cardW = dpx(if (LmLook.ON) 336 else 360)
                 val cardH = dpx(if (LmLook.ON) 236 else 202)
                 var seasonDwell by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
                 var seasonGrid by remember(item.id) { mutableStateOf(false) }
