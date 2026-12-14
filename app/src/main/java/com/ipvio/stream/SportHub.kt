@@ -468,7 +468,7 @@ private fun HubOverview(feed: SportFeed.State, hub: HubCtx, selectedSport: Strin
         .sortedWith(compareBy({ if (it.state == 1) 0 else 1 }, { if (SportHubFavs.isFavGame(it)) 0 else 1 }, { it.start }))
     // Live games arrive after the cached rows: the list keeps its place when rows are added above, so the new Live now row
     // ended up above the screen. When the page has not been scrolled yet, it goes back to the top to show them.
-    val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    val listState = smoothListState()
     // The page always opens at the top (Live now): rows arriving above the visible one (live games, the week ahead) made
     // the list keep its place further down. Until you move into the list yourself, every update returns it to the top.
     var inList by remember { mutableStateOf(false) }

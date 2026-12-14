@@ -301,11 +301,23 @@ class MainActivity : ComponentActivity() {
 fun tabListState(): androidx.compose.foundation.lazy.LazyListState =
     rememberLazyListState(cacheWindow = androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(ahead = 420.dp, behind = 220.dp))
 
+/** Every other list and grid (details, sports, Live TV, browse, categories): the next screenful is built ahead too. */
+@OptIn(ExperimentalFoundationApi::class)
+@androidx.compose.runtime.Composable
+fun smoothListState(): androidx.compose.foundation.lazy.LazyListState =
+    rememberLazyListState(cacheWindow = androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(ahead = 320.dp, behind = 160.dp))
+
+@OptIn(ExperimentalFoundationApi::class)
+@androidx.compose.runtime.Composable
+fun smoothGridState(): androidx.compose.foundation.lazy.grid.LazyGridState =
+    androidx.compose.foundation.lazy.grid.rememberLazyGridState(cacheWindow = androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(ahead = 320.dp, behind = 160.dp))
+
 @OptIn(ExperimentalFoundationApi::class)
 val SmoothSpec = object : BringIntoViewSpec {
-    // Spring (no restart from standstill per press): lists, details, search and menus move evenly under quick presses
+    // Spring (no restart from standstill per press): lists, details, search and menus move evenly under quick presses.
+    // Stiffness 520 (was 1100), the same quarter-second glide as Home, so the whole app moves alike (Med, 13 Dec 2026).
     override val scrollAnimationSpec: androidx.compose.animation.core.AnimationSpec<Float> =
-        androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 1100f)
+        androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 520f)
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         val peek = 90f
         val leading = offset
@@ -400,8 +412,8 @@ private fun AppContent() {
     val gridState = remember(browse) { LazyGridState() }
     val states = listOf(
         tabListState(), tabListState(), tabListState(),
-        rememberLazyListState(), rememberLazyListState(), rememberLazyListState(), rememberLazyListState(),
-        rememberLazyListState(), rememberLazyListState(), rememberLazyListState(), rememberLazyListState(), rememberLazyListState()
+        smoothListState(), smoothListState(), smoothListState(), smoothListState(),
+        smoothListState(), smoothListState(), smoothListState(), smoothListState(), smoothListState()
     )
 
     // New app version on GitHub? Check silently once a day; a find appears in the bell at the top right.

@@ -798,7 +798,8 @@ fun CenterGlide(state: LazyListState, cur: Int) {
                 val now = withFrameNanos { it }
                 val dt = if (last == 0L) 16f else ((now - last) / 1_000_000f).coerceIn(1f, 50f)
                 last = now
-                val k = 1f - kotlin.math.exp(-dt / 62f)
+                // 85 ms time constant (was 62): left/right glides over about a quarter second like Up/Down instead of snapping
+                val k = 1f - kotlin.math.exp(-dt / 85f)
                 val step = if (kotlin.math.abs(d) < 2f) d else d * k
                 val used = state.scrollBy(step)
                 // Start or end of the row: it cannot move further, wait for the next press

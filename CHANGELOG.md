@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased – smooth moving everywhere
+
+- The quarter-second glide and pre-built rows now apply across the app: details, Sports, Live TV, browse and category lists, and left/right in every row.
+
 ## Unreleased – smoother up/down
 
 - Home, Movies and TV Shows build the rows just above and below the screen ahead of time (no hitch when a row slides in).
