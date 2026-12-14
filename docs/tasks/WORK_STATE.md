@@ -1,5 +1,18 @@
 # Work state
 
+## 14 Dec 2026 – daily auto-report run
+- #218 (1.3.361, onn + Fire TV): `PlaylistLoadingOverlay` read `breathe`/`sweep` in composition, rebuilding the whole
+  loading screen each frame (58-60 fps, 26-48 % main thread, `I18nCore.lookup` in samples). Now read in `graphicsLayer`
+  (same as the invisible part of open PR #226, which also changes the look and still waits for Med). High.
+- #216: "unmatched topic" reply = channel no longer joined on the socket; `WatchParty.listen` now rejoins at once. Medium.
+- #231/#260/#261: `perf: hot` samples with busy 0 % only showed `FrameStats` itself; `FrameStats.flush` sends a sample
+  only when busy >= 5 %. High (report noise, not a viewer problem).
+- Main's playback test on 8c61af7 (1.3.414) fails only "no Skip intro" (untimed skip removed on purpose in #258); open
+  PR #285 fixes the check. Until it is merged, every playback run on main or auto-fix* fails and promotion stays held.
+- Closed as not app-caused: watch party socket drops (#198, #199, #201, #206, #215), addon 111477 server (#202, #221),
+  #259 provider refused reconnects, #203 provider start, #234 background close, #233 start frames after zapping.
+- Ran: tools/check_compose_state.py (pass). No kotlinc here; CI compiles. Not run: any TV.
+
 ## 13 Dec 2026 – foftv.com and the website-style TV sign-in (branch claude/tv-login-foftv-domain)
 - foftv.com bought at Cloudflare (Med's account); DNS: four GitHub Pages A records on @, www CNAME, DNS only.
   gh-pages has CNAME foftv.com (PR #268); root opens /app/, the account page also at /account/.

@@ -37,6 +37,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -58,8 +59,10 @@ fun PlaylistLoadingOverlay() {
     PlaylistStore.langAsk?.let { LangPicker(it); return }
     val moving = Look.motion > 0
     val t = rememberInfiniteTransition(label = "load")
-    val breathe by t.animateFloat(0.78f, 1f, infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breathe")
-    val sweep by t.animateFloat(-0.3f, 1.05f, infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "sweep")
+    // Read only in graphicsLayer lambdas, never in composition: reading them here recomposed this whole screen (and
+    // re-translated every text) each frame while a playlist loaded (#218: 58-60 fps, 26-48 % main thread, no key)
+    val breathe = t.animateFloat(0.78f, 1f, infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breathe")
+    val sweep = t.animateFloat(-0.3f, 1.05f, infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "sweep")
     val enter = remember { Animatable(0f) }
     LaunchedEffect(Unit) { enter.animateTo(1f, tween(if (moving) 700 else 0)) }
 
@@ -108,7 +111,7 @@ fun PlaylistLoadingOverlay() {
             Modifier.alpha(enter.value).widthIn(max = 760.dp).padding(horizontal = DS.PageX),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            BrandMark(Modifier.size(64.dp).alpha(if (moving) breathe else 1f))
+            BrandMark(Modifier.size(64.dp).graphicsLayer { alpha = if (moving) breathe.value else 1f })
             Spacer(Modifier.height(40.dp))
             Text("Playlist wird geladen", color = Color.White.copy(alpha = 0.92f), fontSize = 20.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.4.sp)
             Spacer(Modifier.height(8.dp))
@@ -122,9 +125,9 @@ fun PlaylistLoadingOverlay() {
                     Box(Modifier.fillMaxHeight().fillMaxWidth(frac).clip(RoundedCornerShape(50)).background(line))
                 } else {
                     val seg = barW * 0.28f
-                    val x = if (moving) (barW + seg) * sweep - seg else (barW - seg) / 2
                     Box(
-                        Modifier.offset(x = x).width(seg).fillMaxHeight()
+                        Modifier.graphicsLayer { translationX = (if (moving) (barW + seg) * sweep.value - seg else (barW - seg) / 2).toPx() }
+                            .width(seg).fillMaxHeight()
                             .background(Brush.horizontalGradient(listOf(Color.Transparent, line, Color.Transparent)))
                     )
                 }

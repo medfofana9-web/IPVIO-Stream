@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased – TV reports of 11-13 Dec
+
+- Playlist loading screen: the breathing logo and the gliding line animate in the drawing step only, so the screen no longer rebuilds and re-translates every text 60 times a second while a playlist loads (#218). Looks the same.
+- Watch party: when the server says our channel is no longer joined ("unmatched topic"), the TV joins again at once instead of waiting 15 s for the watchdog (#216).
+- Slow-screen reports no longer send an empty "busy code" sample when the main thread was idle (#231, #260, #261).
+
 ## Unreleased – Polished app icon
 
 - Same FOF icon with a red bar, refined: graphite gradient with a soft sheen, heavier pearl-white lettering, a glowing red bar and a small "TV" under it, on the TV launcher, Fire TV banner, Mac and iPhone. Source drawing in docs/brand/fof-tv-icon.svg.
