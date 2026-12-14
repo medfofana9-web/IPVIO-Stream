@@ -322,7 +322,7 @@ fun SportHub(live: List<Item>, onPlay: (Item, List<Item>) -> Unit) {
                 modifier = Modifier.padding(start = DS.PageX, top = dpx(18), bottom = dpx(6)))
             val counts = remember(feed.games) { feed.games.groupingBy { SportData.sportOf(it) }.eachCount() }
             val sportsToday = SportData.SPORTS.filter { (counts[it.key] ?: 0) > 0 }
-            fun req(on: Boolean) = if (on) Modifier.focusRequester(ContentFocus.req) else Modifier.trackFocus()
+            @Composable fun req(on: Boolean): Modifier = if (on) Modifier.focusRequester(ContentFocus.req) else Modifier.trackFocus()
             LazyRow(contentPadding = PaddingValues(horizontal = DS.PageX, vertical = dpx(10)),
                 horizontalArrangement = Arrangement.spacedBy(dpx(12)), verticalAlignment = Alignment.CenterVertically) {
                 item(key = "all") { val on = tab == 0 && sport == null; WebPill(Lang.tr("All"), null, on, req(on), h = 46) { tab = 0; HubMemory.tab = 0; sport = null; HubMemory.sport = null } }
