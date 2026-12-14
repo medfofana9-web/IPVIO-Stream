@@ -849,7 +849,7 @@ fun HomeScreen(
                             }
                             val lw = watchList.filter { it.kind != Kind.LIVE }
                             val lr = resumeList
-                            val lh = hist
+                            val lh = hist.filter { it.kind != Kind.LIVE }
                             if (lr.isEmpty() && lw.isEmpty() && favLive.isEmpty() && lh.isEmpty()) item(key = "libe") {
                                 Box(Modifier.fillMaxWidth().padding(top = dpx(60)), contentAlignment = Alignment.Center) {
                                     EmptyState(AIcon.Plus, "Your library is empty", "Movies and shows you start or add to My List, and channels you favorite, appear here.",
