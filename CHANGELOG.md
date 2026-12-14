@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased – Polished app icon
+
+- Same FOF icon with a red bar, refined: graphite gradient with a soft sheen, heavier pearl-white lettering, a glowing red bar and a small "TV" under it, on the TV launcher, Fire TV banner, Mac and iPhone. Source drawing in docs/brand/fof-tv-icon.svg.
+
 ## Unreleased – Movies and TV Shows top section
 
 - Movies and TV Shows use Home's centered top section (title, info line, white Play pill, picks on the right) instead of the slanted one.
