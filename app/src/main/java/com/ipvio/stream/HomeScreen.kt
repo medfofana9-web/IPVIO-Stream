@@ -1190,6 +1190,8 @@ private fun Hero(
     category: String? = null, genres: List<String> = emptyList(), onGenre: (Int) -> Unit = {},
     links: List<HeaderTab> = emptyList(), onFocusTop: () -> Unit
 ) {
+    // Movies and TV Shows use the same centered website top section as Home (Med, 13 Dec 2026)
+    val web = home || LmLook.ON
     val ctx = LocalContext.current
     var idx by remember { mutableIntStateOf(0) }
     // Trailer running in the card: the slideshow waits until it stops
@@ -1230,11 +1232,11 @@ private fun Hero(
                     val m = rememberMeta(c)
                     // Light mode: the 780-px picture (a third of the pixels to download and decode)
                     m?.backdrop?.let { AsyncImage(if (Lite.on || Mem.tier(ctx) == 0) cardBackdrop(it) else it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
-                        alignment = if (home) androidx.compose.ui.BiasAlignment(0f, -0.42f) else Alignment.TopEnd) }
+                        alignment = if (web) androidx.compose.ui.BiasAlignment(0f, -0.42f) else Alignment.TopEnd) }
                 }
                 // Netflix: the trailer fades in over the picture after a few seconds on the same title (muted, never focused)
                 HeroTrailer(trailerKey, heroHasFocus && atTop, Modifier.fillMaxSize()) { trailerOn = it }
-                if (home) {
+                if (web) {
                     // Website shading (web-sources.css): a soft dark pool behind the centered text, light edges, and the
                     // picture melting into the page from 55 % down. Painted once into the cached layer above.
                     Box(Modifier.fillMaxSize().drawBehind {
@@ -1265,15 +1267,15 @@ private fun Hero(
             items(links.size) { i -> CategoryTab(links[i].label, false, translate = true) { links[i].onClick() } }
         }
         Column(
-            if (home) Modifier.align(Alignment.BottomCenter).padding(bottom = dpx(58)).widthIn(max = dpx(660))
+            if (web) Modifier.align(Alignment.BottomCenter).padding(bottom = dpx(58)).widthIn(max = dpx(660))
             else Modifier.align(Alignment.BottomStart).padding(start = dpx(80), bottom = dpx(42)).widthIn(max = dpx(760)),
             verticalArrangement = Arrangement.spacedBy(dpx(10)),
-            horizontalAlignment = if (home) Alignment.CenterHorizontally else Alignment.Start
+            horizontalAlignment = if (web) Alignment.CenterHorizontally else Alignment.Start
         ) {
             Crossfade(item, animationSpec = tween(if (heroFadeMs == 0) 0 else 180), label = "heroText") { c ->
                 // with IMDb and Rotten Tomatoes rating (fetched the first time, then remembered on the device)
                 val m = rememberFullMeta(c, rememberMeta(c))
-                if (home) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(dpx(12))) {
+                if (web) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(dpx(12))) {
                     // Website hero: title, one meta line, two lines of description, all centered
                     HeroTitle(c, m, 72, dpx(560), dpx(170), center = true)
                     WebMetaLine(c, m)
@@ -1289,24 +1291,24 @@ private fun Hero(
                         Kicker(Lang.tr(kindLabel(c.kind)))
                         qualityOf(c)?.let { PreviewQualityBadge(it) }
                     }
-                    HeroTitle(c, m, if (home) 80 else 72, dpx(560), dpx(170))
-                    HeroMetaLine(c, m, dots = !home)
+                    HeroTitle(c, m, if (web) 80 else 72, dpx(560), dpx(170))
+                    HeroMetaLine(c, m, dots = !web)
                     m?.overview?.takeIf { it.isNotBlank() }?.let {
                         Text(raw = true, text = TitleText.short(it, 165), color = Color(0xE6FFFFFF), fontSize = spx(20), lineHeight = spx(27), maxLines = 2)
                     }
                 }
             }
             Row(
-                Modifier.padding(top = dpx(if (home) 14 else 8)).onFocusChanged { if (it.hasFocus) onFocusTop() },
-                horizontalArrangement = Arrangement.spacedBy(dpx(if (home) 14 else 16))
+                Modifier.padding(top = dpx(if (web) 14 else 8)).onFocusChanged { if (it.hasFocus) onFocusTop() },
+                horizontalArrangement = Arrangement.spacedBy(dpx(if (web) 14 else 16))
             ) {
-                val h = if (home) 50 else 46
+                val h = if (web) 50 else 46
                 // Started already: the main action is Resume, with the time left (it resumes at the saved spot)
                 val resumeE = WatchStore.entries.firstOrNull { it.itemId == item.id && !it.next && it.pos > 60_000 && it.dur > it.pos }
                 val playLabel = if (resumeE != null) "Resume  ·  " + ((resumeE.dur - resumeE.pos) / 60_000).coerceAtLeast(1) + " min left" else "Play"
-                if (home) WebPill(playLabel, AIcon.Play, true, Modifier.focusRequester(ContentFocus.req), h) { onPlay(item) }
+                if (web) WebPill(playLabel, AIcon.Play, true, Modifier.focusRequester(ContentFocus.req), h) { onPlay(item) }
                 else HeroButton(playLabel, AIcon.Play, true, Modifier.focusRequester(ContentFocus.req), h) { onPlay(item) }
-                if (home) {
+                if (web) {
                     var saved by remember(item.id, Library.isWatch(item.id)) { mutableStateOf(Library.isWatch(item.id)) }
                     WebPill(if (saved) "In My List" else "My List", if (saved) AIcon.Check else AIcon.Plus, false, Modifier.focusRequester(HeroFocus.second), h = h) {
                         Library.toggleWatch(ctx, item.id)
@@ -1320,7 +1322,7 @@ private fun Hero(
                 }
             }
         }
-        if (home && featured.size > 1) {
+        if (web && featured.size > 1) {
             // Website dots: small, centered at the bottom, the current one a short white bar (no per-frame fill animation)
             Row(Modifier.align(Alignment.BottomCenter).padding(bottom = dpx(20)), horizontalArrangement = Arrangement.spacedBy(dpx(8)), verticalAlignment = Alignment.CenterVertically) {
                 featured.indices.forEach { i ->
@@ -1339,7 +1341,7 @@ private fun Hero(
                 }
             }
         }
-        if (!home && featured.size > 1) Row(
+        if (!web && featured.size > 1) Row(
             Modifier.align(Alignment.BottomEnd).padding(end = dpx(76), bottom = dpx(46)),
             horizontalArrangement = Arrangement.spacedBy(dpx(8)), verticalAlignment = Alignment.CenterVertically
         ) {
