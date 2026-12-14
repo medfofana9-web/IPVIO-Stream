@@ -28,6 +28,22 @@ jobs:
           pip install --quiet websockets==13.1
           python3 .github/scripts/watch_party_check.py
 
+  # Unit tests in parallel with the build (Med, 13 Dec 2026: updates must never take long). Still required: "publish"
+  # waits for them, so a failing test still stops the update.
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Unit tests
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon testDebugUnitTest
+
   release:
     needs: watch-party
     runs-on: ubuntu-latest
@@ -52,8 +68,7 @@ jobs:
           umask 077; mkdir -p "$RUNNER_TEMP/k"; echo "$FOF_SIGNING" | tr -d ' \r\n' | base64 -d | tar xz -C "$RUNNER_TEMP/k"
           . "$RUNNER_TEMP/k/sign.env"
           printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$RUNNER_TEMP/k/old.jks" "$OLD_PASS" "$OLD_ALIAS" "$OLD_PASS" > keystore.properties
-      - name: Unit tests
-        run: ./gradlew --no-daemon testDebugUnitTest
+      # The unit tests run at the same time in the job "tests"; the update is only published once they pass (job "publish")
       - name: Build release APK
         run: |
           ./gradlew --no-daemon assembleRelease
@@ -90,6 +105,22 @@ jobs:
       - name: Release notes
         # The update dialog shows these: the first line of the commit message, in plain words (no build hashes)
         run: git log -1 --format=%s | cut -c1-300 > notes.txt
+      - name: Hand the signed APK to the publish job
+        uses: actions/upload-artifact@v4
+        with:
+          name: fof-release
+          path: |
+            FofTV.apk
+            notes.txt
+          retention-days: 3
+
+  publish:
+    needs: [ release, tests ]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: fof-release
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.3.${{ github.run_number }}
@@ -97,4 +128,5 @@ jobs:
           body_path: notes.txt
           prerelease: true
           make_latest: false
+          target_commitish: ${{ github.sha }}
           files: FofTV.apk
