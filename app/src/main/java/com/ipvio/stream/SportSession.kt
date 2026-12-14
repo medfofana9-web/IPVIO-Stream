@@ -368,7 +368,7 @@ fun GameStreamPicker(title: String, streams: List<Item>, currentId: String?, onW
             Text(title, color = Color(0xDDFFFFFF), fontSize = 17.sp, maxLines = 2, raw = true, modifier = Modifier.padding(start = 6.dp, bottom = 6.dp))
             OptionRow("Wrong game? Try another source", false, if (streams.isEmpty()) Modifier.focusRequester(fr) else Modifier) { onWrongGame() }
             Text("${streams.size} channels  ·  ${bite.orEmpty().size + extra.orEmpty().size} backups" + if (loading || live != null && (bite == null || extra == null)) "  ·  Searching…" else "", color = Color(0x99FFFFFF), fontSize = 14.sp, raw = true, modifier = Modifier.padding(start = 6.dp, bottom = 10.dp))
-            androidx.compose.foundation.lazy.LazyColumn(state = androidx.compose.foundation.lazy.rememberLazyListState()) {
+            androidx.compose.foundation.lazy.LazyColumn(state = smoothListState()) {
                 if (live != null) item {
                     val pending = bite == null || extra == null
                     OptionRow(if (pending) "Checking live backups…" else "Refresh live backups", false, Modifier) {

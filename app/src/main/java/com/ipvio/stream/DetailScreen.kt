@@ -145,7 +145,7 @@ private fun DetailScreenFull(
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    val listState = rememberLazyListState()
+    val listState = smoothListState()
     var heroFocused by remember { mutableStateOf(false) }
     LaunchedEffect(heroFocused) {
         // Let one scroll animation complete. The previous forced scroll after
@@ -319,8 +319,8 @@ private fun DetailScreenFull(
     val memKey = remember(item.id) { DetailFocus.last.remove(item.id) }
     var restored by remember(item.id) { mutableStateOf(memKey == null) }
     val restoreReq = remember { FocusRequester() }
-    val castState = rememberLazyListState()
-    val simState = rememberLazyListState()
+    val castState = smoothListState()
+    val simState = smoothListState()
     LaunchedEffect(autoFocus) { if (autoFocus && memKey == null && retSE == null) runCatching { playFocus.requestFocus() } }
     LaunchedEffect(memKey, alsoLike, credits) {
         if (memKey == null || restored) return@LaunchedEffect
@@ -349,9 +349,9 @@ private fun DetailScreenFull(
 
     // Season, section and episode focus (index = position in the season)
     val seasonReq = remember { FocusRequester() }
-    val seasonRowState = rememberLazyListState()
+    val seasonRowState = smoothListState()
     val groupReq = remember { FocusRequester() }
-    val groupRowState = rememberLazyListState()
+    val groupRowState = smoothListState()
     val epReqs = remember(item.id) { HashMap<Int, FocusRequester>() }
     val epFocusIdx = remember(item.id) { intArrayOf(0) }
     // Target for the next focus change (-1 = first episode of the section). Separate from epFocusIdx because on
@@ -360,7 +360,7 @@ private fun DetailScreenFull(
     var focusedIdx by remember(item.id) { mutableIntStateOf(-1) }
     var refocusEp by remember { mutableStateOf(false) }
     // Episode list (right in the episodes area); the area itself is as tall as the picture, the episodes scroll inside
-    val epListState = rememberLazyListState()
+    val epListState = smoothListState()
     var focusTick by remember { mutableIntStateOf(0) }
     var jumpOpen by remember(item.id) { mutableStateOf(false) }
     var jumpText by remember(item.id) { mutableStateOf("") }

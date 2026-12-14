@@ -79,7 +79,7 @@ fun ProviderSections(live: List<Item>, onPlay: (Item, List<Item>) -> Unit) {
     }
     val selReq = remember { FocusRequester() }
     val restoreReq = remember { FocusRequester() }
-    val gridState = rememberLazyGridState()
+    val gridState = smoothGridState()
     Column(Modifier.fillMaxSize()) {
         // Coming down from the tab bar, focus lands on the folder that is shown (not the chip that happens to be below)
         LazyRow(

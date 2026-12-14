@@ -73,7 +73,7 @@ internal fun SportSplit(games0: List<SportData.Game>, hub: HubCtx) {
     }
     val (games, liveG, soon, finals) = lists
     var sel by remember { mutableStateOf<SportData.Game?>(null) }
-    val listState = rememberLazyListState()
+    val listState = smoothListState()
     val returnFocus = remember { FocusRequester() }
     var returnGame by remember { mutableStateOf(HubMemory.returnGame) }
     val returnIndex = liveG.indexOfFirst { it.key == returnGame }

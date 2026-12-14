@@ -181,7 +181,7 @@ var restoreIdx by remember { mutableIntStateOf(state.focused) }
     // Round 18: "New info · refresh" reloads the list and puts the focus on the first title (instead of into the sidebar)
     var jumpFirst by remember { mutableStateOf(false) }
     var jumpTick by remember { mutableIntStateOf(0) }
-    val listState = rememberLazyListState()
+    val listState = smoothListState()
     var inSidebar by remember { mutableStateOf(false) }
     var inFilters by remember { mutableStateOf(false) }
 
