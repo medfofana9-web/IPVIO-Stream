@@ -313,14 +313,14 @@ private fun teamTint(g: SportData.Game): androidx.compose.ui.graphics.Brush? {
  * fit and the row draws less while scrolling.
  */
 @Composable
-internal fun WebLiveCard(g: SportData.Game, modifier: Modifier = Modifier, place: String = "home-live", onClick: () -> Unit) {
+internal fun WebLiveCard(g: SportData.Game, modifier: Modifier = Modifier, place: String = "home-live", fill: Boolean = false, onClick: () -> Unit) {
     val fkey = "$place:game:" + g.key
     var f by remember { mutableStateOf(false) }
     val sc by animateFloatAsState(if (f) focusScale(1.05f) else 1f, FocusMotion, label = "weblive")
     val shape = RoundedCornerShape(dpx(12))
     val live = g.state == 1
     Column(
-        modifier.width(dpx(292)).height(dpx(160)).graphicsLayer { scaleX = sc; scaleY = sc }.clip(shape)
+        (if (fill) modifier else modifier.width(dpx(292))).height(dpx(160)).graphicsLayer { scaleX = sc; scaleY = sc }.clip(shape)
             .background(if (f) Color(0xFF1C1C1F) else Color(0xFF0F0F11))
             .border(if (f) 2.5.dp else 1.dp, if (f) Color.White else Color(0x17FFFFFF), shape)
             .onFocusChanged { f = it.isFocused }

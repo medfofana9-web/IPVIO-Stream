@@ -839,7 +839,30 @@ fun HomeScreen(
                                 item(key = "fc$g") { ItemsRow(g, liveP[g].orEmpty(), cardW, onOpen) { onTab(3) } }
                             }
                         }
-                        MenuLogic.MYLIST -> {
+                        // Library (Med, 13 Dec 2026, option B): one page of rows – Continue Watching, My List, favorite
+                        // channels, recently watched – instead of separate empty-looking pages
+                        MenuLogic.MYLIST -> if (LmLook.ON) {
+                            item(key = "mltop") { header(Modifier) }
+                            item(key = "libt") {
+                                Text(raw = true, text = "Library", color = Color.White, fontSize = spx(40), fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.padding(start = RowPadX, top = dpx(4)))
+                            }
+                            val lw = watchList.filter { it.kind != Kind.LIVE }
+                            val lr = resumeList
+                            val lh = hist.filter { it.kind != Kind.LIVE }
+                            if (lr.isEmpty() && lw.isEmpty() && favLive.isEmpty() && lh.isEmpty()) item(key = "libe") {
+                                Box(Modifier.fillMaxWidth().padding(top = dpx(60)), contentAlignment = Alignment.Center) {
+                                    EmptyState(AIcon.Plus, "Your library is empty", "Movies and shows you start or add to My List, and channels you favorite, appear here.",
+                                        action = "Filme entdecken", actionModifier = Modifier.focusRequester(ContentFocus.req)) { onTab(1) }
+                                }
+                            }
+                            var firstFree = true
+                            fun firstReq(): FocusRequester? = if (firstFree) { firstFree = false; ContentFocus.req } else null
+                            if (lr.isNotEmpty()) { val r = firstReq(); item(key = "libres") { ResumeRow(lr, cardW, onResume, onOpen, r) } }
+                            if (lw.isNotEmpty()) { val r = firstReq(); item(key = "libwl") { ItemsRow("My List", lw, cardW, onOpen, firstReq = r) { onBrowse(BrowseReq("My List", lw, SORT_PLAYLIST)) } } }
+                            if (favLive.isNotEmpty()) { val r = firstReq(); item(key = "libfav") { ItemsRow("Favorite channels", favLive, cardW, onOpen, firstReq = r) { onTab(MenuLogic.FAVS) } } }
+                            if (lh.isNotEmpty()) { val r = firstReq(); item(key = "libhist") { ItemsRow("Recently watched", lh, cardW, onOpen, firstReq = r) { onTab(MenuLogic.VERLAUF) } } }
+                        } else {
                             item(key = "mltop") { header(Modifier) }
                             val wm = watchList.filter { it.kind == Kind.MOVIE }
                             val ws = watchList.filter { it.kind == Kind.SERIES }
@@ -1033,7 +1056,7 @@ private fun ItemsRow(
 }
 
 @Composable
-private fun ResumeRow(list: List<Pair<Entry, Item>>, cardW: Int, onResume: (Entry, Item) -> Unit, onOpen: (Item) -> Unit) {
+private fun ResumeRow(list: List<Pair<Entry, Item>>, cardW: Int, onResume: (Entry, Item) -> Unit, onOpen: (Item) -> Unit, firstReq: FocusRequester? = null) {
     val ctx = LocalContext.current
     Column {
         val g = LocalCardGrid.current
@@ -1076,7 +1099,7 @@ private fun ResumeRow(list: List<Pair<Entry, Item>>, cardW: Int, onResume: (Entr
                 ResumeCard(
                     item, se, badge, sub, if (e.next || e.dur <= 0) 0f else (e.pos.toFloat() / e.dur).coerceIn(0f, 1f),
                     // Hold OK: resume, start over, details, My List, remove from Continue watching (QuickMenu)
-                    Modifier.width(g.wide).restoreFocus(item.id).rowEntryItem(entry, idx).quickActions(item, { onOpen(item) }, e) { en -> onResume(en, item) }
+                    Modifier.width(g.wide).then(if (idx == 0 && firstReq != null) Modifier.focusRequester(firstReq) else Modifier).restoreFocus(item.id).rowEntryItem(entry, idx).quickActions(item, { onOpen(item) }, e) { en -> onResume(en, item) }
                 ) { onResume(e, item) }
             }
         }
