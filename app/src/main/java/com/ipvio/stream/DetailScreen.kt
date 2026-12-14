@@ -563,12 +563,13 @@ private fun DetailScreenFull(
                         AsyncImage(posterUrl, null, Modifier.width(dpx(210)).aspectRatio(2f / 3f).clip(ps).border(1.dp, Color(0x1FFFFFFF), ps), contentScale = ContentScale.Crop)
                     }
                     Column(Modifier.widthIn(max = dpx(1030)), verticalArrangement = Arrangement.spacedBy(dpx(12))) {
-                        if (LmLook.ON && (item.kind == Kind.MOVIE || item.kind == Kind.SERIES)) Kicker(if (item.kind == Kind.SERIES) "SERIES" else "MOVIE")
+                        if (LmLook.ON && (item.kind == Kind.MOVIE || item.kind == Kind.SERIES)) LmChip(if (item.kind == Kind.SERIES) "SERIES" else "MOVIE", red = true)
                         // Cinematic detail identity stays consistent with Home, Player and Sports.
                         // Netflix-style: the official title logo when there is one, otherwise the title in large type
                         HeroTitle(item, meta, 84, dpx(620), dpx(170))
                         // Metadata line: year · genre · length, then the real quality badge (no made-up match score)
-                        Row(horizontalArrangement = Arrangement.spacedBy(dpx(14)), verticalAlignment = Alignment.CenterVertically) {
+                        if (LmLook.ON) WebDetailMeta(item, meta, seasons.size)
+                        else Row(horizontalArrangement = Arrangement.spacedBy(dpx(14)), verticalAlignment = Alignment.CenterVertically) {
                             HeroMetaLine(item, meta, dots = false)
                             qualityOf(item)?.let { PreviewQualityBadge(it) }
                             if (item.id in Top10.ids) Top10Tag()
@@ -626,7 +627,7 @@ private fun DetailScreenFull(
                                         resume.next -> "Up next: " + (if (oneSeason) "Episode ${resumeSE.second}" else "S${resumeSE.first} · Episode ${resumeSE.second}")
                                         else -> "Fortsetzen · " + (if (oneSeason) "Episode ${resumeSE.second}" else "S${resumeSE.first} · Episode ${resumeSE.second}")
                                     }
-                                    HeroButton(label, AIcon.Play, true, Modifier.focusRequester(playFocus), bh) {
+                                    DetailHeroButton(label, AIcon.Play, true, Modifier.focusRequester(playFocus), bh) {
                                         // Same fresh path as Continue watching on Home: the current playlist address, or
                                         // a new link from the addons (a saved addon link has usually expired). Never feed
                                         // a missing or known-dead saved link into the player.
@@ -642,35 +643,35 @@ private fun DetailScreenFull(
                                             } else onPlay(t.second, t.first, resume.pos)
                                         }
                                     }
-                                    HeroButton("Start over", AIcon.Rewind, false, Modifier, bh) { playUrl?.let { onPlay(it, item.title + (if (item.kind == Kind.SERIES) " S" + season + "E" + (eps.firstOrNull()?.num ?: 1) else ""), 0L) } }
+                                    DetailHeroButton("Start over", AIcon.Rewind, false, Modifier, bh) { playUrl?.let { onPlay(it, item.title + (if (item.kind == Kind.SERIES) " S" + season + "E" + (eps.firstOrNull()?.num ?: 1) else ""), 0L) } }
                                 } else {
                                     // Watched movie: "Play again" instead of "Play"
                                     val seenMovie = item.kind == Kind.MOVIE && progress[ResumeLogic.key(0, 0)]?.done == true
-                                    HeroButton(if (seenMovie) "Play again" else "Play", if (seenMovie) AIcon.Rewind else AIcon.Play, true, Modifier.focusRequester(playFocus), bh) {
+                                    DetailHeroButton(if (seenMovie) "Play again" else "Play", if (seenMovie) AIcon.Rewind else AIcon.Play, true, Modifier.focusRequester(playFocus), bh) {
                                         // Playlist link known as broken (or a Stremio-only title): offer the addon streams instead
-                                        if ((playUrl.isNullOrBlank() || DeadLinks.isDead(playUrl)) && Stremio.addons.isNotEmpty()) { stremioAuto = true; showStremio = true; return@HeroButton }
+                                        if ((playUrl.isNullOrBlank() || DeadLinks.isDead(playUrl)) && Stremio.addons.isNotEmpty()) { stremioAuto = true; showStremio = true; return@DetailHeroButton }
                                         playUrl?.let { onPlay(it, item.title + (if (item.kind == Kind.SERIES) " S" + season + "E" + (eps.firstOrNull()?.num ?: 1) else ""), 0L) }
                                     }
                                 }
                                 // Fof TV: one calm row – Play, My List, Trailer, More. Everything used rarely is in "More"
                                 val inList = Library.isWatch(item.id)
-                                HeroButton(if (inList) "In My List" else "My List", if (inList) AIcon.Check else AIcon.Plus, false, Modifier, bh) { Library.toggleWatch(ctx, item.id) }
+                                DetailHeroButton(if (inList) "In My List" else "My List", if (inList) AIcon.Check else AIcon.Plus, false, Modifier, bh) { Library.toggleWatch(ctx, item.id) }
                                 // Netflix: Rate (cycles Like → Not for me → not rated) and the trailer right in the main row
                                 var rated by remember(item.id) { mutableIntStateOf(Taste.rating(ctx, item.id)) }
-                                HeroButton(when (rated) { 1 -> "Liked"; -1 -> "Not for me"; else -> "Rate" }, if (rated == 1) AIcon.HeartFilled else AIcon.Heart, false, Modifier, bh) {
+                                DetailHeroButton(when (rated) { 1 -> "Liked"; -1 -> "Not for me"; else -> "Rate" }, if (rated == 1) AIcon.HeartFilled else AIcon.Heart, false, Modifier, bh) {
                                     rated = when (rated) { 0 -> 1; 1 -> -1; else -> 0 }
                                     Taste.rate(ctx, item.id, rated)
                                 }
-                                if (meta?.trailerKey != null) HeroButton("Trailer", AIcon.Play, false, Modifier, bh) { openTrailer(ctx, meta?.trailerKey, item.title) }
+                                if (meta?.trailerKey != null) DetailHeroButton("Trailer", AIcon.Play, false, Modifier, bh) { openTrailer(ctx, meta?.trailerKey, item.title) }
                                 // Keep addon sources one remote click away for every movie/TV title,
                                 // even if a provider stream already exists.
                                 if (item.kind != Kind.LIVE && Stremio.addons.any { it.streams }) {
-                                    HeroButton("Sources", AIcon.Globe, false, Modifier, bh) {
+                                    DetailHeroButton("Sources", AIcon.Globe, false, Modifier, bh) {
                                         stremioAuto = false; showStremio = true
                                     }
                                 }
-                                if (item.kind == Kind.SERIES && item.id.startsWith("stremio:")) HeroButton(if (busy247) "Starting …" else "24/7", AIcon.Live, false, Modifier, bh) { if (!busy247) show247 = true }
-                                HeroButton("More", AIcon.Gear, false, Modifier, bh) { showMore = true }
+                                if (item.kind == Kind.SERIES && item.id.startsWith("stremio:")) DetailHeroButton(if (busy247) "Starting …" else "24/7", AIcon.Live, false, Modifier, bh) { if (!busy247) show247 = true }
+                                DetailHeroButton("More", AIcon.Gear, false, Modifier, bh) { showMore = true }
                             }
                             if (showStremio) {
                                 val rs = resumeSE?.takeIf { it.first == season }

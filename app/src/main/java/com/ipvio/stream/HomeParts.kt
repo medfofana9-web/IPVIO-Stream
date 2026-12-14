@@ -1345,3 +1345,25 @@ fun WebTop10Tile(item: Item, rank: Int, modifier: Modifier = Modifier, onClick: 
         }
     }
 }
+
+
+/** Title page buttons: the website's pills in the web look, the slanted plates otherwise. */
+@Composable
+fun DetailHeroButton(text: String, icon: AIcon, primary: Boolean, modifier: Modifier = Modifier, h: Int = 50, onClick: () -> Unit) {
+    if (LmLook.ON) WebPill(text, icon, primary, modifier, h, onClick) else HeroButton(text, icon, primary, modifier, h, onClick)
+}
+
+/** Title page meta of the website (.lmd .meta and .dgen): "★ 7.4 · 2026 · 109 min", then up to three genres. */
+@Composable
+fun WebDetailMeta(item: Item, m: Meta?, seasons: Int) {
+    val parts = ArrayList<String>()
+    m?.rating?.takeIf { it > 0.0 }?.let { parts.add("★ " + String.format(java.util.Locale.US, "%.1f", it)) }
+    (m?.year ?: item.year?.toString())?.take(4)?.let { parts.add(it) }
+    if (item.kind == Kind.SERIES) { if (seasons > 0) parts.add("$seasons " + Lang.tr(if (seasons == 1) "Season" else "Seasons")) }
+    else m?.runtime?.takeIf { it > 0 }?.let { parts.add(if (it >= 60) "${it / 60}h ${it % 60}min" else "$it min") }
+    Column(verticalArrangement = Arrangement.spacedBy(dpx(6))) {
+        if (parts.isNotEmpty()) Text(raw = true, text = parts.joinToString("  ·  "), color = Color.White, fontSize = spx(17), fontWeight = FontWeight.SemiBold, maxLines = 1)
+        val g = m?.genres?.take(3).orEmpty()
+        if (g.isNotEmpty()) Text(raw = true, text = g.joinToString("  ·  "), color = Color(0x9EFFFFFF), fontSize = spx(15), fontWeight = FontWeight.SemiBold, maxLines = 1)
+    }
+}
