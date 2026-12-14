@@ -291,6 +291,16 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/**
+ * Home, Movies and TV Shows (Med, 13 Dec 2026 onn video: "going up and down can be even smoother"): the rows just below
+ * and above the screen are built ahead of time, so a row is ready before Down slides it in instead of being built in
+ * the frame it appears (that was the small hitch on every Down press).
+ */
+@OptIn(ExperimentalFoundationApi::class)
+@androidx.compose.runtime.Composable
+fun tabListState(): androidx.compose.foundation.lazy.LazyListState =
+    rememberLazyListState(cacheWindow = androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(ahead = 420.dp, behind = 220.dp))
+
 @OptIn(ExperimentalFoundationApi::class)
 val SmoothSpec = object : BringIntoViewSpec {
     // Spring (no restart from standstill per press): lists, details, search and menus move evenly under quick presses
@@ -389,7 +399,7 @@ private fun AppContent() {
     var tab by remember { mutableStateOf(SettingsLogic.resolveStartTab(General.startTab, AppSettings.menuOrder.toList(), AppSettings.menuHidden.toList())) }
     val gridState = remember(browse) { LazyGridState() }
     val states = listOf(
-        rememberLazyListState(), rememberLazyListState(), rememberLazyListState(),
+        tabListState(), tabListState(), tabListState(),
         rememberLazyListState(), rememberLazyListState(), rememberLazyListState(), rememberLazyListState(),
         rememberLazyListState(), rememberLazyListState(), rememberLazyListState(), rememberLazyListState(), rememberLazyListState()
     )
