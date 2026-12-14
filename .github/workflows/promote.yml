@@ -31,7 +31,7 @@ jobs:
         run: |
           set -euo pipefail
           MIN=86400; [ "$NOW" = "true" ] && MIN=0
-          TAG=$(gh api "repos/${{ github.repository }}/releases?per_page=20" --jq "[.[] | select(.prerelease and (.draft|not)) | select((now - (.published_at|fromdateiso8601)) >= $MIN)] | sort_by(.published_at) | last | .tag_name // empty")
+          TAG=$(gh api "repos/${{ github.repository }}/releases?per_page=100" --jq "[.[] | select(.prerelease and (.draft|not)) | select((now - (.published_at|fromdateiso8601)) >= $MIN)] | sort_by(.published_at) | last | .tag_name // empty")
           if [ -z "$TAG" ]; then echo "Nothing to promote"; exit 0; fi
           LATEST=$(gh api "repos/${{ github.repository }}/releases/latest" --jq .published_at 2>/dev/null || echo "")
           # Keep device-test releases on the owner's Early channel until explicitly approved.
