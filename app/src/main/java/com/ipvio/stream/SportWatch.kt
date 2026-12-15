@@ -146,6 +146,16 @@ object SportWatch {
         val live = SportFresh.apply(live0)
         eventChannels(live)
         val sig = sigOf(live)
+        prepare(live, sig)
+    }
+
+    private val prepLock = Any()
+    /**
+     * Builds the lookups once per list. Home's live row, the game plan, the hub and an OK press all ask right after the
+     * start; without the lock each built the same index at the same time on a slow TV, and every finished copy bumped
+     * [prepVersion], so all games were matched again (#140, #298: 4-10 s until a channel was picked).
+     */
+    private fun prepare(live: List<Item>, sig: Int) = synchronized(prepLock) {
         if (prep?.sig != sig) build(live, sig)?.let { prep = it; prepVersion++ }
     }
 
@@ -187,7 +197,7 @@ object SportWatch {
         synchronized(this) {
             if (building != sig) {
                 building = sig
-                worker.execute { build(live, sig)?.let { prep = it; prepVersion++ } }
+                worker.execute { prepare(live, sig) }
             }
         }
         return null

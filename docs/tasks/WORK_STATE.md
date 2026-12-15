@@ -1,5 +1,17 @@
 # Work state
 
+## 15 Dec 2026 – daily auto-report run
+- Carries the unreleased fixes of 14 Dec below (#218, #216, #231/#288); #285 is merged, so the playback test can pass again.
+- #298/#140 (pick 4-10 s after a cold start): `SportWatch.prewarm` had no lock. Home's live row, `SportPlan`, the hub and the
+  OK press each built the same index in parallel, and every copy bumped `prepVersion` (all games matched again). Now
+  `prepare` builds once per list (`SportWatchPrewarmTest`). Medium; issues stay open.
+- #290-#292 (Fire TV, one 7 s stall on the screensaver): the update dialog opened over the screensaver; now held back while
+  `Ambient.on` (not during a download). Medium.
+- #286: Home's slideshow loop kept changing pictures under the screensaver; paused while `Ambient.on`. Medium-low.
+- #119: `promote.yml` ran the gate on 1.3.401 although 1.3.416 was already on every TV; the age check now comes first. High.
+- Player idle-draw (#152, #287, #294, #296): still no code location.
+- Ran: tools/check_compose_state.py. No kotlinc here; CI compiles and tests. Not run: any TV.
+
 ## 14 Dec 2026 – daily auto-report run
 - #218 (1.3.361, onn + Fire TV): `PlaylistLoadingOverlay` read `breathe`/`sweep` in composition, rebuilding the whole
   loading screen each frame (58-60 fps, 26-48 % main thread, `I18nCore.lookup` in samples). Now read in `graphicsLayer`

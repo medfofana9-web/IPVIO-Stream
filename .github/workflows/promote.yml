@@ -34,6 +34,10 @@ jobs:
           TAG=$(gh api "repos/${{ github.repository }}/releases?per_page=100" --jq "[.[] | select(.prerelease and (.draft|not)) | select((now - (.published_at|fromdateiso8601)) >= $MIN)] | sort_by(.published_at) | last | .tag_name // empty")
           if [ -z "$TAG" ]; then echo "Nothing to promote"; exit 0; fi
           LATEST=$(gh api "repos/${{ github.repository }}/releases/latest" --jq .published_at 2>/dev/null || echo "")
+          # A build older than the one every TV already has is never promoted, so it is not checked (and not reported as
+          # "promotion held") either: 1.3.401 was reported as held after 1.3.416 had gone out (#119)
+          PUB=$(gh api "repos/${{ github.repository }}/releases/tags/$TAG" --jq .published_at)
+          if [ -n "$LATEST" ] && [ "$PUB" \< "$LATEST" ]; then echo "$TAG is older than the latest release"; exit 0; fi
           # Keep device-test releases on the owner's Early channel until explicitly approved.
           # The existing 24-hour promotion remains unchanged for ordinary releases.
           # Manual promotion ("now" dispatch) is still available after device validation.
@@ -47,8 +51,6 @@ jobs:
           # Playback scenarios passed on this commit and no new crash/freeze/stream problem from the early channel
           # (.github/scripts/promote_gate.py). A hand promotion ("now") skips only the 24-hour wait, not this gate.
           if ! python3 .github/scripts/promote_gate.py "$TAG"; then echo "$TAG held on the early channel"; exit 0; fi
-          PUB=$(gh api "repos/${{ github.repository }}/releases/tags/$TAG" --jq .published_at)
-          if [ -n "$LATEST" ] && [ "$PUB" \< "$LATEST" ]; then echo "$TAG is older than the latest release"; exit 0; fi
           # Verify the exact installer before exposing this release to the stable Downloader link.
           # This is an integrity/identity gate, not a substitute for physical Fire TV / onn testing.
           RELEASE=$(gh api "repos/$GITHUB_REPOSITORY/releases/tags/$TAG")

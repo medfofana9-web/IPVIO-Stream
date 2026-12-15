@@ -41,9 +41,13 @@ fun UpdatePromptHost() {
     val focus = remember { FocusRequester() }
     val current = remember(ctx) { AppUpdate.currentName(ctx) }
     val notes = remember(upd) { upd.notes.replace(Regex("""\s*\(#\d+\)(?=\s*(?:·|$))"""), "").trim() }
-    LaunchedEffect(upd, busy, handedOff) {
-        if (!busy) { delay(100); runCatching { focus.requestFocus() } }
+    // Not over the screensaver (#290, #291, #292): the dialog is a window of its own, so it was built and drawn on top of
+    // the idle artwork. It shows when a key ends the screensaver; a running download keeps its progress on screen.
+    val hidden = Ambient.on && !busy
+    LaunchedEffect(upd, busy, handedOff, hidden) {
+        if (!busy && !hidden) { delay(100); runCatching { focus.requestFocus() } }
     }
+    if (hidden) return
 
     Dialog(
         onDismissRequest = { if (!busy) AppUpdate.dismissedFor = upd.name },

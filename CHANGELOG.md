@@ -1,7 +1,10 @@
 # Changelog
 
-## Unreleased – TV reports of 11-13 Dec
+## Unreleased – TV reports of 11-15 Dec
 
+- Live games right after starting the app: the sports channel index is built once instead of several times at the same moment, so the channel is found sooner (#140, #298).
+- The update message waits until the screensaver ends instead of opening on top of it (#290, #291, #292), and Home's big picture stops changing underneath the screensaver (#286).
+- Release gate: a build older than the one every TV has is no longer reported as "promotion held" (#119).
 - Playlist loading screen: the breathing logo and the gliding line animate in the drawing step only, so the screen no longer rebuilds and re-translates every text 60 times a second while a playlist loads (#218). Looks the same.
 - Watch party: when the server says our channel is no longer joined ("unmatched topic"), the TV joins again at once instead of waiting 15 s for the watchdog (#216).
 - Slow-screen reports no longer send an empty "busy code" sample when the main thread was idle (#231, #260, #261).
