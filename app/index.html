@@ -33,8 +33,11 @@
   }
   function start(base, css, js) {
     var left = css.length, shown = false;
+    // All scripts download at once while the styles load (they used to come one after another); they still run in order
+    js.forEach(function (f) { var p = document.createElement('link'); p.rel = 'preload'; p.as = 'script'; p.href = base + f; document.head.appendChild(p); });
     function run() { if (shown) return; shown = true;
-      (function next() { var f = js.shift(); if (!f) { document.body.style.visibility = 'visible'; return; } var e = document.createElement('script'); e.src = base + f; e.onload = next; e.onerror = next; document.body.appendChild(e); })();
+      var n = js.length; if (!n) { document.body.style.visibility = 'visible'; return; }
+      js.forEach(function (f) { var e = document.createElement('script'); e.src = base + f; e.async = false; e.onload = e.onerror = function () { if (--n <= 0) document.body.style.visibility = 'visible'; }; document.body.appendChild(e); });
     }
     // Scripts start once the styles are in, so the first screen never shows unstyled
     css.forEach(function (f) { var l = document.createElement('link'); l.rel = 'stylesheet'; l.href = base + f; l.onload = l.onerror = function () { if (--left <= 0) run(); }; document.head.appendChild(l); });
