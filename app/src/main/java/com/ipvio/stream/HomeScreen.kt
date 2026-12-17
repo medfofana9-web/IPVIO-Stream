@@ -1221,7 +1221,8 @@ private fun Hero(
     // color glowing softly behind it (one ambient light, no full-bleed picture under the header).
     // Same as the Mac app: a rounded card 18 from the top and 28 from the sides, no glow behind it
     val cardTop = dpx(18)
-    Box(Modifier.fillMaxWidth().height(heroH + dpx(40)).background(Bg).clipToBounds().onFocusChanged { heroHasFocus = it.hasFocus; HeroFocus.has = it.hasFocus; if (it.hasFocus) Billboard.cardFocus = false }) {
+    // No background here: the cached layer below paints Bg over the whole area itself (it was filled twice per frame)
+    Box(Modifier.fillMaxWidth().height(heroH + dpx(40)).clipToBounds().onFocusChanged { heroHasFocus = it.hasFocus; HeroFocus.has = it.hasFocus; if (it.hasFocus) Billboard.cardFocus = false }) {
         // Performance (Fire TV / onn): glow, halo, picture and gradients are ONE cached layer – painted once per title,
         // then only composited. No shadow and no inner parallax (both forced a full repaint on every scroll frame).
         Box(Modifier.fillMaxSize().graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }) {

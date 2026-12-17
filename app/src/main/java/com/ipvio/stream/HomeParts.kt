@@ -2,7 +2,6 @@ package com.ipvio.stream
 
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.snapshotFlow
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
@@ -695,7 +694,8 @@ fun CardRow(
         visibleCards.groupingBy { it.id }.eachCount().filterValues { it > 1 }.keys
     }
     // Highlight sits in the first slot of the row (Fof TV, Netflix-style); the row slides under it
-    var cur by remember { mutableIntStateOf(-1) }
+    // Kept as a State and read only by the glide: reading it here rebuilt the whole row on every Left/Right press
+    val cur = remember { mutableIntStateOf(-1) }
     CenterGlide(state, cur)
     Column {
         RowTitle(title, linkReq, firstCard, raw = raw, upReq = upReq, leftReq = leftReq, rowState = state, onAll = onAll)
@@ -706,7 +706,7 @@ fun CardRow(
         val entry = rememberRowEntry(state)
         Box(Modifier.onFocusChanged { rowFocused = it.hasFocus }.rowEntryGroup(entry)) {
         // Sideways only CenterGlide moves the row (one glide per press); two scrollers at once made it jerky
-        CompositionLocalProvider(LocalRowFocus provides rowFocused, LocalRowId provides state, androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides NoBringSpec) {
+        CompositionLocalProvider(LocalRowFocus provides (!FofPrefs.cleanLook && rowFocused), LocalRowId provides state, androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides NoBringSpec) {
         LazyRow(
             // The card before the selected one must not peek out as a thin slice at the left edge (onn photo, 13 Dec 2026)
             Modifier.drawWithContent { clipRect(left = dpx(12).toPx()) { this@drawWithContent.drawContent() } },
@@ -731,7 +731,7 @@ fun CardRow(
                 val track = Modifier.onPreviewKeyEvent { ev ->
                     if (last && onAll != null && ev.type == KeyEventType.KeyDown && ev.key == Key.DirectionRight) runCatching { linkReq.requestFocus() }.getOrDefault(false)
                     else false
-                }.onFocusChanged { st -> if (st.hasFocus) { cur = i; LastFocus.row = state } }
+                }.onFocusChanged { st -> if (st.hasFocus) { cur.intValue = i; LastFocus.row = state } }
                 when {
                     it.kind == Kind.LIVE -> ChannelNowCard(it, track.width(g.chan).then(fr)) { onOpen(it) }
                     style == CARD_LAND -> LandscapeCard(it, track.width(g.land).restoreFocus(it.id).then(fr)) { onOpen(it) }
@@ -775,13 +775,13 @@ val NoBringSpec = object : androidx.compose.foundation.gestures.BringIntoViewSpe
  * every frame). Holding the key starts each glide from where the last one is, so the row flows evenly.
  */
 @Composable
-fun CenterGlide(state: LazyListState, cur: Int) {
+fun CenterGlide(state: LazyListState, cur: androidx.compose.runtime.IntState) {
     // Netflix-style: the selected card always sits in the first slot of the row. Every row keeps its card in the same
     // place, so Up/Down lands in the same column.
     // One follower for the row's whole life: each frame it covers a share of the remaining distance (time-based, so
     // it is the same at any frame rate). A new press only moves the target – the motion carries on instead of
     // restarting from standstill (restarting a tween on every press made held keys stutter and lag behind).
-    val target = rememberUpdatedState(cur)
+    val target = cur
     LaunchedEffect(state) {
         var stuckC = -1
         var stuckD = 0f
@@ -909,7 +909,9 @@ fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, 
     var posterIn by remember(item.id) { mutableStateOf(false) }
     val visual: @Composable (Modifier) -> Unit = { mod ->
     Box(
-        mod.graphicsLayer { scaleX = s; scaleY = s }.then(if (clean) Modifier else Modifier.focusGlow(f, shape)).clip(shape)
+        // Clean look: scale and rounded clip in one drawing layer (two layers per card on every frame before)
+        (if (clean) mod.graphicsLayer { scaleX = s; scaleY = s; this.shape = shape; clip = true }
+        else mod.graphicsLayer { scaleX = s; scaleY = s }.focusGlow(f, shape).clip(shape))
             // Clean look: a flat surface under the poster (the gradient was painted on every frame and then covered by the image)
             .then(if (clean && LmLook.ON && posterIn) Modifier else if (clean) Modifier.background(Surf2) else Modifier.background(remember(item, Surf2) { Brush.linearGradient(listOf(colorFor(item).copy(alpha = .75f), Surf2)) }))
             .border(if (clean && f) 3.dp else 1.dp, if (f) (if (clean) Color.White else Color(0x40FFFFFF)) else CardLine, shape)
@@ -951,7 +953,7 @@ fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, 
             modifier = Modifier.align(Alignment.TopEnd).background(LmRed, RoundedCornerShape(bottomStart = dpx(8))).padding(horizontal = dpx(9), vertical = dpx(4)))
         else if (item.id in Top10.ids && p < 0.5f) Top10Tag(Modifier.align(Alignment.TopEnd))
         val strip = when {
-            item.kind == Kind.SERIES && NewEpisodes.list.any { it.id == item.id } -> "New Episodes"
+            item.kind == Kind.SERIES && item.id in NewEpIds.value -> "New Episodes"
             (m?.year ?: item.year?.toString())?.take(4)?.toIntOrNull()?.let { it >= THIS_YEAR } == true -> "New"
             else -> null
         }
@@ -963,12 +965,14 @@ fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, 
                 modifier = Modifier.align(Alignment.BottomStart).padding(dpx(7)).background(Color(0xB8000000), RoundedCornerShape(dpx(4))).padding(horizontal = dpx(6), vertical = dpx(2)))
         }
         // Red progress line for anything started (Continue Watching look on every card)
-        val progress = WatchStore.entries.firstOrNull { it.itemId == item.id && !it.next && it.dur > 0L && it.pos > 0L }
-            ?.let { (it.pos.toFloat() / it.dur).coerceIn(0f, 1f) }
+        val progress = ProgressById.value[item.id]
         if (progress != null && progress in 0.01f..0.99f) {
-            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = dpx(10), vertical = dpx(8)).height(dpx(4)).clip(RoundedCornerShape(50)).background(Color(0x80FFFFFF))) {
-                Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(Color(0xFFE60023)))
-            }
+            // Track and fill drawn in one pass (the clip made an extra layer per card)
+            Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = dpx(10), vertical = dpx(8)).height(dpx(4)).drawBehind {
+                val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
+                drawRoundRect(Color(0x80FFFFFF), cornerRadius = r)
+                drawRoundRect(Color(0xFFE60023), size = size.copy(width = size.width * progress), cornerRadius = r)
+            })
         }
         // 17c: darkening as a simple surface on top (cheaper than transparency of the whole card)
         Box(Modifier.fillMaxSize().drawBehind { val d = 1f - dimA; if (d > 0.01f) drawRect(Color.Black.copy(alpha = d)) })
@@ -1202,6 +1206,17 @@ private fun SpotChip(text: String, icon: AIcon, primary: Boolean) {
     }
 }
 
+/**
+ * Watch progress per title and the titles with new episodes, worked out once per change of the lists. Every card used
+ * to search both lists while it was built, so a glide through a row (and every progress save) paid it per card.
+ */
+internal val ProgressById = androidx.compose.runtime.derivedStateOf {
+    val m = HashMap<String, Float>()
+    for (e in WatchStore.entries) if (!e.next && e.dur > 0L && e.pos > 0L && e.itemId !in m) m[e.itemId] = (e.pos.toFloat() / e.dur).coerceIn(0f, 1f)
+    m
+}
+internal val NewEpIds = androidx.compose.runtime.derivedStateOf { NewEpisodes.list.mapTo(HashSet()) { it.id } }
+
 /** Current year, read once (not per card and frame). */
 val THIS_YEAR: Int = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
 
@@ -1212,7 +1227,7 @@ object Top10 { var ids by mutableStateOf<Set<String>>(emptySet()) }
 @Composable
 fun Top10Tag(modifier: Modifier = Modifier) {
     Column(
-        modifier.width(dpx(30)).clip(RoundedCornerShape(bottomStart = dpx(4))).background(Color(0xFFE60023)).padding(vertical = dpx(3)),
+        modifier.width(dpx(30)).background(Color(0xFFE60023), RoundedCornerShape(bottomStart = dpx(4))).padding(vertical = dpx(3)),
         horizontalAlignment = Alignment.CenterHorizontally
     ) {
         Text(raw = true, text = "TOP", color = Color.White, fontSize = spx(8), lineHeight = spx(9), fontWeight = FontWeight.Black, maxLines = 1)
@@ -1224,7 +1239,7 @@ fun Top10Tag(modifier: Modifier = Modifier) {
 @Composable
 fun RedStrip(text: String, modifier: Modifier = Modifier) {
     Text(raw = true, text = text, color = Color.White, fontSize = spx(12), fontWeight = FontWeight.Bold, maxLines = 1,
-        modifier = modifier.clip(RoundedCornerShape(topStart = dpx(4), topEnd = dpx(4))).background(Color(0xFFE60023))
+        modifier = modifier.background(Color(0xFFE60023), RoundedCornerShape(topStart = dpx(4), topEnd = dpx(4)))
             .padding(horizontal = dpx(9), vertical = dpx(3)))
 }
 
