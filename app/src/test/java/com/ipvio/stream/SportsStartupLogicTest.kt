@@ -45,4 +45,24 @@ class SportsStartupLogicTest {
         assertFalse(LiveDeadLogic.dead(noData = true, online = true, sports = true))
         assertTrue(LiveDeadLogic.ALT_MS < LiveDeadLogic.DEAD_MS && LiveDeadLogic.DEAD_MS <= 8_000L)
     }
+
+    @Test fun hangingFeedIsLeftEarlyOnlyWithAWorkingBackup() {
+        assertTrue(SportsStartupLogic.EARLY_MS < SportsStartupLogic.NO_DATA_MS)
+        assertTrue(SportsStartupLogic.earlyNoData(0L, 4_000L))
+        assertFalse(SportsStartupLogic.earlyNoData(0L, 40_000L))
+        assertTrue(SportsStartupLogic.leaveEarly(hanging = true, backupAnswered = true, readyOnce = false, online = true))
+        assertFalse(SportsStartupLogic.leaveEarly(hanging = true, backupAnswered = false, readyOnce = false, online = true))
+        assertFalse(SportsStartupLogic.leaveEarly(hanging = false, backupAnswered = true, readyOnce = false, online = true))
+        assertFalse(SportsStartupLogic.leaveEarly(hanging = true, backupAnswered = true, readyOnce = true, online = true))
+        assertFalse(SportsStartupLogic.leaveEarly(hanging = true, backupAnswered = true, readyOnce = false, online = false))
+    }
+
+    @Test fun onlyPlainStreamsAreProbed() {
+        assertTrue(FeedProbe.mayProbe("http://host:8080/live/u/p/123.ts"))
+        assertTrue(FeedProbe.mayProbe("https://host/live/u/p/123"))
+        assertFalse(FeedProbe.mayProbe("http://host/live/u/p/123.m3u8"))
+        assertFalse(FeedProbe.mayProbe("https://cdn/x/index.m3u8?token=1"))
+        assertFalse(FeedProbe.mayProbe("addonlive:abc"))
+        assertFalse(FeedProbe.mayProbe("magnet:?xt=urn"))
+    }
 }

@@ -99,6 +99,17 @@ object ConnGuard {
      * this device stopped one of its own for it, so the count stays). */
     fun changed(replacing: Boolean = false) { if (!replacing) startedSince++ }
 
+    /**
+     * True when a recent provider answer leaves room for one short extra connection on top of everything running now
+     * (the same "two free" rule as [blockedBy]): used to ask a backup feed for its first bytes without ever taking the
+     * family's last stream. Unknown providers and old answers: false.
+     */
+    fun spare(url: String): Boolean {
+        if (acctOf(url) == null) return false
+        val l = last ?: return false
+        return ConnLogic.clearlyFree(l.second.active + startedSince, l.second.max, 0, System.currentTimeMillis() - l.first)
+    }
+
     /** "Try again" after the limit dialog: the next check asks the provider. */
     fun invalidate() { last = null; startedSince = 0 }
 }

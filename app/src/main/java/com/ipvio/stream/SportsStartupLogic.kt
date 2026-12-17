@@ -13,6 +13,22 @@ internal object SportsStartupLogic {
     const val NO_DATA_MS = 2_500L
 
     /**
+     * Early check (17 Dec 2026, TV reports #303/#305/#307: 2.5-5 s lost on a first feed that never started): a feed that
+     * has sent under [EARLY_BYTES] after [EARLY_MS] is left at once when the next feed of the game already answered a
+     * short probe in that time. Without a working backup the [NO_DATA_MS] rule applies as before.
+     */
+    const val EARLY_MS = 1_200L
+    const val EARLY_BYTES = 16L * 1024
+    /** A probe counts as answered with this much of the stream within [EARLY_MS]. */
+    const val PROBE_BYTES = 32L * 1024
+
+    fun earlyNoData(bytesAtOpen: Long, bytesNow: Long): Boolean = bytesNow - bytesAtOpen < EARLY_BYTES
+
+    /** Leave the first feed early only when it is hanging and the backup answered. */
+    fun leaveEarly(hanging: Boolean, backupAnswered: Boolean, readyOnce: Boolean, online: Boolean): Boolean =
+        hanging && backupAnswered && !readyOnce && online
+
+    /**
      * Less than this since the feed was opened counts as no data: response headers, a playlist or a placeholder, not
      * video. Counting a single byte as "data" let a dead feed that sent a few bytes keep its full 4.5-7.5 s (#62: 6.9 s).
      * A working live feed sends far more in 2.5 s (1 Mbit/s is about 300 KiB).

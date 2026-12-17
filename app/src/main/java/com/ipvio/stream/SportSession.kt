@@ -221,17 +221,33 @@ object SportSession {
         failed.add(chId)
         // Only feeds of this same game are ever tried (never another game), and only a few in a row
         if ((autoTries[k] ?: 0) >= MAX_AUTO) return null
+        val n = pickAfter(k, chId)
+        if (n == null) return null
+        autoTries[k] = (autoTries[k] ?: 0) + 1
+        pick[k] = n
+        return n
+    }
+
+    /** The feed [next] would try after [chId], without marking anything (for a probe while [chId] is still opening). */
+    fun peekNext(chId: String): Item? {
+        val k = gameOfCh[chId] ?: return null
+        if ((autoTries[k] ?: 0) >= MAX_AUTO) return null
+        return pickAfter(k, chId)
+    }
+
+    /** First usable feed of game [k] other than [chId] (same order and checks as always), or null. No side effects. */
+    private fun pickAfter(k: String, chId: String): Item? {
         val failedUrl = cands[k]?.firstOrNull { it.id == chId }?.url
         val g = SportFeed.latest[k] ?: return null
         if (g.state != 1) return null
         val health = SportHealth.snapshot(app)
         val now = System.currentTimeMillis()
         // Preserve the matcher's order within each tier, even for late arrivals.
-        val n = cands[k]?.sortedBy { ch ->
+        return cands[k]?.sortedBy { ch ->
             val cooling = health[SportHealth.key(g.league, ch.id)]?.cooling(now) == true
             (if (ch.id.startsWith("addonlive:")) 2 else 0) + (if (cooling) 1 else 0)
         }?.firstOrNull { ch ->
-            if (ch.id in failed || ch.url == failedUrl || DeadLinks.isDead(ch.url)) false
+            if (ch.id in failed || ch.id == chId || ch.url == failedUrl || DeadLinks.isDead(ch.url)) false
             else {
                 val fresh = SportFresh.apply(listOf(ch)).firstOrNull() ?: ch
                 val guide = runCatching { SportGuard.entryAt(Xmltv.forChannel(fresh.tvgId), System.currentTimeMillis() / 1000) }.getOrNull()
@@ -244,10 +260,6 @@ object SportSession {
                         guide != null && (SportWatch.showMatches(g, guide.title) || SportWatch.showMatches(g, guide.desc)))
             }
         }
-        if (n == null) return null
-        autoTries[k] = (autoTries[k] ?: 0) + 1
-        pick[k] = n
-        return n
     }
 }
 

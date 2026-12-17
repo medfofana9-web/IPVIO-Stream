@@ -11,6 +11,8 @@
   platform is extremely smooth". Branch claude/smooth-rows: LocalRowFocus only outside clean look, CenterGlide reads cur
   as IntState, one graphicsLayer with shape+clip per clean card, badge clips removed, ProgressById/NewEpIds derived once,
   hero double Bg fill removed, web TV-mode Left/Right fast path. Checks: tools/check_compose_state.py pass, node --check.
+- Smooth rows merged (PR #311; TV speed test: Home median 109 -> 36 ms, slow 60 -> 25 %). Med said merge both:
+  faster show starts (PR #312: FeedProbe, ConnGuard.spare, SportSession.peekNext, early switch at 1.2 s; playback test passed).
 
 ## 15 Dec 2026 – daily auto-report run
 - Carries the unreleased fixes of 14 Dec below (#218, #216, #231/#288); #285 is merged, so the playback test can pass again.
