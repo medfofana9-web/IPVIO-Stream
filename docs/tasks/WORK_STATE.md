@@ -6,8 +6,13 @@
 - Web speed (no look change): fonts to WOFF2 (this branch); gh-pages loader downloads scripts in parallel (PR on gh-pages).
   Loader tested in Med's Chrome with cache-busted files: sign-in card ready in 94-119 ms vs 255-504 ms before.
 - Polish previews sent (Home Option A centered cleaned up, Option B left-aligned title and quiet rank numbers, B recommended);
-  waiting for Med's pick. Med approved faster show starts: branch claude/faster-starts (FeedProbe, ConnGuard.spare,
-  SportSession.peekNext, early switch at 1.2 s). Smooth rows: branch claude/smooth-rows (PR #311).
+  waiting for Med's pick. Faster feed failover touches the player core and waits for Med's OK.
+- 17 Dec, Med: "Go ahead" (fonts PR #309 and loader PR #310 merged), and "make sure scrolling and moving through the
+  platform is extremely smooth". Branch claude/smooth-rows: LocalRowFocus only outside clean look, CenterGlide reads cur
+  as IntState, one graphicsLayer with shape+clip per clean card, badge clips removed, ProgressById/NewEpIds derived once,
+  hero double Bg fill removed, web TV-mode Left/Right fast path. Checks: tools/check_compose_state.py pass, node --check.
+- Smooth rows merged (PR #311; TV speed test: Home median 109 -> 36 ms, slow 60 -> 25 %). Med said merge both:
+  faster show starts (PR #312: FeedProbe, ConnGuard.spare, SportSession.peekNext, early switch at 1.2 s; playback test passed).
 
 ## 15 Dec 2026 – daily auto-report run
 - Carries the unreleased fixes of 14 Dec below (#218, #216, #231/#288); #285 is merged, so the playback test can pass again.

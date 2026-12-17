@@ -6,6 +6,12 @@
   the shared login has at least two streams free, so the family stream limit is never touched. Without a working backup
   the old 2.5 s and 4.5 s rules apply unchanged.
 
+## Unreleased – Smoother rows of cards
+
+- TV: Up/Down no longer rebuilds every card in the row you leave and the row you enter (the row-focus dimming only exists outside the clean look), and Left/Right no longer rebuilds the whole row. Looks the same.
+- TV: each card in the clean look is one drawing layer instead of two; the Top 10 tag, red strip and progress line draw without their own layers; watch progress and new episodes are looked up once per change instead of per card. Home's big picture no longer fills its area black twice per frame. Looks the same.
+- Guest screens on the TV (web view): Left/Right inside a row moves to the next card without measuring every element on the page. Looks the same.
+
 ## Unreleased – Faster foftv.com, Mac and iPhone start
 
 - The Inter fonts ship as WOFF2 (about 455 KB for all five weights instead of 1.7 MB), with the old files kept as a fallback. Looks the same.
