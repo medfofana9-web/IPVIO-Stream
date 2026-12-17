@@ -4110,6 +4110,16 @@ if (TVMODE) {
     .filter(e => { const top = document.querySelector('.sheet-bg:last-of-type'); return !top || top.contains(e); });
   const centre = r => [r.left + r.width / 2, r.top + r.height / 2];
   function move(dir) {
+    // Left/Right inside a row: the next card is the neighbour. Measuring every element on the page on each press forced
+    // layout of off-screen rows too (and undid their content-visibility); the full search stays for everything else.
+    const ac = document.activeElement, tr = ac && ac.parentElement && ac.parentElement.classList.contains('track') ? ac.parentElement : null;
+    if (tr && (dir === 'ArrowRight' || dir === 'ArrowLeft') && !document.querySelector('.sheet-bg')) {
+      const n = dir === 'ArrowRight' ? ac.nextElementSibling : ac.previousElementSibling;
+      if (n && n.matches('.card, .spc, .src, .lrow, button, a[href], [tabindex="0"]')) {
+        if (!n.hasAttribute('tabindex')) n.setAttribute('tabindex', '0');
+        n.focus({ preventScroll: true }); n.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); return;
+      }
+    }
     const all = focusables(); if (!all.length) return;
     const cur = document.activeElement && all.includes(document.activeElement) ? document.activeElement : null;
     if (!cur) { const f = all.find(e => e.classList.contains('on')) || all[0]; if (!f.hasAttribute('tabindex')) f.setAttribute('tabindex', '0'); f.focus(); return; }
