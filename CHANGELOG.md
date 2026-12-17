@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased – Home Option B (calmer hero, quiet Top 10)
+- TV Home's big picture: title, details and description sit at the left over a soft dark shade, with Play, My List and a
+  round details button. The side cards on the right are gone. The description ends on a whole sentence where it can, and the
+  line under the title reads like "2026 · Documentary · 2 h 55 min · ★ 7.9".
+- Top 10 row: big quiet outlined rank numbers next to plain posters, with no badges or chips on the posters.
+
 ## Unreleased – Faster sports starts
 - A sports feed that hangs is left after about 1.2 s instead of 2.5-5 s, when the next feed of the game already answered a
   short check meanwhile (TV reports #303, #305, #307). The check reads only a few KB, skips playlist links, and runs only when

@@ -84,6 +84,8 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -738,10 +740,11 @@ fun CardRow(
                     style == CARD_SPOT -> SpotlightCard(it, track.width(g.land * 1.45f).restoreFocus(it.id).then(fr)) { onOpen(it) }
                     // TryBox-style Top 10: a huge outlined rank number with the cover tucked against it
                     // Website "Top 10 on FOF" (look.css .lmr): number, small cover, title and year · rating in one calm tile
-                    style == CARD_TOP10 && i < 10 && LmLook.ON -> RowPosterCard(it, g.poster, track.restoreFocus(it.id).then(fr), overlay0 = 3, expand = true, rank = i + 1) { onOpen(it) }
+                    // Option B (Med, 17 Dec 2026): a quiet outlined rank number with the plain cover tucked against it
+                    // (no FILM / SERIES chip, no red rank badge)
                     style == CARD_TOP10 && i < 10 -> Row(verticalAlignment = Alignment.Bottom) {
                         Top10Number(i + 1)
-                        RowPosterCard(it, g.poster, track.restoreFocus(it.id).then(fr).offset(x = -dpx(34)), overlay0 = 0, expand = true) { onOpen(it) }
+                        RowPosterCard(it, g.poster, track.restoreFocus(it.id).then(fr).offset(x = -dpx(34)), overlay0 = 0, expand = true, plain = true) { onOpen(it) }
                     }
                     // 17c: on the home screen no preview expands (the info is already shown large at the top)
                     // Netflix: resting on a card opens it into a wide scene preview (title, match, year, genres)
@@ -844,7 +847,7 @@ fun CenterFollow(state: LazyListState, cur: Int) {
  */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, aspect: Float = 1.5f, expand: Boolean = true, rank: Int = 0, onClick: () -> Unit) {
+fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, aspect: Float = 1.5f, expand: Boolean = true, rank: Int = 0, plain: Boolean = false, onClick: () -> Unit) {
     val ctx = LocalContext.current
     val lowRam = remember(ctx) { Mem.tier(ctx) == 0 }
     // Clean look (Nuvio style): calm focus (small scale, white frame), no dimming, no preview; title and year under the poster
@@ -949,7 +952,8 @@ fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, 
         if (item.kind != Kind.SERIES && DeadLinks.isDead(item.url)) AppIcon(AIcon.Warning, DS.Gold, Modifier.align(Alignment.TopStart).padding(dpx(8)), dpx(18))
         // Netflix-style badges: TOP 10 corner tag, red "New Episodes" / "Recently Added" strip at the bottom
         // Top 10 row: the rank in a red corner badge on a normal poster (same size as every other tile, Med 13 Dec 2026)
-        if (rank > 0 && p < 0.5f) Text(raw = true, text = "#$rank", color = Color.White, fontSize = spx(15), fontWeight = FontWeight.Black, maxLines = 1,
+        if (plain) Unit
+        else if (rank > 0 && p < 0.5f) Text(raw = true, text = "#$rank", color = Color.White, fontSize = spx(15), fontWeight = FontWeight.Black, maxLines = 1,
             modifier = Modifier.align(Alignment.TopEnd).background(LmRed, RoundedCornerShape(bottomStart = dpx(8))).padding(horizontal = dpx(9), vertical = dpx(4)))
         else if (item.id in Top10.ids && p < 0.5f) Top10Tag(Modifier.align(Alignment.TopEnd))
         val strip = when {
@@ -957,8 +961,8 @@ fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, 
             (m?.year ?: item.year?.toString())?.take(4)?.toIntOrNull()?.let { it >= THIS_YEAR } == true -> "New"
             else -> null
         }
-        if (strip != null && p < 0.5f) RedStrip(strip, Modifier.align(Alignment.BottomCenter))
-        if (clean && LmLook.ON && (item.kind == Kind.MOVIE || item.kind == Kind.SERIES)) {
+        if (strip != null && p < 0.5f && !plain) RedStrip(strip, Modifier.align(Alignment.BottomCenter))
+        if (clean && LmLook.ON && !plain && (item.kind == Kind.MOVIE || item.kind == Kind.SERIES)) {
             LmChip(if (item.kind == Kind.SERIES) "SERIES" else "FILM", Modifier.align(Alignment.TopStart).padding(dpx(7)))
             val r = m?.rating?.takeIf { it > 0.0 }
             if (r != null && strip == null) Text(raw = true, text = "★ " + String.format(java.util.Locale.US, "%.1f", r), color = Color(0xFFF5C518), fontSize = spx(12), fontWeight = FontWeight.ExtraBold, maxLines = 1,
@@ -1144,7 +1148,8 @@ fun Top10Number(rank: Int) {
         rank.toString(),
         Modifier.padding(bottom = dpx(2)),
         style = androidx.compose.ui.text.TextStyle(
-            color = Color(0x8CFFFFFF),
+            // Quiet (Option B): a thin grey outline that sits behind the cover instead of competing with it
+            color = Color(0x6BFFFFFF),
             fontSize = spx(if (rank == 10) 190 else 230),
             fontWeight = FontWeight.Black,
             letterSpacing = (-14).sp,
@@ -1312,6 +1317,50 @@ fun WebPill(text: String, icon: AIcon?, primary: Boolean, modifier: Modifier = M
         if (icon != null) AppIcon(icon, ink, size = dpx(h * 0.34f))
         Text(raw = true, text = Lang.tr(text), color = ink, fontSize = spx(h * 0.34f), fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
+}
+
+/** Option B hero title (Med, 17 Dec 2026): clean bold type, left-aligned, lines balanced so no lonely word wraps. */
+@Composable
+fun HeroTextTitle(title: String) {
+    Text(raw = true, text = title, color = Color.White, fontSize = spx(64), lineHeight = spx(66), fontWeight = FontWeight.ExtraBold,
+        letterSpacing = (-1.6).sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = dpx(560)),
+        style = androidx.compose.ui.text.TextStyle(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading))
+}
+
+/** Option B meta line: "2026 · Documentary · 2 h 55 min · ★ 7.9", the year in white, the rest quieter. */
+@Composable
+fun HeroMetaB(item: Item, m: Meta?) {
+    val year = (m?.year ?: item.year?.toString())?.take(4)
+    val rest = ArrayList<String>()
+    rest.add(m?.genres?.firstOrNull() ?: Lang.tr(if (item.kind == Kind.SERIES) "Series" else "Movie"))
+    if (item.kind != Kind.SERIES) m?.runtime?.takeIf { it > 0 }?.let { rest.add(TitleText.runtime(it)) }
+    m?.rating?.takeIf { it > 0.0 }?.let { rest.add("★ " + String.format(java.util.Locale.US, "%.1f", it)) }
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        if (year != null) Text(raw = true, text = "$year  ·  ", color = Color.White, fontSize = spx(17), fontWeight = FontWeight.SemiBold, maxLines = 1)
+        Text(raw = true, text = rest.joinToString("  ·  "), color = Color(0xB8FFFFFF), fontSize = spx(17), fontWeight = FontWeight.Medium, maxLines = 1)
+    }
+}
+
+/** Round icon button next to the hero pills (Option B "Details"): glass at rest, white and ringed when selected. */
+@Composable
+fun WebRoundButton(icon: AIcon, label: String, h: Int = 50, onClick: () -> Unit) {
+    var f by remember { mutableStateOf(false) }
+    val s by animateFloatAsState(if (f) focusScale(1.07f) else 1f, if (Look.motion == 0) snap() else tween(120), label = "webround")
+    val ringPad = with(androidx.compose.ui.platform.LocalDensity.current) { 4.dp.toPx() }
+    Box(
+        Modifier.graphicsLayer { scaleX = s; scaleY = s }
+            .drawBehind {
+                if (f) drawCircle(Color(0x99FFFFFF), radius = size.minDimension / 2 + ringPad, style = Stroke(ringPad * 0.6f))
+            }
+            .size(dpx(h))
+            .background(if (f) Color.White else Color(0x2BFFFFFF), CircleShape)
+            .then(if (f) Modifier else Modifier.border(1.dp, Color(0x2BFFFFFF), CircleShape))
+            .onFocusChanged { f = it.isFocused }
+            .trackFocus()
+            .semantics { contentDescription = label }
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) { AppIcon(icon, if (f) Color(0xFF111111) else Color.White, size = dpx(h * 0.44f)) }
 }
 
 /** One of the three picks stacked at the right of the top picture: its scene, dimmed, with its title logo. */
