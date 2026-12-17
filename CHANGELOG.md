@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased – Faster foftv.com, Mac and iPhone start
+
+- The Inter fonts ship as WOFF2 (about 455 KB for all five weights instead of 1.7 MB), with the old files kept as a fallback. Looks the same.
+- foftv.com (gh-pages loader, separate PR): the app's scripts download at the same time instead of one after another, and still run in the same order. Looks the same.
+
 ## Unreleased – TV reports of 11-15 Dec
 
 - Live games right after starting the app: the sports channel index is built once instead of several times at the same moment, so the channel is found sooner (#140, #298).

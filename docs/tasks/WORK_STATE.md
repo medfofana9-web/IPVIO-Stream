@@ -1,5 +1,13 @@
 # Work state
 
+## 17 Dec 2026 – faster and more premium FOF TV (Med's task)
+- Measured: TV reports of 17 Dec (1.3.417, onn 4K Plus and Fire TV, Lite on): Home 46-73 % slow frames; starts 4-10 s, mostly
+  the first feed failing after 2.5-5 s (#303, #305, #307) and Sports pick up to 6.8 s (#298). foftv.com warm first paint 0.55-0.6 s.
+- Web speed (no look change): fonts to WOFF2 (this branch); gh-pages loader downloads scripts in parallel (PR on gh-pages).
+  Loader tested in Med's Chrome with cache-busted files: sign-in card ready in 94-119 ms vs 255-504 ms before.
+- Polish previews sent (Home Option A centered cleaned up, Option B left-aligned title and quiet rank numbers, B recommended);
+  waiting for Med's pick. Faster feed failover touches the player core and waits for Med's OK.
+
 ## 15 Dec 2026 – daily auto-report run
 - Carries the unreleased fixes of 14 Dec below (#218, #216, #231/#288); #285 is merged, so the playback test can pass again.
 - #298/#140 (pick 4-10 s after a cold start): `SportWatch.prewarm` had no lock. Home's live row, `SportPlan`, the hub and the
