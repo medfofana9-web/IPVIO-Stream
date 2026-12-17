@@ -6,7 +6,8 @@
 - Web speed (no look change): fonts to WOFF2 (this branch); gh-pages loader downloads scripts in parallel (PR on gh-pages).
   Loader tested in Med's Chrome with cache-busted files: sign-in card ready in 94-119 ms vs 255-504 ms before.
 - Polish previews sent (Home Option A centered cleaned up, Option B left-aligned title and quiet rank numbers, B recommended);
-  waiting for Med's pick. Faster feed failover touches the player core and waits for Med's OK.
+  waiting for Med's pick. Med approved faster show starts: branch claude/faster-starts (FeedProbe, ConnGuard.spare,
+  SportSession.peekNext, early switch at 1.2 s). Smooth rows: branch claude/smooth-rows (PR #311).
 
 ## 15 Dec 2026 – daily auto-report run
 - Carries the unreleased fixes of 14 Dec below (#218, #216, #231/#288); #285 is merged, so the playback test can pass again.

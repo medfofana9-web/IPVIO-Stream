@@ -99,6 +99,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.async
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.collectLatest
 
 data class PlayReq(
@@ -2091,7 +2093,26 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
             // A hanging feed (connection open, almost nothing received) is left after 2.5 s; a feed that sends video, however
             // slow its first picture, gets the full time
             val bytesAtOpen = StreamBytes.total.get()
-            delay(SportsStartupLogic.NO_DATA_MS)
+            // Meanwhile the next feed of the game is asked for its first bytes (only with streams to spare on the login):
+            // when it answers and this one still hangs after 1.2 s, the switch happens then instead of after 2.5 s
+            val backup = SportSession.peekNext(cur.itemId)?.url?.takeIf {
+                FeedProbe.mayProbe(it) && (ConnGuard.acctOf(it) == null || ConnGuard.spare(it))
+            }
+            val probe = backup?.let { u -> async { FeedProbe.answers(u, SportsStartupLogic.EARLY_MS) } }
+            delay(SportsStartupLogic.EARLY_MS)
+            if (probe != null) {
+                val answered = withTimeoutOrNull(200L) { probe.await() } == true
+                probe.cancel()
+                if (SportsStartupLogic.leaveEarly(
+                        SportsStartupLogic.earlyNoData(bytesAtOpen, StreamBytes.total.get()), answered,
+                        readyOnce || player.playbackState == Player.STATE_READY, DeviceCaps.online(ctx)
+                    ) && SportsStartupLogic.shouldTryNext(readyOnce, SportSession.owns(cur.itemId), SportSession.streams(cur.itemId).size)
+                ) {
+                    if (BuildConfig.VERSION_NAME.endsWith("-test")) android.util.Log.i("FofPlay", "sports early switch")
+                    if (sportFailover()) return@LaunchedEffect
+                }
+            }
+            delay(SportsStartupLogic.NO_DATA_MS - SportsStartupLogic.EARLY_MS)
             val noData = SportsStartupLogic.noData(bytesAtOpen, StreamBytes.total.get())
             if (!(noData && SportsStartupLogic.shouldTryNext(readyOnce, SportSession.owns(cur.itemId), SportSession.streams(cur.itemId).size))) {
                 delay((startupDelay - SportsStartupLogic.NO_DATA_MS).coerceAtLeast(0L))

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased – Faster sports starts
+- A sports feed that hangs is left after about 1.2 s instead of 2.5-5 s, when the next feed of the game already answered a
+  short check meanwhile (TV reports #303, #305, #307). The check reads only a few KB, skips playlist links, and runs only when
+  the shared login has at least two streams free, so the family stream limit is never touched. Without a working backup
+  the old 2.5 s and 4.5 s rules apply unchanged.
+
 ## Unreleased – Faster foftv.com, Mac and iPhone start
 
 - The Inter fonts ship as WOFF2 (about 455 KB for all five weights instead of 1.7 MB), with the old files kept as a fallback. Looks the same.
