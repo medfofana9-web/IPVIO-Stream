@@ -1,9 +1,9 @@
 /* Fof TV for Mac – same look as the TV app: black, Fof red, Netflix-style rows and focus */
-@font-face { font-family: Inter; src: url(fonts/inter_regular.otf); font-weight: 400; }
-@font-face { font-family: Inter; src: url(fonts/inter_medium.otf); font-weight: 500; }
-@font-face { font-family: Inter; src: url(fonts/inter_semibold.otf); font-weight: 600; }
-@font-face { font-family: Inter; src: url(fonts/inter_bold.otf); font-weight: 700; }
-@font-face { font-family: Inter; src: url(fonts/inter_extrabold.otf); font-weight: 800; }
+@font-face { font-family: Inter; src: url(fonts/inter_regular.woff2) format("woff2"), url(fonts/inter_regular.otf) format("opentype"); font-weight: 400; }
+@font-face { font-family: Inter; src: url(fonts/inter_medium.woff2) format("woff2"), url(fonts/inter_medium.otf) format("opentype"); font-weight: 500; }
+@font-face { font-family: Inter; src: url(fonts/inter_semibold.woff2) format("woff2"), url(fonts/inter_semibold.otf) format("opentype"); font-weight: 600; }
+@font-face { font-family: Inter; src: url(fonts/inter_bold.woff2) format("woff2"), url(fonts/inter_bold.otf) format("opentype"); font-weight: 700; }
+@font-face { font-family: Inter; src: url(fonts/inter_extrabold.woff2) format("woff2"), url(fonts/inter_extrabold.otf) format("opentype"); font-weight: 800; }
 :root { --red: #E60023; --bg: #000; --bg2: #141414; --card: #1C1C1C; --grey: #808080; --soft: #B3B3B3; --line: rgba(255,255,255,.1); }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: #fff; font-family: Inter, -apple-system, sans-serif; overflow: hidden; -webkit-font-smoothing: antialiased; user-select: none; }
