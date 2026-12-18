@@ -1238,14 +1238,11 @@ private fun Hero(
                 // Netflix: the trailer fades in over the picture after a few seconds on the same title (muted, never focused)
                 HeroTrailer(trailerKey, heroHasFocus && atTop, Modifier.fillMaxSize()) { trailerOn = it }
                 if (web) {
-                    // Website shading (web-sources.css): a soft dark pool behind the centered text, light edges, and the
-                    // picture melting into the page from 55 % down. Painted once into the cached layer above.
-                    Box(Modifier.fillMaxSize().drawBehind {
-                        drawRect(Brush.radialGradient(listOf(Color(0xBF090B12), Color.Transparent),
-                            center = androidx.compose.ui.geometry.Offset(size.width * 0.5f, size.height * 0.77f), radius = size.width * 0.34f))
-                    })
-                    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0x5503050A), 0.24f to Color.Transparent, 0.83f to Color.Transparent, 1f to Color(0x3D03050A))))
-                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Bg)))
+                    // Option B (Med, 17 Dec 2026): a dark wash from the left behind the left-aligned text, a light band at
+                    // the top for the header, and the picture melting into the page from 55 % down. Painted once into the
+                    // cached layer above.
+                    Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xD1000000), 0.3f to Color(0x8C000000), 0.58f to Color.Transparent)))
+                    Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x59000000), 0.22f to Color.Transparent, 0.55f to Color.Transparent, 1f to Bg)))
                     // Movies / TV Shows: a soft dark band at the top so the genre tabs stay readable on bright pictures
                     if (category != null) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0x9903050A), 0.2f to Color.Transparent)))
                 } else {
@@ -1270,21 +1267,22 @@ private fun Hero(
             items(links.size) { i -> CategoryTab(links[i].label, false, translate = true) { links[i].onClick() } }
         }
         Column(
-            if (web) Modifier.align(Alignment.BottomCenter).padding(bottom = dpx(58)).widthIn(max = dpx(660))
+            if (web) Modifier.align(Alignment.BottomStart).padding(start = dpx(80), bottom = dpx(40)).widthIn(max = dpx(720))
             else Modifier.align(Alignment.BottomStart).padding(start = dpx(80), bottom = dpx(42)).widthIn(max = dpx(760)),
             verticalArrangement = Arrangement.spacedBy(dpx(10)),
-            horizontalAlignment = if (web) Alignment.CenterHorizontally else Alignment.Start
+            horizontalAlignment = Alignment.Start
         ) {
             Crossfade(item, animationSpec = tween(if (heroFadeMs == 0) 0 else 180), label = "heroText") { c ->
                 // with IMDb and Rotten Tomatoes rating (fetched the first time, then remembered on the device)
                 val m = rememberFullMeta(c, rememberMeta(c))
-                if (web) Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(dpx(12))) {
-                    // Website hero: title, one meta line, two lines of description, all centered
-                    HeroTitle(c, m, 72, dpx(560), dpx(170), center = true)
-                    WebMetaLine(c, m)
+                if (web) Column(verticalArrangement = Arrangement.spacedBy(dpx(12))) {
+                    // Option B: the title in clean type (logo art wrapped unevenly), one quiet meta line and two lines of
+                    // description that end on a whole sentence where one fits, all left-aligned
+                    HeroTextTitle(c.title)
+                    HeroMetaB(c, m)
                     m?.overview?.takeIf { it.isNotBlank() }?.let {
-                        Text(raw = true, text = TitleText.short(it, 150), color = Color(0xF0FFFFFF), fontSize = spx(19), lineHeight = spx(27), maxLines = 2,
-                            textAlign = androidx.compose.ui.text.style.TextAlign.Center)
+                        Text(raw = true, text = TitleText.sentences(it, 150), color = Color(0xD1FFFFFF), fontSize = spx(19), lineHeight = spx(28), maxLines = 2,
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = dpx(700)))
                     }
                 } else Column(verticalArrangement = Arrangement.spacedBy(dpx(8))) {
                     Row(
@@ -1317,7 +1315,7 @@ private fun Hero(
                         Library.toggleWatch(ctx, item.id)
                         saved = Library.isWatch(item.id)
                     }
-                    WebPill("Details", null, false, Modifier, h = h) { onOpen(item) }
+                    WebRoundButton(AIcon.Info, "Details", h) { onOpen(item) }
                 }
                 else {
                     val inList = Library.isWatch(item.id)
@@ -1326,21 +1324,11 @@ private fun Hero(
             }
         }
         if (web && featured.size > 1) {
-            // Website dots: small, centered at the bottom, the current one a short white bar (no per-frame fill animation)
-            Row(Modifier.align(Alignment.BottomCenter).padding(bottom = dpx(20)), horizontalArrangement = Arrangement.spacedBy(dpx(8)), verticalAlignment = Alignment.CenterVertically) {
+            // Option B dots: small, under the buttons at the left, the current one a short white bar (no per-frame animation).
+            // The three picks stacked at the right are gone (they repeated the rows below)
+            Row(Modifier.align(Alignment.BottomStart).padding(start = dpx(82), bottom = dpx(16)), horizontalArrangement = Arrangement.spacedBy(dpx(6)), verticalAlignment = Alignment.CenterVertically) {
                 featured.indices.forEach { i ->
-                    Box(Modifier.width(dpx(if (i == idx) 28 else 7)).height(dpx(7)).clip(RoundedCornerShape(50))
-                        .background(if (i == idx) Color.White else Color(0x59FFFFFF)))
-                }
-            }
-            // Three more picks stacked at the right, like the website (selecting one shows it up top)
-            Column(
-                Modifier.align(Alignment.CenterEnd).padding(end = dpx(40), top = dpx(90)).width(dpx(270)),
-                verticalArrangement = Arrangement.spacedBy(dpx(12))
-            ) {
-                for (off in 1..minOf(3, featured.size - 1)) {
-                    val j = (idx + off) % featured.size
-                    key(featured[j].id) { WebHeroPick(featured[j], Modifier.fillMaxWidth()) { idx = j } }
+                    Box(Modifier.width(dpx(if (i == idx) 20 else 6)).height(dpx(6)).background(if (i == idx) Color.White else Color(0x59FFFFFF), RoundedCornerShape(50)))
                 }
             }
         }

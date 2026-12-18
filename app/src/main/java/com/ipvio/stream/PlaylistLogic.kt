@@ -104,6 +104,21 @@ object TitleText {
         return (if (sp > max / 2) cut.substring(0, sp) else cut).trimEnd(',', ';', ':', '-', ' ') + "…"
     }
 
+    /**
+     * Hero description (Option B): whole sentences up to [max] characters, so two lines end on a full stop rather than
+     * mid-sentence; when even the first sentence is longer, the word-boundary cut of [short].
+     */
+    fun sentences(s: String, max: Int = 150): String {
+        val t = s.trim().replace(Regex("\\s+"), " ")
+        if (t.length <= max) return t
+        var end = -1
+        for (m in Regex("[.!?](?=\\s|$)").findAll(t)) { if (m.range.last + 1 <= max) end = m.range.last + 1 else break }
+        return if (end >= max / 3) t.substring(0, end) else short(t, max)
+    }
+
+    /** "2 h 55 min", "45 min" for a runtime in minutes. */
+    fun runtime(min: Int): String = if (min >= 60) "${min / 60} h" + (if (min % 60 > 0) " ${min % 60} min" else "") else "$min min"
+
     private val ENT = Regex("""&(#[0-9]{1,7}|#[xX][0-9a-fA-F]{1,6}|[a-zA-Z]{2,8});""")
     private val NAMED = mapOf(
         "amp" to "&", "quot" to "\"", "apos" to "'", "lt" to "<", "gt" to ">", "nbsp" to " ",

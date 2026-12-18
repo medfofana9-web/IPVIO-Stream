@@ -691,7 +691,7 @@ function cardHtml(m, type, opts = {}) {
   if (!opts.poster && !opts.wide) {
     const t = (type || m.type) === 'series' ? 'series' : 'movie', img0 = posterOf(m), r = parseFloat(m.imdbRating);
     const y = String(m.releaseInfo || m.year || '').slice(0, 4), saved = acct.mylist.includes('stremio:' + m.id);
-    return `<div class="card lmc" data-type="${t}" data-id="${esc(m.id)}" title="${esc(m.name)}" tabindex="0"><div class="pv"><div class="ph">${esc(m.name)}</div>${img0 ? `<img loading="lazy" decoding="async" src="${esc(img0)}" onerror="this.remove()">` : ''}<span class="lmchip">${t === 'series' ? 'SERIES' : 'FILM'}</span><button class="lmadd${saved ? ' on' : ''}" aria-label="${saved ? 'In My List' : 'Save to My List'}"><i class=${saved ? 'ic-check' : 'ic-plus'}></i></button>${r > 0 ? `<span class="lmrt">${STAR}${r.toFixed(1)}</span>` : ''}</div><div class="lmt"><b>${esc(m.name)}</b><small>${y ? esc(y) + ' · ' : ''}${t === 'series' ? 'Series' : 'Movie'}</small></div></div>`;
+    return `<div class="card lmc${opts.rank ? ' rk' : ''}" data-type="${t}" data-id="${esc(m.id)}" title="${esc(m.name)}" tabindex="0">${opts.rank ? `<span class="lmrank" aria-hidden="true">${opts.rank}</span>` : ''}<div class="pv"><div class="ph">${esc(m.name)}</div>${img0 ? `<img loading="lazy" decoding="async" src="${esc(img0)}" onerror="this.remove()">` : ''}<span class="lmchip">${t === 'series' ? 'SERIES' : 'FILM'}</span><button class="lmadd${saved ? ' on' : ''}" aria-label="${saved ? 'In My List' : 'Save to My List'}"><i class=${saved ? 'ic-check' : 'ic-plus'}></i></button>${r > 0 ? `<span class="lmrt">${STAR}${r.toFixed(1)}</span>` : ''}</div><div class="lmt"><b>${esc(m.name)}</b><small>${y ? esc(y) + ' · ' : ''}${t === 'series' ? 'Series' : 'Movie'}</small></div></div>`;
   }
   if (!opts.poster) {
     const bg = m.background || (tt ? bgOf(tt) : posterOf(m));
@@ -1018,10 +1018,10 @@ async function renderHome(pg) {
   const top = takeUnique([...mv.slice(0, 10), ...sr.slice(0, 10)].flatMap((m,i)=>i<10?[m,sr[i]].filter(Boolean):[]),10);
   const genreRows = [['Action', 'movie', 'Action'], ['Laugh Out Loud', 'movie', 'Comedy'], ['Binge-worthy Crime', 'series', 'Crime'], ['Sci-Fi & Fantasy', 'movie', 'Sci-Fi'], ['Edge-of-Your-Seat Thrillers', 'movie', 'Thriller'], ['Family Movie Night', 'movie', 'Family'], ['Drama Series', 'series', 'Drama'], ['Animation', 'movie', 'Animation']];
   pg.innerHTML = `${lmHeroHtml()}<div class="lm-body"><div class="lm-main"><div id="watchnow"></div>${continueRow()}<div id="livenow"></div><div id="newrow"></div><div id="mylistrow"></div><div id="picksrow"></div><div id="forurow"></div><div id="pickedrow"></div>
-    <div class="lm-toprow">${rowHtml('Top 10 Today', top.map(m => cardHtml(m, m.type)).join(''))}</div>
+    <div class="lm-toprow${webLook ? ' t10b' : ''}">${rowHtml('Top 10 Today', top.map((m, k) => cardHtml(m, m.type, webLook ? { rank: k + 1 } : {})).join(''))}</div>
     ${rowHtml('Popular Movies', takeUnique(mv, 30).map(m => cardHtml(m, 'movie')).join(''), 'movie')}
     ${rowHtml('Popular TV Shows', takeUnique(sr, 30).map(m => cardHtml(m, 'series')).join(''), 'series')}
-    <div id="genres"></div></div>${lmSideHtml()}</div><div style="height:60px"></div>`;
+    <div id="genres"></div></div>${webLook ? '' : lmSideHtml()}</div><div style="height:60px"></div>`;
   lmHeroWire(pg, slides);
   lmSideWire(pg, { movie: topM, series: topS });
   newEpisodes().then(l => { if (valid() && l.length && $('#newrow')) { $('#newrow').innerHTML = rowHtml('New Episodes This Week', l.map(x => cardHtml(x.meta, 'series')).join('')); wireRows($('#newrow')); } });
@@ -1058,10 +1058,13 @@ function lmHeroWire(pg, slides) {
   clearInterval(lmHeroWire.t);
   const root = $('#lmh', pg); if (!root || !slides.length) { if (root) root.remove(); return; }
   if(webLook){
-    root.insertAdjacentHTML('beforeend','<button class="fofSearch" aria-label="Search movies and shows">'+ICONS.search+' Search movies and shows</button><div class="fofPicks"></div>');
+    root.insertAdjacentHTML('beforeend','<button class="fofSearch" aria-label="Search movies and shows">'+ICONS.search+' Search movies and shows</button>');
+    root.classList.add('hb');
     $('.fofSearch',root).onclick=()=>go('search');
     root.insertAdjacentHTML('beforebegin','<div class="fofGlow"><div></div></div>');
     $('#lminfo',root).insertAdjacentHTML('beforebegin','<button id="fofSave" class="sk"></button>');
+    const inf=$('#lminfo',root); inf.className='sk rnd'; inf.setAttribute('aria-label','Details'); inf.title='Details';
+    inf.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 10.8v5.6" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><circle cx="12" cy="7.6" r="1.25" fill="currentColor"/></svg>';
   }
   const layers = [...root.querySelectorAll('.lmh-bg')]; let front = 0, i = 0, hold = false;
   $('#lmdots', root).innerHTML = slides.length > 1 ? slides.map((_, k) => `<button data-k="${k}" aria-label="Show title ${k + 1}"></button>`).join('') : '';
@@ -1081,28 +1084,17 @@ function lmHeroWire(pg, slides) {
         const on=await toggleMyList('stremio:'+tt);
         if(slides[i]===s)save.textContent=on?'✓ In My List':'+ My List';
       };
-      const picks=$('.fofPicks',root);
-      picks.replaceChildren();
-      for(let offset=1;offset<=Math.min(slides.length-1,3);offset++){
-        const j=(i+offset)%slides.length, other=slides[j].m;
-        const b=document.createElement('button'),photo=new Image(),logo=new Image();
-        b.title=other.name;b.setAttribute('aria-label','Show '+other.name);
-        photo.alt='';photo.src=other.background||bgOf(other.id);
-        logo.alt=other.name;logo.src=other.logo||logoOf(other.id);
-        logo.onerror=()=>{const label=document.createElement('b');label.textContent=other.name;logo.replaceWith(label);};
-        b.append(photo,logo); b.onclick=()=>show(j);picks.append(b);
-      }
     }
     const rs = s.w || acct.watch.find(w => ttOf(w.id) === tt && !w.next);
     $('#lmk', root).textContent = s.w ? (s.w.s ? `Continue · S${s.w.s} E${s.w.e}` : 'Continue watching') : (s.label || (type === 'series' ? 'Series' : 'Movie'));
     const t = $('#lmt', root); t.textContent = '';
     const h = document.createElement('h1'); h.textContent = String(m.name || '').replace(/\s*S\d+\s*E\d+\s*$/i, '');
-    if (/^tt\d+$/.test(tt)) { const lg = document.createElement('img'); lg.alt = h.textContent; lg.decoding = 'async'; lg.onerror = () => lg.replaceWith(h); lg.src = m.logo || logoOf(tt); t.appendChild(lg); } else t.appendChild(h);
+    if (/^tt\d+$/.test(tt) && !webLook) { const lg = document.createElement('img'); lg.alt = h.textContent; lg.decoding = 'async'; lg.onerror = () => lg.replaceWith(h); lg.src = m.logo || logoOf(tt); t.appendChild(lg); } else t.appendChild(h);
     const r = parseFloat(m.imdbRating);
-    $('#lmm', root).innerHTML = [String(m.releaseInfo || m.year || '').slice(0, 4), type === 'series' ? 'Series' : 'Movie', r > 0 ? `${STAR} ${r.toFixed(1)}` : '', (m.genres || [])[0] ? esc(m.genres[0]) : '', m.runtime ? esc(m.runtime) : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('');
+    $('#lmm', root).innerHTML = webLook ? heroMetaB(m, type) : [String(m.releaseInfo || m.year || '').slice(0, 4), type === 'series' ? 'Series' : 'Movie', r > 0 ? `${STAR} ${r.toFixed(1)}` : '', (m.genres || [])[0] ? esc(m.genres[0]) : '', m.runtime ? esc(m.runtime) : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('');
     const pr = rs && rs.dur > 0 && !rs.next ? Math.min(100, Math.round(rs.pos * 100 / rs.dur)) : 0;
     $('#lmp', root).innerHTML = pr ? `<i><b style="width:${pr}%"></b></i><span>${Math.max(1, Math.round((rs.dur - rs.pos) / 60000))} min left</span>` : '';
-    $('#lmd', root).textContent = m.description || '';
+    $('#lmd', root).textContent = webLook ? heroSentences(m.description || '') : (m.description || '');
     $('#lmplay', root).innerHTML = `<span><i class=ic-play></i>${rs ? (rs.s ? `Resume S${rs.s} E${rs.e}` : 'Resume') : 'Play'}</span>`;
     if (rs) warmVod($('#lmplay', root), () => cwReq(rs,tt));
     $('#lmplay', root).onclick = () => rs ? watch(cwReq(rs, tt)) : openTitle(type, m.id, true);
@@ -1120,6 +1112,25 @@ function lmHeroWire(pg, slides) {
     if (hold || document.hidden || ($('#page') && $('#page').scrollTop > root.offsetHeight * 0.6) || !$('#player').classList.contains('hidden')) return;
     show(i + 1);
   }, 8000);
+}
+// Option B (Dec 2026): "2026 · Documentary · 2 h 55 min · ★ 7.9", same as the TV
+function heroRuntime(v) {
+  const n = parseInt(String(v || ''), 10); if (!(n > 0)) return '';
+  return n >= 60 ? `${Math.floor(n / 60)} h${n % 60 ? ` ${n % 60} min` : ''}` : `${n} min`;
+}
+function heroMetaB(m, type) {
+  const y = String(m.releaseInfo || m.year || '').slice(0, 4), r = parseFloat(m.imdbRating);
+  const g = (m.genres || [])[0] || (type === 'series' ? 'Series' : 'Movie');
+  const rt = type === 'series' ? '' : heroRuntime(m.runtime);
+  return [y ? `<b>${esc(y)}</b>` : '', esc(g), rt, r > 0 ? `${STAR} ${r.toFixed(1)}` : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('');
+}
+// Whole sentences up to max characters, the same rule as the TV (TitleText.sentences)
+function heroSentences(s, max = 150) {
+  const t = String(s).trim().replace(/\s+/g, ' '); if (t.length <= max) return t;
+  let end = -1; for (const m of t.matchAll(/[.!?](?=\s|$)/g)) { if (m.index + 1 <= max) end = m.index + 1; else break; }
+  if (end >= max / 3) return t.slice(0, end);
+  const cut = t.slice(0, max - 1), sp = cut.lastIndexOf(' ');
+  return (sp > max / 2 ? cut.slice(0, sp) : cut).replace(/[,;:\- ]+$/, '') + '…';
 }
 function lmSideHtml() {
   return `<aside class="lms"><div class="lmk">This week</div><h3>Top 10 on FOF</h3><div class="lms-tg"><button class="on" data-t="movie">Movies</button><button data-t="series">TV Shows</button></div><ol class="lms-l"></ol></aside>`;
