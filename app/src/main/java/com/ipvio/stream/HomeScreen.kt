@@ -1267,7 +1267,7 @@ private fun Hero(
             items(links.size) { i -> CategoryTab(links[i].label, false, translate = true) { links[i].onClick() } }
         }
         Column(
-            if (web) Modifier.align(Alignment.BottomStart).padding(start = dpx(80), bottom = dpx(40)).widthIn(max = dpx(620))
+            if (web) Modifier.align(Alignment.BottomStart).padding(start = dpx(80), bottom = dpx(40)).widthIn(max = dpx(720))
             else Modifier.align(Alignment.BottomStart).padding(start = dpx(80), bottom = dpx(42)).widthIn(max = dpx(760)),
             verticalArrangement = Arrangement.spacedBy(dpx(10)),
             horizontalAlignment = Alignment.Start
@@ -1282,7 +1282,7 @@ private fun Hero(
                     HeroMetaB(c, m)
                     m?.overview?.takeIf { it.isNotBlank() }?.let {
                         Text(raw = true, text = TitleText.sentences(it, 150), color = Color(0xD1FFFFFF), fontSize = spx(19), lineHeight = spx(28), maxLines = 2,
-                            overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = dpx(580)))
+                            overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = dpx(700)))
                     }
                 } else Column(verticalArrangement = Arrangement.spacedBy(dpx(8))) {
                     Row(
