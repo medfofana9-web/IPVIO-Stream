@@ -4,6 +4,9 @@ name: Soak test
 # the screensaver), memory measured after every round (.github/scripts/soak_steps.sh). Fails when the app closes or its
 # memory keeps growing (.github/scripts/soak_check.py). Runs on every push to main that changes the app, and by hand.
 on:
+  pull_request:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/soak-test.yml']
   push:
     branches: [ main, auto-fix ]
     paths: [ 'app/**', '.github/scripts/soak_*', '.github/scripts/playback_fixture.py', '.github/workflows/soak-test.yml' ]

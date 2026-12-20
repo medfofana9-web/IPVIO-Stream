@@ -32,6 +32,13 @@ jobs:
           ./gradlew --no-daemon testDebugUnitTest
       - name: Verify debug APK compiles
         run: ./gradlew --no-daemon assembleDebug
+      - name: Keep debug test APK (not a release)
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-debug-candidate
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+          retention-days: 7
       - name: Keep test reports on failure
         if: failure()
         uses: actions/upload-artifact@v4
@@ -65,6 +72,12 @@ jobs:
           node desktop/test/subtitles.test.js
           node desktop/test/intro.test.js
           node --test desktop/test/relay.test.js
+          node desktop/test/cinema-player.test.js
+          node desktop/test/channel-menu.test.js
+          node desktop/test/vod-startup.test.js
+          node desktop/test/live-backups.test.js
+          node desktop/test/presence-pin.test.js
+          node desktop/test/cinema-ui.test.js
 
   ios-compile:
     runs-on: macos-15
@@ -88,3 +101,120 @@ jobs:
           test -f Pods/Manifest.lock
           cmp Podfile.lock Pods/Manifest.lock
           xcodebuild -workspace App.xcworkspace -scheme App -configuration Release -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY='' build > xcodebuild.log 2>&1 || { grep -n -E "error:|BUILD FAILED" xcodebuild.log || true; tail -80 xcodebuild.log; exit 1; }
+      - name: Keep unsigned iPhone and iPad candidate (not a release)
+        working-directory: mobile/ios/App
+        run: |
+          mkdir -p Payload
+          cp -R build/Build/Products/Release-iphoneos/App.app Payload/
+          zip -qry FofTV-Candidate.ipa Payload
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-unsigned-candidate
+          path: mobile/ios/App/FofTV-Candidate.ipa
+          if-no-files-found: error
+          retention-days: 7
+      - name: Compile and launch iPhone and iPad simulators
+        working-directory: mobile/ios/App
+        run: |
+          set -euo pipefail
+          xcodebuild -workspace App.xcworkspace -scheme App -configuration Debug -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath simbuild CODE_SIGNING_ALLOWED=NO build > simulator-build.log 2>&1 || { grep -n -E "error:|BUILD FAILED" simulator-build.log || true; tail -80 simulator-build.log; exit 1; }
+          mkdir -p simulator-shots
+          xcrun simctl list devices available -j > simulator-list.json
+          for family in iPhone iPad; do
+            DEV=$(python3 -c 'import json,sys; d=json.load(open("simulator-list.json"))["devices"]; print(next(x["udid"] for k in sorted(d,reverse=True) for x in d[k] if x.get("isAvailable") and x["name"].startswith(sys.argv[1])))' "$family")
+            xcrun simctl boot "$DEV" || xcrun simctl bootstatus "$DEV" -b
+            xcrun simctl bootstatus "$DEV" -b
+            xcrun simctl install "$DEV" simbuild/Build/Products/Debug-iphonesimulator/App.app
+            xcrun simctl launch "$DEV" com.fof.tv.ios | tee "simulator-shots/$family-launch.txt"
+            sleep 15
+            xcrun simctl io "$DEV" screenshot "simulator-shots/$family.png"
+            xcrun simctl terminate "$DEV" com.fof.tv.ios
+            xcrun simctl shutdown "$DEV"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-simulator-validation
+          path: |
+            mobile/ios/App/simulator-shots/
+            mobile/ios/App/simulator-build.log
+          if-no-files-found: ignore
+          retention-days: 7
+
+  browser-renderer:
+    # Playwright 1.51 supports Ubuntu 24.04; ubuntu-latest now resolves to 26.04.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install isolated browser test tools
+        run: |
+          npm install --prefix "$RUNNER_TEMP/fof-browser" --no-audit --no-fund --no-package-lock playwright@1.51.1
+          "$RUNNER_TEMP/fof-browser/node_modules/.bin/playwright" install --with-deps chromium webkit
+      - name: Render and exercise actual shared interface with offline fixtures
+        env:
+          NODE_PATH: ${{ runner.temp }}/fof-browser/node_modules
+          FOF_BROWSER_SHOTS: cinema-browser-shots
+        run: node desktop/test/cinema-browser.fixture.cjs
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cinema-browser-visuals
+          path: cinema-browser-shots/
+          if-no-files-found: ignore
+          retention-days: 7
+
+  mac-package:
+    runs-on: macos-15
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Fetch and verify existing relay helper binaries
+        working-directory: desktop
+        run: |
+          set -euo pipefail
+          FF=https://github.com/eugeneware/ffmpeg-static/releases/download/b6.0
+          CF=https://github.com/cloudflare/cloudflared/releases/latest/download
+          for pair in "x64:x64:amd64" "arm64:arm64:arm64"; do
+            a=${pair%%:*}; rest=${pair#*:}; f=${rest%%:*}; c=${rest#*:}
+            mkdir -p bin/$a
+            curl -fsSL "$FF/ffmpeg-darwin-$f.gz" | gunzip > bin/$a/ffmpeg
+            curl -fsSL "$CF/cloudflared-darwin-$c.tgz" | tar -xz -C bin/$a cloudflared
+            chmod 755 bin/$a/ffmpeg bin/$a/cloudflared
+            codesign --force --sign - bin/$a/ffmpeg bin/$a/cloudflared
+            codesign --verify bin/$a/ffmpeg
+            codesign --verify bin/$a/cloudflared
+          done
+      - name: Build both Mac architectures without publishing
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+        run: |
+          npm ci --no-audit --no-fund
+          npx electron-builder --mac dir --x64 --arm64 --publish never
+      - name: Verify packaged Mac apps and create test archives
+        working-directory: desktop/dist
+        run: |
+          set -euo pipefail
+          for pair in "mac:x64" "mac-arm64:arm64"; do
+            d=${pair%%:*}; a=${pair#*:}; APP="$d/Fof TV.app"
+            test -x "$APP/Contents/Resources/bin/ffmpeg"
+            test -x "$APP/Contents/Resources/bin/cloudflared"
+            test -f "$APP/Contents/Resources/app.asar"
+            xattr -cr "$APP"
+            codesign --force --deep --sign - "$APP"
+            codesign --verify --deep --strict "$APP"
+            ditto -c -k --keepParent "$APP" "FofTV-Candidate-$a.zip"
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-test-candidates
+          path: desktop/dist/FofTV-Candidate-*.zip
+          if-no-files-found: error
+          retention-days: 7

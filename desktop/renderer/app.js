@@ -480,12 +480,22 @@ async function openProfile(p) {
 }
 
 // ------------------------------------------------------------------ catalog (Cinemeta, like the TV app without a TMDB key)
-const cache = new Map();
+const cache = new Map(), pendingJson = new Map();
+const MAX_JSON_CACHE = 192;
 async function getJson(url, ttl = 30 * 60 * 1000) {
-  const c = cache.get(url); if (c && Date.now() - c.t < ttl) return c.v;
-  // No referrer and no cookies: ESPN refuses requests that name the app's local page (403)
-  const r = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' }); if (!r.ok) throw new Error('HTTP ' + r.status);
-  const v = await r.json(); cache.set(url, { t: Date.now(), v }); return v;
+  const c = cache.get(url);
+  if (c && Date.now() - c.t < ttl) { cache.delete(url); cache.set(url, c); return c.v; }
+  if (pendingJson.has(url)) return pendingJson.get(url);
+  const request = (async () => {
+    const r = await fetch(url, { credentials: 'omit', referrerPolicy: 'no-referrer' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const v = await r.json();
+    cache.delete(url); cache.set(url, { t: Date.now(), v });
+    while (cache.size > MAX_JSON_CACHE) cache.delete(cache.keys().next().value);
+    return v;
+  })();
+  pendingJson.set(url, request);
+  try { return await request; } finally { if (pendingJson.get(url) === request) pendingJson.delete(url); }
 }
 const catalog = (type, extra) => getJson(`${CM}/catalog/${type}/top${extra ? '/' + extra : ''}.json`).then(j => j.metas || []).catch(() => []);
 const metaOf = (type, id) => getJson(`${CM}/meta/${type}/${id}.json`).then(j => j.meta).catch(() => null);
@@ -546,6 +556,7 @@ function playbackChoices(req, fast = false) {
 }
 // Resolve just the focused title. No player, autoplay or progress writes.
 function warmVod(card, request) {
+  if (card._cinemaWarmCleanup) card._cinemaWarmCleanup();
   let timer;
   const cancel = () => clearTimeout(timer);
   const prepare = () => {
@@ -563,27 +574,33 @@ function warmVod(card, request) {
   card.addEventListener('focusin', prepare);
   card.onpointerleave = cancel;
   card.addEventListener('focusout', cancel);
+  card._cinemaWarmCleanup = () => { cancel(); card.removeEventListener('focusin', prepare); card.removeEventListener('focusout', cancel); };
 }
 const HERE = NATIVE ? 'iPhone' : WEB ? 'phone' : 'Mac';
 const DL = window.fof && window.fof.downloads;
-const NAV = [['search', 'Search'], ['home', 'Home'], ['shows', 'TV Shows'], ['movies', 'Movies'], ['sports', 'Sports'], ['live', 'Live TV'], ['mylist', 'My List'], ['library', 'Library'], ...(DL ? [['downloads', 'Downloads']] : [])];
+const NAV = [['home', 'Home'], ['movies', 'Movies'], ['shows', 'Series'], ['sports', 'Sports'], ['live', 'Live TV'], ['mylist', 'My List'], ['library', 'Library'], ...(DL ? [['downloads', 'Downloads']] : []), ['search', 'Search']];
 let current = 'home';
 const navStack = [];
+let pageEpoch = 0, currentArgs = null;
 
 const GUEST_HIDE = ['live', 'mylist', 'library', 'downloads'];
 function renderShell(tab) {
-  document.body.classList.toggle('noScores',!!store.get('hideScores:'+acct.profile?.id,false));
+  document.body.classList.toggle('noScores',!!store.get('hideScores:'+acct.profile?.id,true));
   const p = acct.profile;
-  $('#app').innerHTML = `<div class="shell"><nav class="rail"><img class="mark" src="mark.png"><div class="tabs">
-    ${NAV.filter(([k]) => !GUEST || !GUEST_HIDE.includes(k)).map(([k, l]) => `<a data-k="${k}" class="${k === tab ? 'on' : ''}" title="${l}">${ICONS[k]}<span>${l}</span></a>`).join('')}</div><div class="tend">
+  $('#app').innerHTML = `<div class="shell"><nav class="rail" aria-label="Main navigation"><span class="cinema-brand">FOF TV</span><div class="tabs">
+    ${NAV.filter(([k]) => !GUEST || !GUEST_HIDE.includes(k)).map(([k, l]) => `<a data-k="${k}" role="button" tabindex="0" aria-current="${k === tab ? 'page' : 'false'}" class="${k === tab ? 'on' : ''}" title="${l}">${ICONS[k]}<span>${l}</span></a>`).join('')}</div><div class="tend">
     <a class="shr" id="shr"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="12" cy="12" r="3" fill="currentColor"/></svg><span></span></a>
     <a class="me" id="me" role="button" tabindex="0" title="Profile"><div class="av">${avatarHtml(p, 0)}</div><span>${esc(p.name)}</span></a></div></nav>
     <main class="page" id="page"></main></div>`;
-  document.querySelectorAll('.rail a[data-k]').forEach(a => a.onclick = () => go(a.dataset.k));
+  navStack.length = 0;
+  document.querySelectorAll('.rail a[data-k]').forEach(a => {
+    a.onclick = () => { navStack.length = 0; go(a.dataset.k); };
+    a.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); a.click(); } };
+  });
   // The bar turns to frosted glass once the page scrolls under it
   $('#page').addEventListener('scroll', e => { const n = $('.rail'); if (n) n.classList.toggle('solid', e.target.scrollTop > 8); }, { passive: true });
-  if (GUEST) { $('#me').title = acct.profile.name; $('#me').onclick = () => { if (cur) closePlayer(); guestMenu(); }; go(tab); return; }
   $('#me').onkeydown=e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();$('#me').click();}};
+  if (GUEST) { $('#me').title = acct.profile.name; $('#me').onclick = () => { if (cur) closePlayer(); guestMenu(); }; go(tab); return; }
   $('#me').onclick = () => profileMenu(() => { if(cur)closePlayer(); if(multi.length){multi.splice(0);multiDraw();} resetPin(null); acct.profile = null; store.del('profile'); showWho(); });
   const shr = () => { const on = sharing(), a = $('#shr'); a.classList.toggle('off', !on); a.title = on ? 'Sharing what you watch with your other profiles. Click to stop.' : 'Not sharing what you watch. Click to share.'; $('span', a).textContent = on ? 'Sharing' : 'Private'; };
   shr(); $('#shr').onclick = () => { const on = !sharing(); store.set(shareKey(), on); acct.shareW = on; if (!on) pinSignal = ""; idleAt = presAt = 0; saveProfile(files => { (files.fof_share = files.fof_share || {}).watching = ['b', on]; }).catch(() => {}); if (!on && acct.profile) sb('/rest/v1/fof_presence?profile_id=eq.' + acct.profile.id, { method: 'DELETE' }).catch(() => {}); shr(); toast(on ? 'Others on your account can see what you watch' : 'What you watch is private now'); };
@@ -593,22 +610,27 @@ function renderShell(tab) {
 function go(tab, arg) {
   gameRequest++;
   if (GUEST && (GUEST_HIDE.includes(tab) || tab === 'devices' || tab === 'health')) tab = 'home';
-  current = tab; setGlow(null);
-  document.querySelectorAll('.rail a[data-k]').forEach(a => a.classList.toggle('on', a.dataset.k === tab || (a.dataset.k === 'library' && LIB_TABS.includes(tab))));
+  current = tab; currentArgs = arg || null; pageEpoch++; setGlow(null);
+  clearTimeout(previewT); stopPreview();
+  clearInterval(lmHeroWire.t);
+  document.querySelectorAll('.rail a[data-k]').forEach(a => {
+    const active = a.dataset.k === tab || (a.dataset.k === 'library' && LIB_TABS.includes(tab));
+    a.classList.toggle('on', active); a.setAttribute('aria-current', active ? 'page' : 'false');
+  });
   const pg = $('#page'); pg.scrollTop = 0; pg.dataset.tab = tab;
   const n = $('.rail'); if (n) n.classList.remove('solid');
-  if (tab === 'home') renderHome(pg);
-  else if (tab === 'movies') renderCategory(pg, 'movie');
-  else if (tab === 'shows') renderCategory(pg, 'series');
-  else if (tab === 'live') renderLive(pg);
-  else if (tab === 'sports') renderSports(pg);
-  else if (tab === 'mylist') renderMyList(pg);
-  else if (tab === 'search') renderSearch(pg);
-  else if (tab === 'downloads') renderDownloads(pg);
-  else if (tab === 'detail') renderDetail(pg, arg);
-  else if (tab === 'library') renderLibrary(pg);
-  else if (tab === 'devices') renderDevices(pg);
-  else if (tab === 'health') renderHealth(pg);
+  if (tab === 'home') return renderHome(pg);
+  else if (tab === 'movies') return renderCategory(pg, 'movie');
+  else if (tab === 'shows') return renderCategory(pg, 'series');
+  else if (tab === 'live') return renderLive(pg);
+  else if (tab === 'sports') return renderSports(pg);
+  else if (tab === 'mylist') return renderMyList(pg);
+  else if (tab === 'search') return renderSearch(pg);
+  else if (tab === 'downloads') return renderDownloads(pg);
+  else if (tab === 'detail') return renderDetail(pg, arg);
+  else if (tab === 'library') return renderLibrary(pg);
+  else if (tab === 'devices') return renderDevices(pg);
+  else if (tab === 'health') return renderHealth(pg);
 }
 // Provider category names often carry emoji ("USA | Sports ⚽"): shown without them, the name itself is unchanged
 const noEmoji = s => String(s || '').replace(/[\p{Extended_Pictographic}\uFE0F\u200D]/gu, '').replace(/\s{2,}/g, ' ').trim();
@@ -682,7 +704,42 @@ function renderHealth(pg) {
   pg.innerHTML='<div class="lib"><button class="btn" id="health-back" >Back to Library</button><h1>Playback health</h1><p>Local measurements for this session. No stream addresses or account credentials.</p><div class="lgrp">'+values.map(([k,v])=>'<div class="lrow"><span class="lt"><b>'+esc(k)+'</b><small>'+esc(v)+'</small></span></div>').join('')+'</div></div>';
   $('#health-back',pg).onclick=()=>go('library');
 }
-function openTitle(type, id, play) { navStack.push(current); go('detail', { type, id, play: !!play }); }
+function openTitle(type, id, play) {
+  const page = $('#page'), focused = document.activeElement?.closest?.('[data-id]');
+  navStack.push({ tab: current, arg: currentArgs, scroll: page?.scrollTop || 0,
+    focusId: focused?.dataset.id || id, focusType: focused?.dataset.type || type });
+  go('detail', { type, id, play: !!play });
+}
+function goBack() {
+  const prev = navStack.pop();
+  if (!prev) return go('home');
+  const page = $('#page');
+  const result = go(prev.tab, prev.arg), epoch = pageEpoch;
+  let cancelled = false;
+  const restore = () => {
+    if (cancelled || !page?.isConnected || pageEpoch !== epoch) return;
+    const target = [...page.querySelectorAll('[data-id]')].find(el => el.dataset.id === prev.focusId && el.dataset.type === prev.focusType);
+    page.scrollTop = prev.scroll;
+    if (target) { target.focus({ preventScroll: true }); target.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'instant' }); }
+  };
+  // The initial page can be drawn before its async shelves; restore when the requested card first arrives.
+  const observer = new MutationObserver(() => {
+    if (pageEpoch !== epoch) return observer.disconnect();
+    if ([...page.querySelectorAll('[data-id]')].some(el => el.dataset.id === prev.focusId && el.dataset.type === prev.focusType)) {
+      observer.disconnect(); restore();
+    }
+  });
+  if (page) observer.observe(page, { childList: true, subtree: true });
+  const cancel = () => { cancelled = true; observer.disconnect(); };
+  page?.addEventListener('pointerdown', cancel, { once: true });
+  page?.addEventListener('keydown', cancel, { once: true });
+  Promise.resolve(result).then(() => {
+    observer.disconnect();
+    if (pageEpoch === epoch && page && !page.contains(document.activeElement)) restore();
+  }).catch(() => observer.disconnect());
+  setTimeout(() => { cancel(); page?.removeEventListener('pointerdown', cancel); page?.removeEventListener('keydown', cancel); }, 5000);
+  return result;
+}
 
 // ------------------------------------------------------------------ home / Movies / TV Shows
 const STAR = '<svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true"><path fill="currentColor" d="M12 2.5l2.9 6.2 6.6.7-5 4.6 1.4 6.6L12 17.3 6.1 20.6l1.4-6.6-5-4.6 6.6-.7z"/></svg>';
@@ -695,11 +752,11 @@ function cardHtml(m, type, opts = {}) {
   }
   if (!opts.poster) {
     const bg = m.background || (tt ? bgOf(tt) : posterOf(m));
-    return `<div class="card nv" data-type="${esc(type || m.type)}" data-id="${esc(m.id)}" title="${esc(m.name)}" tabindex="0">${bg ? `<img loading="lazy" src="${esc(bg)}" onerror="this.remove()">` : ''}<i></i>${tt ? `<img class="nl" loading="lazy" src="${esc(logoOf(tt))}" onload="this.nextElementSibling.remove()" onerror="this.remove()">` : ''}<b class="nt">${esc(m.name)}</b></div>`;
+    return `<div class="card nv" data-type="${esc(type || m.type)}" data-id="${esc(m.id)}" title="${esc(m.name)}" tabindex="0">${bg ? `<img loading="lazy" decoding="async" src="${esc(bg)}" onerror="this.remove()">` : ''}<i></i>${tt ? `<img class="nl" loading="lazy" decoding="async" src="${esc(logoOf(tt))}" onload="this.nextElementSibling.remove()" onerror="this.remove()">` : ''}<b class="nt">${esc(m.name)}</b></div>`;
   }
   const img = posterOf(m);
   return `<div class="card" data-type="${esc(type || m.type)}" data-id="${esc(m.id)}" title="${esc(m.name)}">
-    <div class="ph">${esc(m.name)}</div>${img ? `<img loading="lazy" src="${esc(img)}" onerror="this.remove()">` : ''}${opts.top ? '<div class="tag10">TOP<br>10</div>' : ''}${opts.cap ? `<div class="pcap"><b>${esc(m.name)}</b><span>${esc(m.releaseInfo || m.year || '')}</span></div>` : ''}</div>`;
+    <div class="ph">${esc(m.name)}</div>${img ? `<img loading="lazy" decoding="async" src="${esc(img)}" onerror="this.remove()">` : ''}${opts.top ? '<div class="tag10">TOP<br>10</div>' : ''}${opts.cap ? `<div class="pcap"><b>${esc(m.name)}</b><span>${esc(m.releaseInfo || m.year || '')}</span></div>` : ''}</div>`;
 }
 function rowHtml(title, inner, more) {
   return `<section class="row"><h2><span class="sl">/</span>${esc(title)}${more ? `<a class="lmall" data-more="${esc(more)}" tabindex="0">See all</a>` : ''}</h2>
@@ -719,8 +776,10 @@ function wireRows(root) {
   });
   root.querySelectorAll('[data-id]').forEach(c => {
     if (!c.onclick) c.onclick = () => openTitle(c.dataset.type, c.dataset.id);
+    if (c.classList.contains('card') && c.dataset.type) { c.tabIndex = 0; c.setAttribute('role','button'); }
     // A movie you rest on for a moment: its sources are looked up already, so Play starts at once
-    if (c.dataset.type === 'movie' && /^tt\d+$/.test(c.dataset.id || '') && acct.addons.length && !WEB) {
+    if (!c.dataset.warmBound && c.dataset.type === 'movie' && /^tt\d+$/.test(c.dataset.id || '') && acct.addons.length && !WEB) {
+      c.dataset.warmBound = '1';
       c.addEventListener('mouseenter', () => { clearTimeout(c.pf); c.pf = setTimeout(() => streamsFor({ type: 'movie', id: c.dataset.id }).catch(() => {}), 700); });
       c.addEventListener('mouseleave', () => clearTimeout(c.pf));
     }
@@ -763,7 +822,7 @@ function continueRow() {
   return rowHtml('Continue Watching', acct.watch.slice(0, 20).map((w, i) => {
     const tt = ttOf(w.id); const pr = w.dur > 0 && !w.next ? Math.min(100, Math.round(w.pos * 100 / w.dur)) : 0;
     const sub = w.s || w.e ? `S${w.s} E${w.e}${w.next ? ' · Up next' : ''}` : (w.dur ? Math.max(1, Math.round((w.dur - w.pos) / 60000)) + ' min left' : '');
-    return `<div class="card wide" data-w="${i}"><div class="ph">${esc(w.title)}</div>${tt ? `<img loading="lazy" src="${esc(bgOf(tt))}" onerror="if(!this.dataset.p){this.dataset.p=1;this.src='${esc(posterOfId(tt))}'}else this.remove()">` : ''}
+    return `<div class="card wide" data-w="${i}"><div class="ph">${esc(w.title)}</div>${tt ? `<img loading="lazy" decoding="async" src="${esc(bgOf(tt))}" onerror="if(!this.dataset.p){this.dataset.p=1;this.src='${esc(posterOfId(tt))}'}else this.remove()">` : ''}
       <div class="cap">${esc(w.title.replace(/\s*S\d+\s*E\d+\s*$/i, ''))}<div>${esc(sub)}</div></div>${pr ? `<div class="prog"><i style="width:${pr}%"></i></div>` : ''}${tt ? '<button class="cw-det" title="Details">Details</button>' : ''}</div>`;
   }).join(''));
 }
@@ -1018,7 +1077,7 @@ async function renderHome(pg) {
   const top = takeUnique([...mv.slice(0, 10), ...sr.slice(0, 10)].flatMap((m,i)=>i<10?[m,sr[i]].filter(Boolean):[]),10);
   const genreRows = [['Action', 'movie', 'Action'], ['Laugh Out Loud', 'movie', 'Comedy'], ['Binge-worthy Crime', 'series', 'Crime'], ['Sci-Fi & Fantasy', 'movie', 'Sci-Fi'], ['Edge-of-Your-Seat Thrillers', 'movie', 'Thriller'], ['Family Movie Night', 'movie', 'Family'], ['Drama Series', 'series', 'Drama'], ['Animation', 'movie', 'Animation']];
   pg.innerHTML = `${lmHeroHtml()}<div class="lm-body"><div class="lm-main"><div id="watchnow"></div>${continueRow()}<div id="livenow"></div><div id="newrow"></div><div id="mylistrow"></div><div id="picksrow"></div><div id="forurow"></div><div id="pickedrow"></div>
-    <div class="lm-toprow${webLook ? ' t10b' : ''}">${rowHtml('Top 10 Today', top.map((m, k) => cardHtml(m, m.type, webLook ? { rank: k + 1 } : {})).join(''))}</div>
+    <div class="lm-toprow${webLook ? ' t10b' : ''}">${rowHtml('Trending Today', top.map((m, k) => cardHtml(m, m.type, {})).join(''))}</div>
     ${rowHtml('Popular Movies', takeUnique(mv, 30).map(m => cardHtml(m, 'movie')).join(''), 'movie')}
     ${rowHtml('Popular TV Shows', takeUnique(sr, 30).map(m => cardHtml(m, 'series')).join(''), 'series')}
     <div id="genres"></div></div>${webLook ? '' : lmSideHtml()}</div><div style="height:60px"></div>`;
@@ -1058,10 +1117,7 @@ function lmHeroWire(pg, slides) {
   clearInterval(lmHeroWire.t);
   const root = $('#lmh', pg); if (!root || !slides.length) { if (root) root.remove(); return; }
   if(webLook){
-    root.insertAdjacentHTML('beforeend','<button class="fofSearch" aria-label="Search movies and shows">'+ICONS.search+' Search movies and shows</button>');
     root.classList.add('hb');
-    $('.fofSearch',root).onclick=()=>go('search');
-    root.insertAdjacentHTML('beforebegin','<div class="fofGlow"><div></div></div>');
     $('#lminfo',root).insertAdjacentHTML('beforebegin','<button id="fofSave" class="sk"></button>');
     const inf=$('#lminfo',root); inf.className='sk rnd'; inf.setAttribute('aria-label','Details'); inf.title='Details';
     inf.innerHTML='<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><circle cx="12" cy="12" r="9.2" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M12 10.8v5.6" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"/><circle cx="12" cy="7.6" r="1.25" fill="currentColor"/></svg>';
@@ -1077,7 +1133,6 @@ function lmHeroWire(pg, slides) {
     im.onload = im.onerror = () => { if (!root.isConnected || slides[i] !== s) return; const n = layers[1 - front]; n.style.backgroundImage = `url("${bg}")`; n.classList.add('on'); layers[front].classList.remove('on'); front = 1 - front; };
     im.src = bg;
     if(webLook){
-      $('.fofGlow div',pg).style.backgroundImage='url('+JSON.stringify(bg)+')';
       const save=$('#fofSave',root);
       save.textContent=acct.mylist.includes('stremio:'+tt)?'✓ In My List':'+ My List';
       save.onclick=async()=>{
@@ -1100,7 +1155,8 @@ function lmHeroWire(pg, slides) {
     $('#lmplay', root).onclick = () => rs ? watch(cwReq(rs, tt)) : openTitle(type, m.id, true);
     $('#lminfo', root).onclick = () => openTitle(type, m.id);
     root.querySelectorAll('#lmdots button').forEach((b, k) => b.classList.toggle('on', k === i));
-    const inn = $('.lmh-in', root); inn.classList.remove('in'); void inn.offsetWidth; inn.classList.add('in');
+    // No forced synchronous layout during carousel changes. The decoded backdrop alone fades in.
+    $('.lmh-in', root).classList.add('in');
   };
   root.querySelectorAll('#lmdots button').forEach(b => b.onclick = () => show(+b.dataset.k));
   root.addEventListener('mouseenter', () => hold = true); root.addEventListener('mouseleave', () => hold = false);
@@ -1153,29 +1209,32 @@ async function liveNowRow(el, valid) {
   if (!valid() || !el.isConnected) return;
   const seen = new Set(), live = lists.flat().filter(g => g.state === 'in' && g.home && g.away && !seen.has(g.id) && seen.add(g.id)).slice(0, 12);
   if (!live.length) return;
-  el.innerHTML = rowHtml('Live Now', live.map(g => `<div class="card lmlive" tabindex="0" data-sport="1"><div class="lml-k"><span class="lml-dot"></span>LIVE · ${esc(g.detail || '')}</div>${[g.away, g.home].map(t => `<div class="lml-t">${t.logo ? `<img loading="lazy" src="${esc(t.logo)}" alt="" onerror="this.style.visibility='hidden'">` : '<i></i>'}<span>${esc(t.short || t.name)}</span><b>${esc(t.score == null ? '' : t.score)}</b></div>`).join('')}<div class="lml-l">${esc(g.league || '')}${g.nets.length ? ' · ' + esc(g.nets.slice(0, 2).join(', ')) : ''}</div></div>`).join(''), null);
+  el.innerHTML = rowHtml('Live Now', live.map(g => `<div class="card lmlive" tabindex="0" data-sport="1"><div class="lml-k"><span class="lml-dot"></span>LIVE · ${esc(g.detail || '')}</div>${[g.away, g.home].map(t => `<div class="lml-t">${t.logo ? `<img loading="lazy" decoding="async" src="${esc(t.logo)}" alt="" onerror="this.style.visibility='hidden'">` : '<i></i>'}<span>${esc(t.short || t.name)}</span><b>${esc(t.score == null ? '' : t.score)}</b></div>`).join('')}<div class="lml-l">${esc(g.league || '')}${g.nets.length ? ' · ' + esc(g.nets.slice(0, 2).join(', ')) : ''}</div></div>`).join(''), null);
   wireRows(el);
   el.querySelectorAll('[data-sport]').forEach(c => c.onclick = () => go('sports'));
 }
 
 async function myListItems(max) {
   const ids = acct.mylist.map(ttOf).filter(Boolean).slice(0, max);
-  const metas = await Promise.all(ids.map(async tt => (await metaOf('series', tt)) || (await metaOf('movie', tt))));
+  const metas = [];
+  for (let i = 0; i < ids.length; i += 8) metas.push(...await Promise.all(ids.slice(i, i + 8).map(async tt => (await metaOf('series', tt)) || (await metaOf('movie', tt)))));
   return metas.filter(Boolean);
 }
 async function renderMyList(pg) {
+  const epoch = pageEpoch;
   pg.innerHTML = '<div class="search"><h1 style="font-size:40px;margin:0 0 24px">My List</h1><div class="grid" id="ml"><div class="spin" style="grid-column:1/-1"></div></div></div>';
   const l = await myListItems(120);
-  if (current !== 'mylist' || !$('#ml')) return;
+  if (pageEpoch !== epoch || current !== 'mylist' || !$('#ml')) return;
   $('#ml').innerHTML = l.length ? l.map(m => cardHtml(m, m.type, { poster: true })).join('') : '<div class="fof-state" style="grid-column:1/-1"><h2>Your list is empty</h2><p>Save movies and series from any title page. Your list follows your profile across devices.</p></div>';
   wireRows($('#ml'));
 }
 
 async function renderCategory(pg, type) {
+  const epoch = pageEpoch;
   const name = type === 'movie' ? 'Movies' : 'TV Shows';
   pg.innerHTML = '<div class="spin"></div>';
   const top = await catalog(type);
-  if (current !== (type === 'movie' ? 'movies' : 'shows')) return;
+  if (pageEpoch !== epoch || !pg.isConnected || current !== (type === 'movie' ? 'movies' : 'shows')) return;
   const m = top.find(x => x.id && x.id.startsWith('tt')) || top[0];
   const genres = type === 'movie' ? ['Action', 'Comedy', 'Drama', 'Thriller', 'Horror', 'Sci-Fi', 'Romance', 'Animation', 'Documentary', 'Family', 'Crime', 'Adventure']
     : ['Drama', 'Comedy', 'Crime', 'Action', 'Sci-Fi', 'Reality-TV', 'Animation', 'Documentary', 'Mystery', 'Fantasy'];
@@ -1187,26 +1246,40 @@ async function renderCategory(pg, type) {
   pg.querySelectorAll('.nvgen [data-g]').forEach(b => b.onclick = async () => {
     const g = b.dataset.g; pg.querySelectorAll('.nvgen button').forEach(x => x.classList.toggle('on', x === b));
     const l = await catalog(type, 'genre=' + encodeURIComponent(g));
+    if (pageEpoch !== epoch || !b.isConnected || !b.classList.contains('on')) return;
     $('#genres').innerHTML = `<section class="search" style="padding-top:20px"><div class="grid"><h4>${esc(name)} · ${esc(g)}</h4>${l.map(x => cardHtml(x, type, { poster: true })).join('')}</div></section>`;
     wireRows($('#genres')); $('#genres').scrollIntoView({ behavior: 'smooth' });
   });
   const allTab = $('.nvgen [data-all]', pg);
+  const shelves = new Map();
+  const drawShelves = () => {
+    if (!allTab?.classList.contains('on') || pageEpoch !== epoch) return;
+    $('#genres',pg).innerHTML = [...shelves.values()].join('');
+    wireRows($('#genres',pg));
+  };
   if (allTab) allTab.onclick = () => {
     pg.querySelectorAll('.nvgen button').forEach(x => x.classList.toggle('on', x === allTab));
+    drawShelves();
     pg.scrollTo ? pg.scrollTo({ top: 0, behavior: 'smooth' }) : window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   for (const g of genres.slice(0, 8)) {
     const l = await catalog(type, 'genre=' + encodeURIComponent(g));
-    if (!$('#genres') || current !== (type === 'movie' ? 'movies' : 'shows')) return;
-    if (l.length) { $('#genres').insertAdjacentHTML('beforeend', rowHtml(g, l.slice(0, 30).map(x => cardHtml(x, type)).join(''))); wireRows($('#genres')); }
+    if (pageEpoch !== epoch || !$('#genres') || current !== (type === 'movie' ? 'movies' : 'shows')) return;
+    if (l.length) {
+      const html = rowHtml(g, l.slice(0, 30).map(x => cardHtml(x, type)).join(''));
+      shelves.set(g, html);
+      if (allTab?.classList.contains('on')) { $('#genres').insertAdjacentHTML('beforeend', html); wireRows($('#genres').lastElementChild); }
+    }
   }
 }
 
 // ------------------------------------------------------------------ title page
 async function renderDetail(pg, { type, id, play }) {
+  const epoch = pageEpoch;
   pg.innerHTML = '<div class="spin"></div>';
   const m = await metaOf(type, id);
-  if (!m) { pg.innerHTML = '<div class="search"><div class="fof-state"><h2>Title unavailable</h2><p>We could not load the title details. Your library has not changed.</p><button class="btn primary" id="retry-title">Try again</button></div></div>'; $('#retry-title',pg).onclick=()=>openTitle(type,id); return; }
+  if (!pg.isConnected || epoch !== pageEpoch || current !== 'detail') return;
+  if (!m) { pg.innerHTML = '<div class="search"><div class="fof-state"><h2>Title unavailable</h2><p>We could not load the title details. Your library has not changed.</p><button class="btn primary" id="retry-title">Try again</button></div></div>'; $('#retry-title',pg).onclick=()=>go('detail',{type,id,play}); return; }
   const seasons = type === 'series' ? [...new Set((m.videos || []).map(v => v.season).filter(s => s > 0))].sort((a, b) => a - b) : [];
   const resume = acct.watch.find(w => ttOf(w.id) === id);
   let season = resume && resume.s && seasons.includes(resume.s) ? resume.s : seasons[0];
@@ -1221,7 +1294,7 @@ async function renderDetail(pg, { type, id, play }) {
     [type === 'series' ? 'Seasons' : 'Director', type === 'series' ? (seasons.length ? String(seasons.length) : '') : (m.director || []).slice(0, 2).join(', ')], ['Genres', (m.genres || []).slice(0, 3).join(', ')], ['Language', m.language || m.country || '']].filter(f => f[1]);
   pg.innerHTML = `<div class="detail lmd"><div class="hero"><div class="bg" style="background-image:url('${esc(m.background || bgOf(id))}')"></div><div class="shade"></div>
     <div class="info"><button class="btn gl round" id="back" title="Back" aria-label="Back"><i class=ic-chevl></i></button>
-      <div class="dl"><img class="dpost" src="${esc(m.poster || posterOfId(id))}" alt="" onerror="this.remove()"><div class="dr">
+      <div class="dl"><div class="dr">
       <span class="lmchip red">${type === 'series' ? 'SERIES' : 'MOVIE'}</span>
       <img class="logo" src="${esc(m.logo || logoOf(id))}" onerror="this.outerHTML='<h1 class=htitle>${esc(m.name).replace(/'/g, '&#39;')}</h1>'">
       <div class="meta">${rt > 0 ? `<span class="rt">${STAR} ${rt.toFixed(1)}</span>` : ''}<span>${esc(yr)}</span>${runtime ? `<span>${runtime}</span>` : ''}${seasons.length ? `<span>${seasons.length} Season${seasons.length > 1 ? 's' : ''}</span>` : ''}</div>
@@ -1235,7 +1308,7 @@ async function renderDetail(pg, { type, id, play }) {
     ${castN.length ? `<section class="dcastw" id="d-cast"><h3>Cast</h3><div class="dcast">${castN.map(c => `<div class="dc"><span class="dca">${c.photo ? `<img loading="lazy" decoding="async" src="${esc(c.photo)}" alt="" onerror="this.remove()">` : ''}${esc(ini(c.name))}</span><b>${esc(c.name)}</b>${c.character ? `<small>${esc(c.character)}</small>` : ''}</div>`).join('')}</div></section>` : ''}
     <div id="more"></div><div style="height:60px"></div></div>`;
   pg.querySelectorAll('.dtabs a').forEach(a => a.onclick = () => { const t = document.getElementById(a.dataset.j); pg.querySelectorAll('.dtabs a').forEach(x => x.classList.toggle('on', x === a)); if (t) t.scrollIntoView({ behavior: 'smooth', block: 'start' }); });
-  $('#back').onclick = () => go(navStack.pop() || 'home');
+  $('#back').onclick = goBack;
   trailerIn($('.detail .hero', pg), type, id);
   // Instant Play: look up the sources of what Play would start (the movie, or the episode to resume / the first one)
   if (acct.addons.length || acct.playlist) {
@@ -1266,7 +1339,7 @@ async function renderDetail(pg, { type, id, play }) {
     $('#eplist').innerHTML = eps.map(v => {
       const isRes = resume && resume.s === v.season && resume.e === v.episode;
       const pr = isRes && resume.dur ? Math.round(resume.pos * 100 / resume.dur) : 0;
-      return `<div class="card nv ep2${isRes ? ' cur' : ''}${v.thumbnail ? ' ld' : ''}" data-e="${v.episode}" tabindex="0">${v.thumbnail ? `<img loading="lazy" src="${esc(v.thumbnail)}" onload="this.classList.add('in');this.parentNode.classList.remove('ld')" onerror="this.parentNode.classList.remove('ld');this.remove()">` : ''}<i></i>${isRes ? '<span class="epnow">Resume</span>' : ''}<b class="nt"><small>E${v.episode}</small> ${esc(v.name || v.title || 'Episode ' + v.episode)}</b>${pr ? `<div class="prog"><i style="width:${pr}%"></i></div>` : ''}</div>`;
+      return `<div class="card nv ep2${isRes ? ' cur' : ''}${v.thumbnail ? ' ld' : ''}" data-e="${v.episode}" tabindex="0">${v.thumbnail ? `<img loading="lazy" decoding="async" src="${esc(v.thumbnail)}" onload="this.classList.add('in');this.parentNode.classList.remove('ld')" onerror="this.parentNode.classList.remove('ld');this.remove()">` : ''}<i></i>${isRes ? '<span class="epnow">Resume</span>' : ''}<b class="nt"><small>E${v.episode}</small> ${esc(v.name || v.title || 'Episode ' + v.episode)}</b>${pr ? `<div class="prog"><i style="width:${pr}%"></i></div>` : ''}</div>`;
     }).join('');
     document.querySelectorAll('#seasons button').forEach(b => b.onclick = () => { season = +b.dataset.s; drawSeason(); });
     const onTab = $('#seasons button.on');
@@ -1536,7 +1609,7 @@ function drawDownloads(pg) {
   pg.innerHTML = `<div class="search"><h1 style="font-size:40px;margin:0 0 8px">Downloads</h1><div style="color:var(--grey);margin-bottom:26px">Saved in Movies › Fof TV. They play without internet.</div>
     ${dlList.length ? dlList.map(d => {
       const tt = ttOf(d.id); const pr = d.size > 0 ? Math.round(d.got * 100 / d.size) : 0;
-      return `<div class="dlrow" data-k="${esc(d.key)}"><div class="dlimg">${tt ? `<img loading="lazy" src="${esc(bgOf(tt))}" onerror="this.remove()">` : ''}</div>
+      return `<div class="dlrow" data-k="${esc(d.key)}"><div class="dlimg">${tt ? `<img loading="lazy" decoding="async" src="${esc(bgOf(tt))}" onerror="this.remove()">` : ''}</div>
         <div class="dlx"><b>${esc(d.title)}</b><span>${d.state === 'running' ? `Downloading · ${pr}% of ${mb(d.size)}` : d.state === 'done' ? mb(d.size || d.got) : 'Download failed'}</span>${d.state === 'running' ? `<div class="prog"><i style="width:${pr}%"></i></div>` : ''}</div>
         ${d.state === 'done' ? '<button class="btn primary" data-a="play"><i class=ic-play></i>Play</button><button class="btn" data-a="show">Show</button>' : ''}
         <button class="btn" data-a="${d.state === 'running' ? 'cancel' : 'del'}">${d.state === 'running' ? 'Cancel' : 'Delete'}</button></div>`;
@@ -1666,14 +1739,16 @@ async function fillGuide(list, root) {
 // "US: TNT East HD" → "TNT East": a channel's name as a wordmark when it has no logo (same as the TV)
 const chMark = n => (String(n || '').replace(/^\s*(\[[^\]]{1,6}\]|\|?[A-Z]{2,3}\s*[:|\-]\|?)\s*/, '').replace(/\s*\b(FHD|UHD|HD|SD|4K|HEVC|H265|RAW|\(.*?\))\s*$/i, '').trim() || String(n || '')).slice(0, 28);
 async function renderLive(pg) {
+  const epoch = pageEpoch;
   if (!acct.playlist) { pg.innerHTML = '<div class="empty"><h2 style="color:#fff">Live TV</h2>No playlist in your account yet. Sign in to the same account on the TV with your IPTV playlist set; it syncs here automatically.</div>'; return; }
   pg.innerHTML = '<div class="spin"></div>';
   try { await loadLive(); } catch (e) {
+    if (epoch !== pageEpoch || current !== 'live') return;
     // Phone web app: most IPTV providers only answer plain http and do not allow web pages to read them
     const why = WEB && !relay.on && /^http:/.test(acct.playlist) ? 'Live TV plays here while Fof TV is open on your Mac. Open it there, then reload this page.' : `Your playlist could not be loaded (${esc(e.message)}).`;
     pg.innerHTML = `<div class="empty">${why}</div>`; return;
   }
-  if (current !== 'live') return;
+  if (current !== 'live' || epoch !== pageEpoch || !pg.isConnected) return;
   const ppvIds = live.ppvIds || new Set();
   const displayCats = ppvIds.size ? [{ id: EVENT_PPV_ID, name: 'Pay Per View (PPV)', n: live.cats.filter(c => ppvIds.has(c.id)).reduce((n, c) => n + c.n, 0) }, ...live.cats.filter(c=>!ppvIds.has(c.id))] : live.cats;
   if(ppvIds.has(live.cat))live.cat=EVENT_PPV_ID;
@@ -1690,7 +1765,7 @@ async function renderLive(pg) {
     const l = live.chans.filter(c => live.cat === EVENT_PPV_ID ? ppvIds.has(c.cat) : c.cat === live.cat).slice(0, 600);
     if (store.get('liveView', 'grid') === 'grid') return drawSplit(l);
     $('#cg').classList.remove('lvsplit');
-    $('#cg').innerHTML = l.map((c, i) => `<div class="ch" data-i="${i}"><div class="live">LIVE</div><div class="lg">${c.logo ? `<img loading="lazy" src="${esc(c.logo)}" onerror="this.outerHTML='<b>${esc(chMark(c.name)).replace(/'/g, '&#39;')}</b>'">` : `<b>${esc(chMark(c.name))}</b>`}</div><div class="nm">${esc(c.name)}</div><div class="epg"></div></div>`).join('');
+    $('#cg').innerHTML = l.map((c, i) => `<div class="ch" data-i="${i}"><div class="live">LIVE</div><div class="lg">${c.logo ? `<img loading="lazy" decoding="async" src="${esc(c.logo)}" onerror="this.outerHTML='<b>${esc(chMark(c.name)).replace(/'/g, '&#39;')}</b>'">` : `<b>${esc(chMark(c.name))}</b>`}</div><div class="nm">${esc(c.name)}</div><div class="epg"></div></div>`).join('');
     fillGuide(l, $('#cg'));
     document.querySelectorAll('#cg .ch').forEach(el => el.onclick = () => { stopPreview(); const c = l[+el.dataset.i]; play({ url: c.url, title: c.name, sub: 'Live TV', live: true, zap: l, zi: +el.dataset.i }); });
     // The channel's own color from its logo, and a muted preview after resting on a card for a moment
@@ -1706,7 +1781,7 @@ async function renderLive(pg) {
   };
   const drawSplit = l => {
     $('#cg').classList.add('lvsplit');
-    $('#cg').innerHTML = `<div class="lvlist">${l.map((c, i) => `<div class="lvr" data-i="${i}" tabindex="0"><div class="lvlg">${c.logo ? `<img loading="lazy" src="${esc(c.logo)}" onerror="this.outerHTML='<b>${esc(chMark(c.name)).replace(/'/g, '&#39;')}</b>'">` : `<b>${esc(chMark(c.name))}</b>`}</div><div class="lvt"><b>${esc(c.name)}</b><div class="epg"></div></div></div>`).join('')}</div><div class="lvpanel" id="lvp"></div>`;
+    $('#cg').innerHTML = `<div class="lvlist">${l.map((c, i) => `<div class="lvr" data-i="${i}" tabindex="0"><div class="lvlg">${c.logo ? `<img loading="lazy" decoding="async" src="${esc(c.logo)}" onerror="this.outerHTML='<b>${esc(chMark(c.name)).replace(/'/g, '&#39;')}</b>'">` : `<b>${esc(chMark(c.name))}</b>`}</div><div class="lvt"><b>${esc(c.name)}</b><div class="epg"></div></div></div>`).join('')}</div><div class="lvpanel" id="lvp"></div>`;
     fillGuide(l, $('#cg'));
     const pick = i => {
       const c = l[i]; if (!c) return; live.selCh = c.url;
@@ -1937,7 +2012,7 @@ function pinPicker(done) {
   bg.onclick = e => { if (e.target === bg || e.target.closest('.sx')) close(); };
   const draw = q => {
     const l = (q ? ((live && live.chans) || []).filter(c => c.name.toLowerCase().includes(q.toLowerCase())) : chans).slice(0, 80);
-    $('.chlist', bg).innerHTML = l.map((c, i) => `<div class="src" data-i="${i}">${c.logo ? `<img loading="lazy" src="${esc(c.logo)}" onerror="this.style.visibility='hidden'">` : ''}<div class="nm2"><b>${esc(c.name)}</b></div></div>`).join('') || '<div class="sub">No channels match.</div>';
+    $('.chlist', bg).innerHTML = l.map((c, i) => `<div class="src" data-i="${i}">${c.logo ? `<img loading="lazy" decoding="async" src="${esc(c.logo)}" onerror="this.style.visibility='hidden'">` : ''}<div class="nm2"><b>${esc(c.name)}</b></div></div>`).join('') || '<div class="sub">No channels match.</div>';
     bg.querySelectorAll('.src').forEach(el => el.onclick = () => { const c = l[+el.dataset.i]; const ps = pinList(), pin = 'name:' + pinBase(c.name); if (!ps.some(x => x.toLowerCase() === pin)) pinSave(ps.concat(pin)); close(); done(); });
   };
   $('.pinq', bg).oninput = e => draw(e.target.value.trim());
@@ -2015,13 +2090,15 @@ function sportsGroups(all, isFollowed) {
 }
 
 async function renderSports(pg) {
+  const epoch = pageEpoch, draw = (renderSports.draw = (renderSports.draw || 0) + 1);
+  const valid = () => current === 'sports' && epoch === pageEpoch && draw === renderSports.draw;
   if (acct.playlist) loadLive().catch(() => {});
   pg.innerHTML = `<div class="sports"><h1>Sports</h1><div class="chips">${SPORT_TABS.map(([k, l]) => `<button data-k="${k}" class="${k === sportPick ? 'on' : ''}">${l}</button>`).join('')}</div>${sportPick === "boxing" ? '<button class="btn" id="boxsettings">Boxing schedule settings</button>' : ""}<div id="sg"><div class="spin"></div></div></div>`;
   if ($('#boxsettings',pg)) $('#boxsettings',pg).onclick=()=>boxingFeedSettings(pg);
   pg.querySelectorAll('.chips button').forEach(b => b.onclick = () => { sportPick = b.dataset.k; store.set('sport', sportPick); renderSports(pg); });
   const scores=document.createElement('button'),scoreKey='hideScores:'+acct.profile?.id;
   const showScores=hide=>{document.body.classList.toggle('noScores',hide);scores.textContent=hide?'Show scores':'Hide scores';};
-  showScores(!!store.get(scoreKey,false));scores.onclick=()=>{const hide=!document.body.classList.contains('noScores');store.set(scoreKey,hide);showScores(hide);};
+  showScores(!!store.get(scoreKey,true));scores.onclick=()=>{const hide=!document.body.classList.contains('noScores');store.set(scoreKey,hide);showScores(hide);renderSports(pg);};
   $('.chips',pg).appendChild(scores);
   const selectedSport = sportPick;
   const ls = leaguesForSport(selectedSport);
@@ -2032,21 +2109,21 @@ async function renderSports(pg) {
       gs = await Promise.race([request, new Promise(resolve=>setTimeout(()=>resolve(null),1800))]);
       if (gs === null) {
         gs = boxingMemo.games;
-        request.then(()=>{if(current==='sports'&&sportPick==='all')renderSports(pg);}).catch(()=>{});
+        request.then(()=>{if(valid()&&sportPick==='all')renderSports(pg);}).catch(()=>{});
       }
     } else gs = await request;
     return (gs||[]).map(g=>Object.assign(g,{league:l[1],lk:l[0]}));
   }));
-  if (current !== 'sports' || !$('#sg') || selectedSport !== sportPick) return;
+  if (!valid() || !$('#sg') || selectedSport !== sportPick) return;
   const seen = new Set(); const all = lists.flat().filter(g => !seen.has(g.id) && seen.add(g.id));
   const groups = sportsGroups(all, g => followed(teamKey(g, g.home)) || followed(teamKey(g, g.away)));
   let n = 0; const idx = [];
   // Pins need the channel list: never hold the games back for it, draw again once it is there
-  if (!live.loaded && acct.playlist && !renderSports.wait) { renderSports.wait = 1; loadLive().then(() => { renderSports.wait = 0; if (current === 'sports') renderSports(pg); }).catch(() => { renderSports.wait = 0; }); }
+  if (!live.loaded && acct.playlist && !renderSports.wait) { renderSports.wait = 1; loadLive().then(() => { renderSports.wait = 0; if (valid()) renderSports(pg); }).catch(() => { renderSports.wait = 0; }); }
   const pins = pinList().map(p => ({ p, c: pinResolve(p) }));
   const pinHtml = GUEST ? "" : `<h3 class="spsec">Your Channels</h3>${pins.map((x, i) => `<div class="pinc" data-p="${i}" tabindex="0"><span class="pinlg" style="background:${pinCol(x.c ? x.c.name : x.p)}">${x.c && x.c.logo ? `<img src="${esc(x.c.logo)}" onerror="this.remove()">` : ''}<b>${esc(pinLabel(x.p, x.c))}</b></span><div class="pinnm"><b>${esc(pinLabel(x.p, x.c))}</b><small>${x.c ? esc(x.c.name) : live.loaded ? 'Not in your playlist' : 'Finding channel…'}</small></div><button class="pinx" title="Unpin"><i class=ic-x></i></button></div>`).join('')}<button class="pinadd">+ Pin a channel</button>`;
   const emptyBoxing = selectedSport === 'boxing' && !all.length ? '<div class="fof-state"><h2>No boxing matches found</h2><p>Refresh your TV guide or configure a boxing schedule feed.</p></div>' : '';
-  const listHtml = emptyBoxing + groups.filter(([, l]) => l.length).map(([h, l]) => `<h3 class="spsec">${h === 'Live Now' ? '<i></i>' : ''}${h}<small>${l.length} ${l.length === 1 ? 'game' : 'games'}</small></h3>${l.map(g => { idx.push(g); return spCard(g, n++); }).join('')}`).join('') + pinHtml;
+  const listHtml = emptyBoxing + groups.filter(([h, l]) => l.length && (h !== 'Final' || !store.get(scoreKey,true))).map(([h, l]) => `<h3 class="spsec">${h === 'Live Now' ? '<i></i>' : ''}${h}<small>${l.length} ${l.length === 1 ? 'game' : 'games'}</small></h3>${l.map(g => { idx.push(g); return spCard(g, n++); }).join('')}`).join('') + pinHtml;
   if (!listHtml) { $('#sg').innerHTML = '<div class="fof-state"><h2>No games today</h2><p>Choose another league to see more upcoming games.</p></div>'; return; }
   // Split view (same as the TV): games on the left, the selected one large on the right
   const keep = renderSports.sel;
@@ -2510,7 +2587,7 @@ async function watchGame(g, playing = null, checked = null) {
   const why = c => GUEST ? esc(c.detail || 'Plays in FOF TV') : c.guideMatch ? 'TV guide match' : 'Both teams listed';
   $('.sheet', bg).classList.add('wl');
   $('.sheet', bg).innerHTML = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">${esc(g.league || 'Watch')}</small><div class="wh">${side(g.away, '135deg')}${mid}${side(g.home, '225deg')}</div>` +
-    (list.length ? `<div class="wl-h">Sources <small>${list.length} found · best first</small></div><div class="chlist">${list.map((c, i) => `<div class="src" data-i="${i}" tabindex="0"><span class="wl-lg">${c.logo ? `<img loading="lazy" src="${esc(c.logo)}" onerror="this.remove()">` : ''}</span><div class="nm2"><b>${esc(chShort(c.name))}</b><small>${why(c)}</small></div><span class="wl-cs"></span></div>`).join('')}</div>`
+    (list.length ? `<div class="wl-h">Sources <small>${list.length} found · best first</small></div><div class="chlist">${list.map((c, i) => `<div class="src" data-i="${i}" tabindex="0"><span class="wl-lg">${c.logo ? `<img loading="lazy" decoding="async" src="${esc(c.logo)}" onerror="this.remove()">` : ''}</span><div class="nm2"><b>${esc(chShort(c.name))}</b><small>${why(c)}</small></div><span class="wl-cs"></span></div>`).join('')}</div>`
       : `<div class="sub">${GUEST ? (pre ? 'Servers open about 30 minutes before the game starts.' : 'No stream for this game right now. Try again in a few minutes.') : !acct.playlist ? 'Add your IPTV playlist to watch games.' : 'No matching IPTV listing right now.'}</div>`);
   if(playing){
     const row=bg.querySelector('.src[data-i="0"]');
@@ -2640,7 +2717,7 @@ function stopCorner() { if (!corner) return; try { corner.h && corner.h.destroy(
 
 // ------------------------------------------------------------------ search
 function renderSearch(pg) {
-  pg.innerHTML = `<div class="search"><div class="q">${ICONS.search.replace('<svg', '<svg width="30" height="30"')}<input id="sq" placeholder="Search movies, TV shows, channels"></div><div id="srec"></div><div class="grid" id="sr"></div></div>`;
+  pg.innerHTML = `<div class="search"><div class="q">${ICONS.search.replace('<svg', '<svg width="30" height="30"')}<input id="sq" aria-label="Search movies, series and channels" placeholder="Search movies, series and channels" autocomplete="off" type="search"></div><div id="srec"></div><div class="grid" id="sr"></div></div>`;
   const inp = $('#sq'); if (!matchMedia('(hover: none)').matches) inp.focus();
   let t;
   // Searches are remembered on Enter or when a result is opened, never while typing (that saved "inse", "dipl" …)
@@ -2687,12 +2764,12 @@ async function runSearch(q) {
     if (!box.isConnected || current !== 'search' || ($('#sq')||{}).value?.trim() !== q) return;
     box.innerHTML = `<h4>Popular now</h4>` + l.slice(0, 18).map(m => cardHtml(m, 'movie', { poster: true })).join(''); wireRows(box); return;
   }
-  const [mv, sr] = await Promise.all([catalog('movie', 'search=' + encodeURIComponent(q)), catalog('series', 'search=' + encodeURIComponent(q))]);
+  let [mv, sr] = await Promise.all([catalog('movie', 'search=' + encodeURIComponent(q)), catalog('series', 'search=' + encodeURIComponent(q))]);
   if (!box.isConnected || current !== 'search' || ($('#sq') || {}).value?.trim() !== q) return;
   // Best match first: same name, then names starting with it, then a whole word of it, then Cinemeta's order
   const fq = foldName(q), score = m => { const n = foldName(m.name); return n === fq ? 4 : n.startsWith(fq) ? 3 : (' ' + n + ' ').includes(' ' + fq + ' ') ? 2 : n.includes(fq) ? 1 : 0; };
   const rank = l => l.map((m, i) => [m, score(m), i]).sort((a, b) => b[1] - a[1] || a[2] - b[2]).map(x => x[0]);
-  sr.splice(0, sr.length, ...rank(sr)); mv.splice(0, mv.length, ...rank(mv));
+  sr = rank(sr); mv = rank(mv);
   const best = [...sr.slice(0, 1).map(m => [m, 'series']), ...mv.slice(0, 1).map(m => [m, 'movie'])].filter(([m]) => score(m) >= 3).sort((a, b) => score(b[0]) - score(a[0]))[0];
   const bestH = best ? `<h4>Best match</h4><div class="sbest">${cardHtml(best[0], best[1])}<div class="sbi"><b>${esc(best[0].name)}</b><span>${esc([best[1] === 'series' ? 'TV Show' : 'Movie', best[0].releaseInfo || best[0].year].filter(Boolean).join(' · '))}</span></div></div>` : '';
   const ch = live.loaded ? live.chans.filter(c => (' ' + foldName(c.name) + ' ').includes(foldName(q))).slice(0, 24) : [];
@@ -4284,7 +4361,7 @@ if (TVMODE) {
       if(!webPlayers?.remote?.('Back'))closePlayer();
       return true;
     }
-    if (current === 'detail') { go(navStack.pop() || 'home'); return true; }
+    if (current === 'detail') { goBack(); return true; }
     if (current !== 'home') { go('home'); return true; }
     return false;
   };
@@ -4359,7 +4436,7 @@ function showOnboarding(edit) {
         paint();
       };
       const paint = () => {
-      box.innerHTML = (shown.length ? '' : '<p class="onb-sub">Nothing by that name.</p>') + shown.map(m => `<button class="onb-post${st.favs.has(m.id) ? ' on' : ''}" data-p="${esc(m.id)}"><img loading="lazy" src="${esc(posterOf(m))}" alt="" onerror="this.remove()"><span>${esc(m.name)}</span></button>`).join('');
+      box.innerHTML = (shown.length ? '' : '<p class="onb-sub">Nothing by that name.</p>') + shown.map(m => `<button class="onb-post${st.favs.has(m.id) ? ' on' : ''}" data-p="${esc(m.id)}"><img loading="lazy" decoding="async" src="${esc(posterOf(m))}" alt="" onerror="this.remove()"><span>${esc(m.name)}</span></button>`).join('');
       box.querySelectorAll('[data-p]').forEach(b => b.onclick = () => {
         const m = posters.find(x => x.id === b.dataset.p); if (!m) return;
         if (st.favs.has(m.id)) st.favs.delete(m.id); else st.favs.set(m.id, { id: m.id, name: m.name, type: m.type });

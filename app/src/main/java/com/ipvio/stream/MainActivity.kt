@@ -299,18 +299,18 @@ class MainActivity : ComponentActivity() {
 @OptIn(ExperimentalFoundationApi::class)
 @androidx.compose.runtime.Composable
 fun tabListState(): androidx.compose.foundation.lazy.LazyListState =
-    rememberLazyListState(cacheWindow = androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(ahead = 420.dp, behind = 220.dp))
+    rememberLazyListState(cacheWindow = androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(ahead = if (Lite.on) 240.dp else 420.dp, behind = if (Lite.on) 120.dp else 220.dp))
 
 /** Every other list and grid (details, sports, Live TV, browse, categories): the next screenful is built ahead too. */
 @OptIn(ExperimentalFoundationApi::class)
 @androidx.compose.runtime.Composable
 fun smoothListState(): androidx.compose.foundation.lazy.LazyListState =
-    rememberLazyListState(cacheWindow = androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(ahead = 320.dp, behind = 160.dp))
+    rememberLazyListState(cacheWindow = androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(ahead = if (Lite.on) 200.dp else 320.dp, behind = if (Lite.on) 96.dp else 160.dp))
 
 @OptIn(ExperimentalFoundationApi::class)
 @androidx.compose.runtime.Composable
 fun smoothGridState(): androidx.compose.foundation.lazy.grid.LazyGridState =
-    androidx.compose.foundation.lazy.grid.rememberLazyGridState(cacheWindow = androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(ahead = 320.dp, behind = 160.dp))
+    androidx.compose.foundation.lazy.grid.rememberLazyGridState(cacheWindow = androidx.compose.foundation.lazy.layout.LazyLayoutCacheWindow(ahead = if (Lite.on) 200.dp else 320.dp, behind = if (Lite.on) 96.dp else 160.dp))
 
 @OptIn(ExperimentalFoundationApi::class)
 val SmoothSpec = object : BringIntoViewSpec {

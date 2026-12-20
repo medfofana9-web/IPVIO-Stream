@@ -691,12 +691,12 @@ internal fun SearchKeyboard(
 @Composable
 private fun KbKey(label: String, modifier: Modifier, onFocusChange: (Boolean) -> Unit, onRight: (() -> Boolean)?, icon: AIcon? = null, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val sc by animateFloatAsState(if (f) focusScale(1.08f) else 1f, FocusMotion, label = "kbkey")
+    val sc by animateFloatAsState(if (f) focusScale(1.025f) else 1f, FocusMotion, label = "kbkey")
     val shape = RoundedCornerShape(8.dp)
     Box(
         // Dark key boxes, light letters; the selected key is white with dark text
-        modifier.height(if (LmLook.ON) 44.dp else 40.dp).graphicsLayer { scaleX = sc; scaleY = sc }.clip(if (LmLook.ON) RoundedCornerShape(12.dp) else shape)
-            .background(if (f) DS.FocusFill else if (!LmLook.ON) Color(0xFF1B2030) else if (label.length > 1 || icon != null) Color(0x0FFFFFFF) else Color.Transparent)
+        modifier.height(44.dp).graphicsLayer { scaleX = sc; scaleY = sc }.clip(shape)
+            .background(if (f) DS.FocusFill else Color.Transparent)
             .onPreviewKeyEvent { e ->
                 if (onRight != null && e.type == KeyEventType.KeyDown && e.key == Key.DirectionRight) onRight() else false
             }
@@ -886,7 +886,7 @@ private fun SearchTab(label: String, count: Int?, selected: Boolean, onClick: ()
             if (count != null && count > 0) Text(count.toString(), color = if (f) DS.FocusInk else Color(0xFF7D8496), fontSize = 15.sp, maxLines = 1, raw = true)
         }
         Box(Modifier.padding(top = 6.dp).width(28.dp).height(3.dp).clip(RoundedCornerShape(2.dp))
-            .background(if (selected && !f) Color(0xFFE50914) else Color.Transparent))
+            .background(if (selected && !f) Color.White else Color.Transparent))
     }
 }
 

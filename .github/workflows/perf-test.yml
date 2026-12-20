@@ -6,6 +6,9 @@ name: Performance test
 # Also on every push to main and auto-fix that changes the app: promote.yml only promotes a build whose app commit passed,
 # and a run fails when Home got slower than the last passing run (.github/scripts/perf_compare.py).
 on:
+  pull_request:
+    branches: [main]
+    paths: ['app/**', '.github/workflows/perf-test.yml']
   workflow_dispatch:
   push:
     branches: [perf-test, main, auto-fix]
@@ -338,7 +341,7 @@ jobs:
           done
           echo "== checks again"; cat checks.txt 2>/dev/null || true
       - name: Store screenshots (branch perf-shots)
-        if: always()
+        if: always() && github.event_name != 'pull_request'
         run: |
           grep FofUntranslated marks.txt 2>/dev/null | sed 's/^.*FofUntranslated: //' | sort -u > untranslated.txt || true
           mkdir -p "$RUNNER_TEMP/shots"; cp *.jpg checks.txt untranslated.txt "$RUNNER_TEMP/shots/" 2>/dev/null || true
