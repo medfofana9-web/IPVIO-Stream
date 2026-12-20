@@ -5,6 +5,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -320,15 +322,15 @@ fun SportHub(live: List<Item>, onPlay: (Item, List<Item>) -> Unit) {
         if (LmLook.ON) {
             Text(raw = true, text = "Sports", color = Color.White, fontSize = spx(40), fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(start = DS.PageX, top = dpx(18), bottom = dpx(6)))
-            val counts = remember(feed.games) { feed.games.groupingBy { SportData.sportOf(it) }.eachCount() }
-            val sportsToday = SportData.SPORTS.filter { (counts[it.key] ?: 0) > 0 }
+            // Keep the same four sports available even on a quiet day.
+            val sportsToday = SportData.SPORTS
             @Composable fun req(on: Boolean): Modifier = if (on) Modifier.focusRequester(ContentFocus.req) else Modifier.trackFocus()
             LazyRow(contentPadding = PaddingValues(horizontal = DS.PageX, vertical = dpx(10)),
                 horizontalArrangement = Arrangement.spacedBy(dpx(12)), verticalAlignment = Alignment.CenterVertically) {
                 item(key = "all") { val on = tab == 0 && sport == null; WebPill(Lang.tr("All"), null, on, req(on), h = 46) { tab = 0; HubMemory.tab = 0; sport = null; HubMemory.sport = null } }
                 items(sportsToday, key = { "s" + it.key }) { s ->
                     val on = tab == 0 && sport == s.key
-                    WebPill(Lang.tr(s.label), null, on, req(on), h = 46) { tab = 0; HubMemory.tab = 0; sport = s.key; HubMemory.sport = s.key }
+                    WebPill(if (s.key == "nfl") "Football" else Lang.tr(s.label), null, on, req(on), h = 46) { tab = 0; HubMemory.tab = 0; sport = s.key; HubMemory.sport = s.key }
                 }
                 listOf(7 to "Your channels", 1 to "Live", 2 to "Schedule", 3 to "Leagues").forEach { (i, label) ->
                     item(key = "t$i") { val on = tab == i; WebPill(label, null, on, req(on), h = 46) { tab = i; HubMemory.tab = i } }
@@ -546,18 +548,73 @@ private fun HubOverview(feed: SportFeed.State, hub: HubCtx, selectedSport: Strin
         // The day's biggest games in team colors (live first, then by how popular the league is)
         val top10 = games.filter { it.state != 2 && !it.solo && statusKind(it) != 6 }
             .sortedWith(compareBy({ if (it.state == 1) 0 else 1 }, { if (SportHubFavs.isFavGame(it)) 0 else 1 }, { popularity(it) })).take(10)
-        grid("live", "Live Now", liveAll)
+        // Stable, real event artwork: the actual team marks, never a fabricated match photo.
+        val feature = if (LmLook.ON) liveAll.firstOrNull() ?: comingUp.firstOrNull() else null
+        val side = if (feature != null) liveAll.filter { it.key != feature.key }.take(3) else emptyList()
+        if (feature != null) item(key = "cinemaSportsFeature") {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dpx(20))) {
+                CinemaSportsFeature(feature, hub, Modifier.weight(1.7f))
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dpx(10))) {
+                    Text(raw = true, text = "Live Now", color = Color.White, fontSize = spx(24), fontWeight = FontWeight.Bold)
+                    if (side.isEmpty()) Text(raw = true, text = if (liveAll.isEmpty()) "No live games right now" else "You're viewing the only live event", color = Muted, fontSize = spx(18))
+                    side.forEach { g -> key(g.key) { CinemaSportsCompact(g, hub) } }
+                }
+            }
+        }
+        val featuredKeys = (side.map { it.key } + listOfNotNull(feature?.key)).toSet()
+        grid("live", if (feature != null) "More Live Games" else "Live Now", liveAll.filter { it.key !in featuredKeys })
         if (top10.size >= 3 && !LmLook.ON) item(key = "top10") { Box(Modifier.padding(top = dpx(8))) { GameTileRow("Top 10 Games Today", top10, hub, null) } }
         // My teams: only games not already in the Top 10 above (the same games side by side made the page repeat itself)
         val shown = if (top10.size >= 3 && !LmLook.ON) top10.map { it.key }.toSet() else emptySet()
         val mineRest = mine.filter { it.key !in shown }
         if (mineRest.isNotEmpty() && !LmLook.ON) item(key = "myteams") { GameTileRow("My teams", mineRest.take(12), hub, null) }
-        grid("soon", "Coming Up", comingUp)
+        grid("soon", "Coming Up", comingUp.filter { it.key != feature?.key })
         if (!SportPrefs.hideScores) grid("final", "Final", finals.take(12))
         if (!SportData.lastOk && games.isNotEmpty()) item(key = "stale") {
             Text("Hinweis: Die letzte Aktualisierung hat nicht geklappt. Angezeigt wird der letzte Stand.", color = Muted, fontSize = spx(14))
         }
     }
+    }
+}
+
+/** Cinema spotlight: real team artwork and one explicit action, without a background video decoder. */
+@Composable
+private fun CinemaSportsFeature(g: SportData.Game, hub: HubCtx, modifier: Modifier) {
+    val live = g.state == 1
+    val shape = RoundedCornerShape(dpx(18))
+    val a = teamColor(g.away.color) ?: Color(0xFF252735)
+    val b = teamColor(g.home.color) ?: Color(0xFF252735)
+    Box(modifier.height(dpx(328)).clip(shape)
+        .background(Brush.horizontalGradient(listOf(Color(0xFF111114), a.copy(alpha = .48f), b.copy(alpha = .52f))))
+        .border(1.dp, Color(0x28FFFFFF), shape).padding(dpx(24))) {
+        Row(Modifier.align(Alignment.TopEnd), horizontalArrangement = Arrangement.spacedBy(dpx(12)), verticalAlignment = Alignment.CenterVertically) {
+            TeamLogo(g.away.logo, g.away.abbr, dpx(92))
+            Text(raw = true, text = "vs", color = Color(0xAAFFFFFF), fontSize = spx(16))
+            TeamLogo(g.home.logo, g.home.abbr, dpx(92))
+        }
+        Column(Modifier.align(Alignment.BottomStart), verticalArrangement = Arrangement.spacedBy(dpx(10))) {
+            Text(raw = true, text = if (live) "● LIVE" else "UP NEXT", color = if (live) Color(0xFFFF625F) else Color(0xB3FFFFFF), fontSize = spx(17), fontWeight = FontWeight.Bold)
+            Text(raw = true, text = if (g.solo) g.title else g.away.name + " vs " + g.home.name, color = Color.White, fontSize = spx(34), fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            Text(raw = true, text = listOf(g.groupName, if (live) statusText(g) else dayTime(g.start), if (!SportPrefs.hideScores && live) scoreLine(g) else "").filter { it.isNotBlank() }.joinToString(" · "), color = Color(0xCFFFFFFF), fontSize = spx(17), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            WebPill(if (live) "Watch live" else "Game details", if (live) AIcon.Play else AIcon.Info, true, Modifier.trackFocus(), h = 48) { if (live) hub.watch(g) else hub.open(g) }
+        }
+    }
+}
+
+@Composable
+private fun CinemaSportsCompact(g: SportData.Game, hub: HubCtx) {
+    var focused by remember { mutableStateOf(false) }
+    val shape = RoundedCornerShape(dpx(12))
+    Row(Modifier.fillMaxWidth().height(dpx(87)).clip(shape)
+        .background(Color(0xFF17171A)).border(if (focused) 3.dp else 1.dp, if (focused) Color.White else Color(0x22FFFFFF), shape)
+        .trackFocus().onFocusChanged { focused = it.isFocused }.clickable { hub.watch(g) }.padding(horizontal = dpx(12)),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dpx(10))) {
+        TeamLogo(g.away.logo, g.away.abbr, dpx(38))
+        TeamLogo(g.home.logo, g.home.abbr, dpx(38))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dpx(4))) {
+            Text(raw = true, text = g.away.name + " vs " + g.home.name, color = Color.White, fontSize = spx(17), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(raw = true, text = listOf("● LIVE", g.groupName, if (SportPrefs.hideScores) "" else scoreLine(g)).filter { it.isNotBlank() }.joinToString(" · "), color = Color(0xBFFFFFFF), fontSize = spx(13), maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
     }
 }
 

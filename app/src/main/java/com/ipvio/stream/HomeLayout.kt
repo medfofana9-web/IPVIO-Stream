@@ -83,10 +83,10 @@ open class BlockLayout(private val prefName: String, val blocks: List<LayoutBloc
 private val HOME_BLOCKS = listOf(
     LayoutBlock("hero", "Große Slideshow", "Großes Bild oben mit aktuellen Filmen und Serien", fixed = true),
     LayoutBlock("resume", "Weiterschauen", "Dort weitermachen, wo du aufgehört hast"),
+    LayoutBlock("trend", "Top 10 heute", "Die beliebtesten Titel des Tages"),
     LayoutBlock("sportlive", "Live sports", "Games on now: one click plays the right channel"),
     LayoutBlock("newep", "New Episodes This Week", "Shows you watch that got new episodes"),
     LayoutBlock("wl", "Meine Liste", "Titel, die du dir gemerkt hast"),
-    LayoutBlock("trend", "Top 10 heute", "Die beliebtesten Titel des Tages"),
     LayoutBlock("stremio", "From your Stremio addons", "Popular movies and series, plus your addons' catalogs"),
     LayoutBlock("because", "Weil du etwas geschaut hast", "Ähnliche Titel zu deinem letzten Film oder deiner letzten Serie"),
     LayoutBlock("newm", "Neue Filme", "Zuletzt hinzugefügte Filme"),
@@ -110,8 +110,14 @@ object FofHome {
         val p = c.applicationContext.getSharedPreferences("fof_flags", android.content.Context.MODE_PRIVATE)
         // v2 (Netflix order): Continue Watching, My List, Top 10, then the discovery rows
         // v4: adds "New Episodes This Week" after My List. v3 (Mac look): the Mac app's order – Continue Watching, Top 10, My List, then the discovery rows
-        if (p.getBoolean("home_v5", false)) return
+        if (p.getBoolean("home_v6", false)) return
         HomeLayout.init(c)
+        // Only migrate an untouched stock layout; retain custom row ordering and visibility.
+        val v5 = listOf("hero", "resume", "sportlive", "newep", "wl", "trend") + HOME_BLOCKS.drop(6).map { it.id }
+        val hiddenV5 = setOf("favch", "hist", "tiles", "chnow", "topm", "tops", "newm", "news")
+        if (HomeLayout.order == v5 && HomeLayout.hidden == hiddenV5) HomeLayout.reset(c)
+        p.edit().putBoolean("home_v6", true).apply()
+        if (p.getBoolean("home_v5", false)) return
         val prior = listOf("hero", "resume", "trend", "wl", "newep", "sportlive") + HOME_BLOCKS.drop(6).map { it.id }
         val hiddenBefore = setOf("sportlive", "favch", "hist", "tiles", "chnow", "topm", "tops", "newm", "news")
         if (HomeLayout.order == prior && HomeLayout.hidden == hiddenBefore) HomeLayout.reset(c)

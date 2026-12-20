@@ -758,8 +758,8 @@ function cardHtml(m, type, opts = {}) {
   return `<div class="card" data-type="${esc(type || m.type)}" data-id="${esc(m.id)}" title="${esc(m.name)}">
     <div class="ph">${esc(m.name)}</div>${img ? `<img loading="lazy" decoding="async" src="${esc(img)}" onerror="this.remove()">` : ''}${opts.top ? '<div class="tag10">TOP<br>10</div>' : ''}${opts.cap ? `<div class="pcap"><b>${esc(m.name)}</b><span>${esc(m.releaseInfo || m.year || '')}</span></div>` : ''}</div>`;
 }
-function rowHtml(title, inner, more) {
-  return `<section class="row"><h2><span class="sl">/</span>${esc(title)}${more ? `<a class="lmall" data-more="${esc(more)}" tabindex="0">See all</a>` : ''}</h2>
+function rowHtml(title, inner, more, extraClass = '') {
+  return `<section class="row${extraClass ? ' ' + extraClass : ''}"><h2><span class="sl">/</span>${esc(title)}${more ? `<a class="lmall" data-more="${esc(more)}" tabindex="0">See all</a>` : ''}</h2>
     <div class="strip"><button class="arrow l"><i class=ic-chevl></i></button><div class="track">${inner}</div><button class="arrow r"><i class=ic-chevr></i></button></div></section>`;
 }
 function wireRows(root) {
@@ -820,11 +820,11 @@ function matchPct(m) { const r = parseFloat(m.imdbRating); return isNaN(r) ? 90 
 function continueRow() {
   if (!acct.watch.length) return '';
   return rowHtml('Continue Watching', acct.watch.slice(0, 20).map((w, i) => {
-    const tt = ttOf(w.id); const pr = w.dur > 0 && !w.next ? Math.min(100, Math.round(w.pos * 100 / w.dur)) : 0;
-    const sub = w.s || w.e ? `S${w.s} E${w.e}${w.next ? ' · Up next' : ''}` : (w.dur ? Math.max(1, Math.round((w.dur - w.pos) / 60000)) + ' min left' : '');
-    return `<div class="card wide" data-w="${i}"><div class="ph">${esc(w.title)}</div>${tt ? `<img loading="lazy" decoding="async" src="${esc(bgOf(tt))}" onerror="if(!this.dataset.p){this.dataset.p=1;this.src='${esc(posterOfId(tt))}'}else this.remove()">` : ''}
-      <div class="cap">${esc(w.title.replace(/\s*S\d+\s*E\d+\s*$/i, ''))}<div>${esc(sub)}</div></div>${pr ? `<div class="prog"><i style="width:${pr}%"></i></div>` : ''}${tt ? '<button class="cw-det" title="Details">Details</button>' : ''}</div>`;
-  }).join(''));
+    const tt = ttOf(w.id); const pr = w.dur > 0 && !w.next ? Math.max(0, Math.min(100, Math.round(w.pos * 100 / w.dur))) : 0;
+    const left = !w.next && w.dur > w.pos && w.pos >= 0 ? Math.ceil((w.dur - w.pos) / 60000) + ' min left' : '';
+    const sub = [w.s || w.e ? `S${w.s} E${w.e}` : '', w.next ? 'Up next' : left].filter(Boolean).join(' · ');
+    return `<div class="card wide cinema-resume" data-w="${i}" role="button" tabindex="0"><div class="cw-art"><div class="ph">${esc(w.title)}</div>${tt ? `<img loading="${i < 4 ? 'eager' : 'lazy'}" decoding="async" src="${esc(bgOf(tt).replace('/large/', '/medium/'))}" onerror="if(!this.dataset.p){this.dataset.p=1;this.src='${esc(posterOfId(tt))}'}else this.remove()">` : ''}${tt ? '<button class="cw-det" title="Details">Details</button>' : ''}</div>${pr ? `<div class="prog"><i style="width:${pr}%"></i></div>` : '<div class="cw-progress-spacer"></div>'}<div class="cap">${esc(w.title.replace(/\s*S\d+\s*E\d+\s*$/i, ''))}<div>${esc(sub)}</div></div></div>`;
+  }).join(''), null, 'cw-shelf');
 }
 // Continue Watching entry → the request Play uses (same id, episode and saved spot as the title page's Resume)
 function cwReq(w, tt) {
@@ -839,12 +839,15 @@ function wireContinue(root) {
     const w = acct.watch[+c.dataset.w], id = w && ttOf(w.id);
     return id ? cwReq(w,id) : null;
   }));
-  root.querySelectorAll('[data-w]').forEach(c => c.onclick = ev => {
+  root.querySelectorAll('[data-w]').forEach(c => {
+    c.onkeydown = ev => { if (ev.target === c && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); c.click(); } };
+    c.onclick = ev => {
     const w = acct.watch[+c.dataset.w]; if (!w) return; const tt = ttOf(w.id);
     const series = !!(w.s || w.e);
     if (tt && ev.target.closest('.cw-det')) return openTitle(series ? 'series' : 'movie', tt);
     if (tt) return watch(cwReq(w, tt));
     if (w.url) play({ url: w.url, title: w.title, start: w.pos });
+    };
   });
 }
 
@@ -1064,10 +1067,18 @@ async function renderHome(pg) {
   // The big picture opens on what you were watching (started, not finished, a real title)
   const rw = acct.watch.find(w => ttOf(w.id) && !w.next && w.dur > 0 && w.pos > 60000 && w.dur - w.pos > 120000);
   const rwType = rw && (rw.s || rw.e) ? 'series' : 'movie';
-  const [mv, sr, rm] = await Promise.all([catalog('movie'), catalog('series'), rw ? metaOf(rwType, ttOf(rw.id)) : null]);
+  const rwId = rw && ttOf(rw.id);
+  const slides = [];
+  let resumeMeta = null;
+  if (rwId) metaOf(rwType, rwId).then(m => {
+    resumeMeta = m;
+    if (m && valid() && slides[0]?.w === rw) Object.assign(slides[0].m, m, {id: rwId, type:rwType});
+  });
+  // Resume does not depend on a third metadata request before first paint.
+  const [mv, sr] = await Promise.all([catalog('movie'), catalog('series')]);
+  const rm = rwId && (resumeMeta || cache.get(`${CM}/meta/${rwType}/${rwId}.json`)?.v?.meta || (rwType === 'series' ? sr : mv).find(m => m.id === rwId) || { id: rwId, name: rw.title, background: bgOf(rwId) });
   if (!valid()) return;
   const isTt = m => m && m.id && m.id.startsWith('tt');
-  const slides = [];
   if (rm) slides.push({ m: Object.assign({ type: rwType }, rm, { id: ttOf(rw.id) }), w: rw });
   mv.filter(isTt).slice(0, 4).forEach((m, i) => slides.push({ m: Object.assign({ type: 'movie' }, m), label: `#${i + 1} in Movies today` }));
   sr.filter(isTt).slice(0, 3).forEach((m, i) => slides.push({ m: Object.assign({ type: 'series' }, m), label: `#${i + 1} in TV Shows today` }));
@@ -1076,8 +1087,7 @@ async function renderHome(pg) {
   const topM = mv.filter(isTt).slice(0, 10), topS = sr.filter(isTt).slice(0, 10);
   const top = takeUnique([...mv.slice(0, 10), ...sr.slice(0, 10)].flatMap((m,i)=>i<10?[m,sr[i]].filter(Boolean):[]),10);
   const genreRows = [['Action', 'movie', 'Action'], ['Laugh Out Loud', 'movie', 'Comedy'], ['Binge-worthy Crime', 'series', 'Crime'], ['Sci-Fi & Fantasy', 'movie', 'Sci-Fi'], ['Edge-of-Your-Seat Thrillers', 'movie', 'Thriller'], ['Family Movie Night', 'movie', 'Family'], ['Drama Series', 'series', 'Drama'], ['Animation', 'movie', 'Animation']];
-  pg.innerHTML = `${lmHeroHtml()}<div class="lm-body"><div class="lm-main"><div id="watchnow"></div>${continueRow()}<div id="livenow"></div><div id="newrow"></div><div id="mylistrow"></div><div id="picksrow"></div><div id="forurow"></div><div id="pickedrow"></div>
-    <div class="lm-toprow${webLook ? ' t10b' : ''}">${rowHtml('Trending Today', top.map((m, k) => cardHtml(m, m.type, {})).join(''))}</div>
+  pg.innerHTML = `${lmHeroHtml()}<div class="lm-body"><div class="lm-main">${continueRow()}<div class="lm-toprow${webLook ? ' t10b' : ''}">${rowHtml('Trending Today', top.map((m, k) => cardHtml(m, m.type, {})).join(''))}</div><div id="watchnow"></div><div id="livenow"></div><div id="newrow"></div><div id="mylistrow"></div><div id="picksrow"></div><div id="forurow"></div><div id="pickedrow"></div>
     ${rowHtml('Popular Movies', takeUnique(mv, 30).map(m => cardHtml(m, 'movie')).join(''), 'movie')}
     ${rowHtml('Popular TV Shows', takeUnique(sr, 30).map(m => cardHtml(m, 'series')).join(''), 'series')}
     <div id="genres"></div></div>${webLook ? '' : lmSideHtml()}</div><div style="height:60px"></div>`;
@@ -1103,7 +1113,7 @@ async function renderHome(pg) {
     const l = await catalog(type, 'genre=' + encodeURIComponent(g));
     if (!valid() || !$('#genres')) return;
     const unique=takeUnique(l,30);
-    if (unique.length) { $('#genres').insertAdjacentHTML('beforeend', rowHtml(title, unique.map(m => cardHtml(m, type)).join(''))); wireRows($('#genres')); }
+    if (unique.length) { $('#genres').insertAdjacentHTML('beforeend', rowHtml(title, unique.map(m => cardHtml(m, type)).join(''))); wireRows($('#genres').lastElementChild); }
   }
 }
 
@@ -1853,7 +1863,7 @@ const LEAGUES = [
   ['bra', 'Brasileirão', 'soccer/bra.1'], ['arg', 'Liga Profesional', 'soccer/arg.1'], ['nwsl', 'NWSL', 'soccer/usa.nwsl'],
   ['boxing', 'Boxing', 'boxing/feed']
 ];
-const SPORT_TABS = [['all', 'All'], ['basketball', 'Basketball'], ['soccer', 'Soccer'], ['nfl', 'NFL'], ['boxing', 'Boxing']];
+const SPORT_TABS = [['all', 'All'], ['basketball', 'Basketball'], ['soccer', 'Soccer'], ['nfl', 'Football'], ['boxing', 'Boxing']];
 const sportForLeague = l => l[2].startsWith('basketball/') ? 'basketball' : l[2].startsWith('soccer/') ? 'soccer' : l[2].startsWith('football/') ? 'nfl' : l[2] === 'boxing/feed' ? 'boxing' : '';
 const leaguesForSport = sport => LEAGUES.filter(l => sport === 'all' || sportForLeague(l) === sport);
 const normalizeSportPick = pick => SPORT_TABS.some(([k]) => k === pick) ? pick : sportForLeague(LEAGUES.find(l => l[0] === pick) || ['', '', '']) || (pick === 'ncaaf' ? 'nfl' : 'all');
@@ -1956,7 +1966,7 @@ function spCard(g, i) {
   const live = g.state === 'in', post = g.state === 'post';
   const mins = Math.round((Date.parse(g.date) - Date.now()) / 60000);
   const when = live ? g.detail : post ? 'Final' : mins > 0 && mins < 360 ? 'Starts in ' + (mins >= 60 ? Math.floor(mins / 60) + 'h ' : '') + (mins % 60) + 'm' : new Date(g.date).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
-  const row = t => `<div class="spt" style="background:linear-gradient(90deg,${teamCol(t.color)}dd,${teamCol(t.color)}77)">${t.logo ? `<img src="${esc(t.logo)}" onerror="this.style.visibility='hidden'">` : '<span class="nolg"></span>'}<span class="tn">${esc(t.short || t.name)}<small>${esc(t.record || '')}</small></span>${g.lk !== 'boxing' && g.lk !== 'boxing' && g.state !== 'pre' ? `<b>${esc(t.score || '0')}</b>` : ''}</div>`;
+  const row = t => `<div class="spt" style="background:linear-gradient(90deg,${teamCol(t.color)}dd,${teamCol(t.color)}77)">${t.logo ? `<img loading="lazy" decoding="async" src="${esc(t.logo)}" onerror="this.style.visibility='hidden'">` : '<span class="nolg"></span>'}<span class="tn">${esc(t.short || t.name)}<small>${esc(t.record || '')}</small></span>${g.lk !== 'boxing' && g.lk !== 'boxing' && g.state !== 'pre' ? `<b>${esc(t.score || '0')}</b>` : ''}</div>`;
   return `<div class="spc" data-g="${i}" tabindex="0"><div class="spl">${esc(g.league || '')}</div><div class="spteams">${row(g.away)}${row(g.home)}</div><div class="sps">${live ? '<span class="live">LIVE</span>' : ''}<b>${esc(when)}</b><small>${esc(g.nets.join(' · '))}</small></div></div>`;
 }
 function spPanel(g) {
@@ -1965,7 +1975,7 @@ function spPanel(g) {
   const live = g.state === 'in';
   p.innerHTML = `<div class="spbig"><div class="spbg"><div style="background:linear-gradient(180deg,${teamCol(g.away.color)},#0c1018)">${g.away.logo ? `<img src="${esc(g.away.logo)}">` : ''}</div><div style="background:linear-gradient(180deg,${teamCol(g.home.color)},#0c1018)">${g.home.logo ? `<img src="${esc(g.home.logo)}">` : ''}</div></div><div class="lg" id="spv"></div>
     <div class="spsc"><div>${[g.away, g.home].map(t => `<div class="spr">${esc(t.short || t.name)}${g.state !== 'pre' ? `<b>${esc(t.score || '0')}</b>` : ''}</div>`).join('')}</div><div class="spw">${live ? '<span class="live">LIVE</span>' : ''}<b>${esc(live ? g.detail : g.state === 'post' ? 'Final' : new Date(g.date).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}</b></div></div></div>
-    <div class="spinfo"><div><small>Game</small>${esc([g.league, g.away.name + (g.lk === 'boxing' ? ' vs ' : ' at ') + g.home.name].filter(Boolean).join(' · '))}</div><div><small>Watching on</small><span id="spch">${esc(g.nets.join(' · ') || '—')}</span></div><button class="btn primary" id="spwatch"><i class=ic-play></i>${live ? 'Watch' : 'Game options'}</button></div>`;
+    <div class="spinfo"><div><small>Game</small>${esc([g.league, g.away.name + (g.lk === 'boxing' ? ' vs ' : ' at ') + g.home.name].filter(Boolean).join(' · '))}</div><div><small>Watching on</small><span id="spch">${esc(g.nets.join(' · ') || '—')}</span></div><button class="btn primary" id="spwatch"><i class=ic-play></i>${live ? 'Watch live' : 'Game options'}</button></div>`;
   $('#spwatch').onclick = () => { stopPreview(); quickGame(g); };
   // A live game plays muted in the big picture after a moment (Mac only; the phone keeps its data)
   if (live && HOVER && !WEB) setTimeout(async () => {
@@ -2096,8 +2106,8 @@ async function renderSports(pg) {
   pg.innerHTML = `<div class="sports"><h1>Sports</h1><div class="chips">${SPORT_TABS.map(([k, l]) => `<button data-k="${k}" class="${k === sportPick ? 'on' : ''}">${l}</button>`).join('')}</div>${sportPick === "boxing" ? '<button class="btn" id="boxsettings">Boxing schedule settings</button>' : ""}<div id="sg"><div class="spin"></div></div></div>`;
   if ($('#boxsettings',pg)) $('#boxsettings',pg).onclick=()=>boxingFeedSettings(pg);
   pg.querySelectorAll('.chips button').forEach(b => b.onclick = () => { sportPick = b.dataset.k; store.set('sport', sportPick); renderSports(pg); });
-  const scores=document.createElement('button'),scoreKey='hideScores:'+acct.profile?.id;
-  const showScores=hide=>{document.body.classList.toggle('noScores',hide);scores.textContent=hide?'Show scores':'Hide scores';};
+  const scores=document.createElement('button'); scores.className='score-toggle'; const scoreKey='hideScores:'+acct.profile?.id;
+  const showScores=hide=>{document.body.classList.toggle('noScores',hide);scores.textContent=hide?'Scores hidden':'Scores visible';scores.setAttribute('aria-pressed',String(hide));scores.setAttribute('aria-label',hide?'Show scores':'Hide scores');};
   showScores(!!store.get(scoreKey,true));scores.onclick=()=>{const hide=!document.body.classList.contains('noScores');store.set(scoreKey,hide);showScores(hide);renderSports(pg);};
   $('.chips',pg).appendChild(scores);
   const selectedSport = sportPick;
@@ -2123,16 +2133,21 @@ async function renderSports(pg) {
   const pins = pinList().map(p => ({ p, c: pinResolve(p) }));
   const pinHtml = GUEST ? "" : `<h3 class="spsec">Your Channels</h3>${pins.map((x, i) => `<div class="pinc" data-p="${i}" tabindex="0"><span class="pinlg" style="background:${pinCol(x.c ? x.c.name : x.p)}">${x.c && x.c.logo ? `<img src="${esc(x.c.logo)}" onerror="this.remove()">` : ''}<b>${esc(pinLabel(x.p, x.c))}</b></span><div class="pinnm"><b>${esc(pinLabel(x.p, x.c))}</b><small>${x.c ? esc(x.c.name) : live.loaded ? 'Not in your playlist' : 'Finding channel…'}</small></div><button class="pinx" title="Unpin"><i class=ic-x></i></button></div>`).join('')}<button class="pinadd">+ Pin a channel</button>`;
   const emptyBoxing = selectedSport === 'boxing' && !all.length ? '<div class="fof-state"><h2>No boxing matches found</h2><p>Refresh your TV guide or configure a boxing schedule feed.</p></div>' : '';
-  const listHtml = emptyBoxing + groups.filter(([h, l]) => l.length && (h !== 'Final' || !store.get(scoreKey,true))).map(([h, l]) => `<h3 class="spsec">${h === 'Live Now' ? '<i></i>' : ''}${h}<small>${l.length} ${l.length === 1 ? 'game' : 'games'}</small></h3>${l.map(g => { idx.push(g); return spCard(g, n++); }).join('')}`).join('') + pinHtml;
-  if (!listHtml) { $('#sg').innerHTML = '<div class="fof-state"><h2>No games today</h2><p>Choose another league to see more upcoming games.</p></div>'; return; }
+  const groupHtml = (h, l) => l.length ? `<section class="sports-group"><h3 class="spsec">${h === 'Live Now' ? '<i></i>' : ''}${h}<small>${l.length} ${l.length === 1 ? 'game' : 'games'}</small></h3><div class="sports-grid">${l.map(g => { idx.push(g); return spCard(g, n++); }).join('')}</div></section>` : '';
+  const liveGames = groups[0][1];
+  const liveHtml = groupHtml('Live Now', liveGames);
+  const listHtml = emptyBoxing + groups.slice(1).filter(([h]) => h !== 'Final' || !store.get(scoreKey,true)).map(([h,l]) => groupHtml(h,l)).join('') + pinHtml;
+  if (!listHtml && !liveHtml) { $('#sg').innerHTML = '<div class="fof-state"><h2>No games today</h2><p>Choose another league to see more upcoming games.</p></div>'; return; }
   // Split view (same as the TV): games on the left, the selected one large on the right
   const keep = renderSports.sel;
-  $('#sg').innerHTML = tvRemoteHtml(idx) + `<div class="spsplit"><div class="splist">${listHtml}</div><div class="sppanel" id="spp"></div></div>`;
+  $('#sg').innerHTML = tvRemoteHtml(idx) + `<div class="cinema-sports-top"><div class="sppanel" id="spp"></div><div class="cinema-live">${liveHtml || '<div class="fof-state"><h2>No live games right now</h2><p>Explore the upcoming schedule below.</p></div>'}</div></div><div class="cinema-sports-bottom">${listHtml}</div>`;
   tvRemoteWire(idx);
   const pick = i => {
-    const g = idx[i]; if (!g) return; renderSports.sel = g.id;
+    const g = idx[i]; if (!g || !valid()) return;
+    if (renderSports.sel === g.id && $('#spwatch', pg)) return;
+    renderSports.sel = g.id;
     $('#sg').querySelectorAll('.spc').forEach(el => el.classList.toggle('sel', +el.dataset.g === i));
-    spPanel(g); setGlow(teamCol(g.home.color), teamCol(g.away.color));
+    spPanel(g);
   };
   if (castTV && !castTV.dlna) $('#sg').querySelectorAll('.spc').forEach(el => {
     const g = idx[+el.dataset.g]; if (!g || g.state === 'post') return;
@@ -2142,7 +2157,9 @@ async function renderSports(pg) {
   });
   $('#sg').querySelectorAll('.spc').forEach(el => {
     el.onclick = () => { stopPreview(); quickGame(idx[+el.dataset.g]); };   // hover (Mac) shows it on the right, a click watches
-    if (HOVER) el.onmouseenter = () => { clearTimeout(renderSports.h); renderSports.h = setTimeout(() => pick(+el.dataset.g), 250); };
+    if (HOVER) el.onmouseenter = () => { clearTimeout(renderSports.h); renderSports.h = setTimeout(() => { if (valid() && el.isConnected) pick(+el.dataset.g); }, 350); };
+    el.onfocus = () => { if (valid()) pick(+el.dataset.g); };
+    el.onkeydown = ev => { if (ev.target === el && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); el.click(); } };
   });
   $('#sg').querySelectorAll('.pinc').forEach(el => {
     const x = pins[+el.dataset.p];
@@ -2160,8 +2177,13 @@ async function renderSports(pg) {
   renderSports.live = setInterval(async () => {
     if (current !== 'sports' || !$('#sg')) { clearInterval(renderSports.live); return; }
     const L = renderSports.idx || [], paths = [...new Set(L.filter(g => g.state === 'in').map(g => g.path))];
-    if (!paths.length || document.hidden) return;
-    const fresh = {}; (await Promise.all(paths.map(p => scoreboard(p, true)))).flat().forEach(g => fresh[g.id] = g);
+    if (!paths.length || document.hidden || !valid() || renderSports.refreshing) return;
+    renderSports.refreshing = true;
+    let fresh = {};
+    try { (await Promise.all(paths.map(p => scoreboard(p, true)))).flat().forEach(g => fresh[g.id] = g); }
+    catch (_) { return; }
+    finally { renderSports.refreshing = false; }
+    if (!valid()) return;
     L.forEach((g, i) => {
       const f = fresh[g.id]; if (!f) return;
       Object.assign(g.home, { score: f.home.score }); Object.assign(g.away, { score: f.away.score }); g.detail = f.detail; g.state = f.state;

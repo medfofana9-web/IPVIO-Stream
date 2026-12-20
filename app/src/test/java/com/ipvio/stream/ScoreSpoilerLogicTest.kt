@@ -10,6 +10,11 @@ class ScoreSpoilerLogicTest {
     private val other = "NBA|402"
 
     @Test
+    fun hiddenByDefaultOnSportsOverview() {
+        assertTrue(SportPrefs.DEFAULT_HIDE_SCORES)
+    }
+
+    @Test
     fun hiddenByDefaultInsidePlayback() {
         // Overlay off (the default): no score popup inside playback, not even for the game on screen
         for (t in listOf("Score", "Final", "Close game", "Overtime"))
