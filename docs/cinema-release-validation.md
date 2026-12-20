@@ -4,7 +4,7 @@ This is a release candidate, not a release. Keep the existing Android Early chan
 
 ## Automated validation
 
-- FOF TV pull request checks: Android unit tests and debug assembly; desktop/shared renderer regression tests; unsigned native iOS compilation.
+- FOF TV pull request checks: Android unit tests and debug assembly; desktop/shared renderer regression tests; Chromium and WebKit browser-rendered offline journeys (desktop, iPhone and iPad sizes); Mac Intel/Apple Silicon packaging with verified ad hoc signing; unsigned native iOS compilation and iPhone/iPad simulator launch. These are pre-release artifacts only, not production updates. The browser fixtures intentionally replace real sign-in and use synthetic catalog data; they cannot verify actual provider or customer-network behavior.
 - Performance test: generated 4,000-movie and 24,000-channel playlist, navigation and search, memory and frame metrics, no app crash/freeze, no regression from previous passing measurements.
 - Playback test: expired links, unavailable streams, recovery and seek, and fast channel zapping.
 - Soak test: eight rounds of normal TV navigation and playback, memory and stability.
