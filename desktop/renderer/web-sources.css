@@ -242,6 +242,11 @@ body .sheet-bg .sheet,body .fofProviders{background:#1b1b1e;-webkit-backdrop-fil
 #page[data-tab=home] .lmh.hb .lmh-in{bottom:34px}
 #page[data-tab=home] .lmh.hb .lmh-t h1{font-size:clamp(31px,3.7vw,60px)}
 #page[data-tab=home] .lmh.hb .lmh-b{margin-top:15px}
+/* Legacy skewed-button pseudo-elements are hidden in the shared renderer.
+   Paint the actual Home controls so Play/Resume can never become dark-on-dark. */
+body #page[data-tab=home] .lmh-b .sk{background:#ffffff24!important}
+body #page[data-tab=home] .lmh-b .sk:not(.pri):is(:hover,:focus-visible){background:#ffffff36!important}
+body #page[data-tab=home] .lmh-b .sk.pri{background:#fff!important;color:#080809!important}
 #page[data-tab=home] .lmh.hb .lmh-dots{bottom:9px}
 #page[data-tab=home] .cw-shelf .track{gap:16px;padding-bottom:12px}
 #page[data-tab=home] .cw-shelf .card.cinema-resume{width:clamp(200px,22vw,390px);aspect-ratio:auto;overflow:visible;background:transparent;box-shadow:none;border:0;border-radius:0;display:flex;flex-direction:column;flex:none;transform:none}

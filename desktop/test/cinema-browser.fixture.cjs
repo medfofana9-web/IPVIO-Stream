@@ -98,6 +98,11 @@ async function run(browser, spec) {
       assert((await resume.textContent()).includes('18 min left'),'resume shows accurate time remaining');
       assert(await resume.locator('.cw-art').boundingBox(),'artwork occupies a fixed box');
     }
+    const mainAction=page.locator('#page[data-tab=home] .lmh-b .sk.pri');
+    assert(await mainAction.isVisible(),'primary Home control is visible');
+    const mainActionStyle=await mainAction.evaluate(el=>({background:getComputedStyle(el).backgroundColor,ink:getComputedStyle(el).color}));
+    assert.equal(mainActionStyle.background,'rgb(255, 255, 255)','primary Home control has a solid white background, not a hidden pseudo-element');
+    assert.equal(mainActionStyle.ink,'rgb(8, 8, 9)','primary Home control has contrasting dark ink');
     await page.screenshot({path:path.join(shots,spec.name+'-home.png')});
     if(spec.guest){
       assert(!visible.includes('live')&&!visible.includes('library')&&!visible.includes('mylist'), 'guest access blocked');

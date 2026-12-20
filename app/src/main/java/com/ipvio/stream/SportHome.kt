@@ -31,7 +31,9 @@ import kotlinx.coroutines.withContext
 
 /** Fof sports settings (per device): hide scores, leagues of the home row. */
 object SportPrefs {
-    @Volatile var hideScores = false
+    // Match the web Cinema renderer: a profile must explicitly opt in to scores.
+    internal const val DEFAULT_HIDE_SCORES = true
+    @Volatile var hideScores = DEFAULT_HIDE_SCORES
         private set
     var version by mutableIntStateOf(0)
         private set
@@ -41,7 +43,7 @@ object SportPrefs {
     fun init(c: Context) {
         if (inited) return
         inited = true
-        hideScores = prefs(c).getBoolean("hide_scores", false)
+        hideScores = prefs(c).getBoolean("hide_scores", DEFAULT_HIDE_SCORES)
         bugOff = prefs(c).getBoolean("bug_off", false)
     }
 
