@@ -306,3 +306,10 @@ body.noScores #page .spt b,body.noScores #page .spr b,body.noScores #page .lml-t
   #page[data-tab=sports] .cinema-sports-top .spinfo>div{font-size:13px}
   #page[data-tab=sports] .sports .chips button{padding:8px 10px 12px!important}
 }
+
+/* Audio metadata stays inside More rather than adding another crowded player control. */
+.directOptions .audioLook[hidden]{display:none}
+.directOptions .audioLook{display:grid;gap:7px;padding:10px 0;border-top:1px solid rgba(255,255,255,.12)}
+.directOptions .audioLook label{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:13px}
+.directOptions .audioLook select{min-width:0;max-width:65%;border:1px solid rgba(255,255,255,.18);background:#282930;color:#fff;border-radius:8px;padding:6px;font:inherit}
+.directOptions .audioLook .audio-note{font-size:12px;color:#c6c7cd;line-height:1.35}

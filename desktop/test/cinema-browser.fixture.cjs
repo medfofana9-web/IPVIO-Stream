@@ -20,7 +20,19 @@ window.cinemaFixture = {
     renderShell('home');
   },
   go,
-  search:runSearch
+  search:runSearch,
+  audioFixture() {
+    cur={live:false,req:{type:'series',id:'tt9100000',season:1,episode:1}};
+    playTok++;
+    hls={audioTracks:[{lang:'ita',name:'Italian'},{lang:'eng',name:'English'},{lang:'en',name:'English Audio Description'}],audioTrack:0};
+    $('#player').classList.remove('hidden');
+    cinemaDirectLayout(false); startAudioSelection(cur); refreshAudioSelection(true);
+    videoOptions.open=true;
+    return hls.audioTrack;
+  },
+  audioSelected(){return hls.audioTrack;},
+  audioCleanup(){resetAudioSelection();videoOptions.open=false;hls=null;cur=null;$('#player').classList.add('hidden');}
+
 };`;
 
 const artwork = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="360" height="540"><rect width="360" height="540" fill="#303b53"/></svg>');
@@ -158,6 +170,17 @@ async function run(browser, spec) {
     await page.waitForTimeout(700);
     assert((await page.locator('#sr').textContent()).includes('Fixture Film 2'),'stale search response did not replace new search');
     await page.screenshot({path:path.join(shots,spec.name+'-search.png')});
+    // Deterministic audio-track metadata, not a real playback or a commercial provider.
+    assert.equal(await page.evaluate(()=>window.cinemaFixture.audioFixture()),1,'English dialogue preferred over Italian and descriptive audio');
+    const audio=page.getByRole('combobox',{name:'Audio language'});
+    assert(await audio.isVisible(),'Audio controls visible inside More');
+    assert.equal(await audio.inputValue(),'1');
+    assert((await page.locator('.audio-note').textContent()).includes('English audio selected'));
+    await audio.selectOption('0');
+    assert.equal(await page.evaluate(()=>window.cinemaFixture.audioSelected()),0,'manual track selection reaches engine');
+    assert((await page.locator('.audio-note').textContent()).includes('English audio available'));
+    await page.screenshot({path:path.join(shots,spec.name+'-audio.png')});
+    await page.evaluate(()=>window.cinemaFixture.audioCleanup());
     assert.equal(errors.length,0,errors.join('\n'));
     console.log(spec.name + ': navigation, details, seasons, search, focus and permission fixture passed');
   } catch(e) {
