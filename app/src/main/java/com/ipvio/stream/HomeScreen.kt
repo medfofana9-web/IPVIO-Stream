@@ -593,9 +593,14 @@ fun HomeScreen(
         }
         BoxWithConstraints(Modifier.fillMaxSize().sidebarPad()) {
             // Card widths and height of the big picture from the available space (as in the design: everything at a glance)
-            val grid = remember(maxWidth, Design.k, General.cardSize) { cardGrid(maxWidth - RowPadX * 2) }
+            val grid = remember(maxWidth, Design.k, General.cardSize, tab, LmLook.ON) {
+                val contentW = maxWidth - RowPadX * 2
+                val base = cardGrid(contentW)
+                if (tab == 0 && LmLook.ON) CardGrid(base.land, base.poster, base.chan, base.gap,
+                    (contentW - base.gap * 3) / 4, base.posterGap) else base
+            }
             // Design: big picture 420 px high (start), 345 px (movies/series)
-            val heroH = dpx(if (tab == 0) 570 else 470)
+            val heroH = dpx(if (tab == 0 && LmLook.ON) 440 else if (tab == 0) 570 else 470)
             // Settings always opens, also without a playlist (updates, account, playlist setup)
             val noPlaylistScreen = tab != MenuLogic.SETTINGS
             when {
@@ -1085,11 +1090,12 @@ private fun ResumeRow(list: List<Pair<Entry, Item>>, cardW: Int, onResume: (Entr
                 val se = if (e.season > 0 || e.ep > 0) e.season to e.ep else ResumeLogic.seasonEp(e.title)
                 val multi = item.kind == Kind.SERIES && item.episodes.any { it.season != (se?.first ?: 1) }
                 val epText = se?.let { if (multi) "S${it.first} · Episode ${it.second}" else "Episode ${it.second}" }
+                val left = if (!e.next && e.dur > e.pos && e.pos >= 0) ((e.dur - e.pos + 59999) / 60000).coerceAtLeast(1).toString() + " min left" else ""
                 val sub = when {
-                    item.kind != Kind.SERIES -> "bei " + (e.pos / 60000) + " Min"
+                    item.kind != Kind.SERIES -> left.ifEmpty { "bei " + (e.pos / 60000) + " Min" }
                     e.next && epText != null -> "Als Nächstes: $epText"
-                    epText != null -> epText
-                    else -> e.title.removePrefix(item.title).trim()
+                    epText != null -> listOf(epText, left).filter { it.isNotBlank() }.joinToString(" · ")
+                    else -> listOf(e.title.removePrefix(item.title).trim(), left).filter { it.isNotBlank() }.joinToString(" · ")
                 }
                 val badge = when {
                     item.kind == Kind.SERIES && NewEpisodes.list.any { it.id == item.id } -> "New Episode"
@@ -1159,11 +1165,11 @@ private fun ResumeCard(item: Item, se: Pair<Int, Int>?, badge: String?, sub: Str
         Column(Modifier.align(Alignment.BottomStart).padding(start = dpx(14), end = dpx(14), bottom = dpx(if (progress > 0f) 16 else 12))) {
             if (se != null && item.kind == Kind.SERIES) Text(raw = true, text = "S${se.first} E${se.second}", color = Color(0xCCFFFFFF), fontSize = 12.sp, fontWeight = FontWeight.Bold)
             Text(raw = true, text = item.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            val line = if (item.kind == Kind.SERIES) ep?.name ?: sub else sub
+            val line = if (item.kind == Kind.SERIES && !LmLook.ON) ep?.name ?: sub else sub
             Text(raw = true, text = line, color = Color(0xB3FFFFFF), fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
         if (progress > 0f) Box(Modifier.align(Alignment.BottomStart).fillMaxWidth().height(3.dp).background(Color(0x40FFFFFF))) {
-            Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(Color(0xFFE60023)))
+            Box(Modifier.fillMaxWidth(progress).fillMaxHeight().background(if (LmLook.ON) Color.White else Color(0xFFE60023)))
         }
     }
 }
@@ -1267,7 +1273,7 @@ private fun Hero(
             items(links.size) { i -> CategoryTab(links[i].label, false, translate = true) { links[i].onClick() } }
         }
         Column(
-            if (web) Modifier.align(Alignment.BottomStart).padding(start = dpx(80), bottom = dpx(40)).widthIn(max = dpx(720))
+            if (web) Modifier.align(Alignment.BottomStart).padding(start = if (home) RowPadX else dpx(80), bottom = dpx(40)).widthIn(max = dpx(720))
             else Modifier.align(Alignment.BottomStart).padding(start = dpx(80), bottom = dpx(42)).widthIn(max = dpx(760)),
             verticalArrangement = Arrangement.spacedBy(dpx(10)),
             horizontalAlignment = Alignment.Start
@@ -1326,7 +1332,7 @@ private fun Hero(
         if (web && featured.size > 1) {
             // Option B dots: small, under the buttons at the left, the current one a short white bar (no per-frame animation).
             // The three picks stacked at the right are gone (they repeated the rows below)
-            Row(Modifier.align(Alignment.BottomStart).padding(start = dpx(82), bottom = dpx(16)), horizontalArrangement = Arrangement.spacedBy(dpx(6)), verticalAlignment = Alignment.CenterVertically) {
+            Row(Modifier.align(Alignment.BottomStart).padding(start = if (home) RowPadX else dpx(82), bottom = dpx(16)), horizontalArrangement = Arrangement.spacedBy(dpx(6)), verticalAlignment = Alignment.CenterVertically) {
                 featured.indices.forEach { i ->
                     Box(Modifier.width(dpx(if (i == idx) 20 else 6)).height(dpx(6)).background(if (i == idx) Color.White else Color(0x59FFFFFF), RoundedCornerShape(50)))
                 }

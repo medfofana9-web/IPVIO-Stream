@@ -78,6 +78,7 @@ jobs:
           node desktop/test/live-backups.test.js
           node desktop/test/presence-pin.test.js
           node desktop/test/cinema-ui.test.js
+          node desktop/test/cinema-home-sports.test.js
 
   ios-compile:
     runs-on: macos-15

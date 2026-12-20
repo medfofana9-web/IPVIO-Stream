@@ -14,7 +14,7 @@ assert.equal(raw.split(bootstrap).length, 2, 'fixture must replace exactly one p
 const app = raw.replace(bootstrap, '\n// real account bootstrap intentionally disabled in test\n') + `
 window.cinemaFixture = {
   show(guest) {
-    Object.assign(acct, {profile:{name:'Fixture',id:'fixture',slot:0}, mylist:[], watch:[], addons:[], playlist:'', searches:[]});
+    Object.assign(acct, {profile:{name:'Fixture',id:'fixture',slot:0}, mylist:[], watch:guest?[]:[{id:'stremio:tt9100000',title:'Fixture Series 1 S1 E1',s:1,e:1,pos:120000,dur:1200000}], addons:[], playlist:'', searches:[]});
     GUEST = guest ? {token:'offline-only'} : null;
     document.body.classList.toggle('guest', guest);
     renderShell('home');
@@ -68,6 +68,10 @@ async function routeFixture(route) {
     return route.fulfill({json:{meta:all.find(m=>m.id===id)||movies[0]}});
   }
   if (route.request().resourceType()==='image') return route.fulfill({contentType:'image/svg+xml',body:decodeURIComponent(artwork.split(',')[1])});
+  if (url.pathname.endsWith('/basketball/nba/scoreboard')) {
+    const events = ['in','in','pre'].map((state,i)=>({id:'fixture-game-'+i,name:'Fixture game '+i,date:new Date(Date.now()+3600000).toISOString(),status:{type:{state,shortDetail:state==='in'?'Q2':'Scheduled'}},competitions:[{competitors:['away','home'].map((homeAway,j)=>({homeAway,score:String(71+j),team:{displayName:'Fixture Team '+i+j,shortDisplayName:'Team '+i+j,abbreviation:'T'+i+j,logo:artwork,color:j?'29456c':'7d3737'}})),broadcasts:[{names:['Fixture Network']}]}]}));
+    return route.fulfill({json:{events}});
+  }
   if (url.pathname.includes('/rpc/')) return route.fulfill({json:[]});
   // No live internet; sports and account requests receive deterministic empty responses.
   return route.fulfill({json:{events:[],metas:[]}});
@@ -88,6 +92,12 @@ async function run(browser, spec) {
     assert(visible.includes('home') && visible.includes('sports') && visible.includes('search'), 'core navigation visible');
     const nav=await page.locator('.rail').boundingBox();
     assert(nav && nav.x>=-1 && nav.x+nav.width<=spec.width+1, 'navigation stays in viewport');
+    if (!spec.guest) {
+      const resume=page.locator('.cw-shelf .cinema-resume').first();
+      await resume.waitFor();
+      assert((await resume.textContent()).includes('18 min left'),'resume shows accurate time remaining');
+      assert(await resume.locator('.cw-art').boundingBox(),'artwork occupies a fixed box');
+    }
     await page.screenshot({path:path.join(shots,spec.name+'-home.png')});
     if(spec.guest){
       assert(!visible.includes('live')&&!visible.includes('library')&&!visible.includes('mylist'), 'guest access blocked');
@@ -120,6 +130,19 @@ async function run(browser, spec) {
     await page.waitForSelector('#d-eps');
     assert(await page.locator('#seasons').isVisible(),'episode seasons visible');
     await page.screenshot({path:path.join(shots,spec.name+'-series.png')});
+    await page.evaluate(()=>window.cinemaFixture.go('sports'));
+    await page.waitForSelector('.cinema-sports-top #spwatch');
+    assert.equal(await page.locator('#spwatch').innerText(),'Watch live');
+    assert.equal(await page.locator('.cinema-live .spc').count(),2);
+    assert.equal(await page.locator('.cinema-sports-bottom .spc').count(),1);
+    assert(await page.locator('.score-toggle').getAttribute('aria-pressed')==='true');
+    assert.equal(await page.locator('.cinema-live .spt b:visible').count(),0,'live result scores hidden');
+    assert.equal(await page.locator('.sppanel .spr b:visible').count(),0,'spotlight scores hidden');
+    if(spec.guest) assert.equal(await page.locator('.pinadd').count(),0,'guest pinned IPTV access excluded');
+    await page.screenshot({path:path.join(shots,spec.name+'-sports.png')});
+    await page.locator('.score-toggle').click();
+    await page.waitForSelector('.cinema-sports-top #spwatch');
+    assert.equal(await page.locator('.cinema-live .spt b:visible').count(),4,'scores can be revealed');
     await page.locator('.rail [data-k=search]').click();
     await page.waitForSelector('#sq');
     // Force a slow older request, then a newer query. The old result must never replace the new one.

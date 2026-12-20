@@ -58,7 +58,7 @@ const tabCode = grab(/const LEAGUES = \[[\s\S]*?\n\];\n/) +
   grab(/const SPORT_TABS = [^\n]+\n/) + grab(/const sportForLeague = [^\n]+\n/) +
   grab(/const leaguesForSport = [^\n]+\n/) + grab(/const normalizeSportPick = [^\n]+\n/);
 vm.runInContext(tabCode + '\nthis.tabs = SPORT_TABS; this.leaguesForSport = leaguesForSport; this.normalizeSportPick = normalizeSportPick;', ctx);
-assert.strictEqual(JSON.stringify(ctx.tabs.map(t => t[1])), JSON.stringify(['All', 'Basketball', 'Soccer', 'NFL', 'Boxing']));
+assert.strictEqual(JSON.stringify(ctx.tabs.map(t => t[1])), JSON.stringify(['All', 'Basketball', 'Soccer', 'Football', 'Boxing']));
 assert.strictEqual(JSON.stringify(ctx.leaguesForSport('nfl').map(l => l[2])), JSON.stringify(['football/nfl']));
 assert.ok(ctx.leaguesForSport('basketball').every(l => l[2].startsWith('basketball/')));
 assert.ok(ctx.leaguesForSport('soccer').every(l => l[2].startsWith('soccer/')));

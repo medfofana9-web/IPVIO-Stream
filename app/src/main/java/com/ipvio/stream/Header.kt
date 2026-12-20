@@ -71,7 +71,8 @@ fun HeaderBar(
         modifier.fillMaxWidth().padding(start = dpx(38), end = dpx(36), top = dpx(14)).height(dpx(52)),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        if (areaTab == 0 && tabs.isEmpty()) {
+        val integratedNav = areaTab == 0 && SidebarPrefs.pos == SidebarPrefs.TOP
+        if (areaTab == 0 && tabs.isEmpty() && !integratedNav) {
             var focused by remember { mutableStateOf(false) }
             val shape = RoundedCornerShape(50)
             val ink = if (focused) Color.Black else Color.White
@@ -107,8 +108,10 @@ fun HeaderBar(
             Spacer(Modifier.width(dpx(22)))
         }
         BellButton(onReminder, onNewEpisode)
-        Spacer(Modifier.width(dpx(14)))
-        ProfileCircle(onProfile)
+        if (!integratedNav) {
+            Spacer(Modifier.width(dpx(14)))
+            ProfileCircle(onProfile)
+        }
     }
 }
 
