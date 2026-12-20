@@ -1,5 +1,12 @@
 # Work state
 
+## 19 Dec 2026 — T-314 Cinema playback
+- Med approved the original cinema player preview: picture-first, title low, thin neutral timeline, one focus surface and direct subtitles/sources.
+- Updated VOD/catch-up TV controls, shared Mac/web/iPhone renderer and native iPhone VLC; supported embedded playback retains original controls as fallback.
+- Existing playback and provider handlers preserved; live controls remain intact. More contains the platform-supported secondary actions.
+- JavaScript syntax and all desktop regression scripts checked locally; Android/iOS compile and physical TV verification pending. See T-314-cinema-player.md for acceptance and rollout.
+
+
 ## 17 Dec 2026 – faster and more premium FOF TV (Med's task)
 - Measured: TV reports of 17 Dec (1.3.417, onn 4K Plus and Fire TV, Lite on): Home 46-73 % slow frames; starts 4-10 s, mostly
   the first feed failing after 2.5-5 s (#303, #305, #307) and Sports pick up to 6.8 s (#298). foftv.com warm first paint 0.55-0.6 s.

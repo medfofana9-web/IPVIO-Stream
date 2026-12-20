@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased – Cinema playback
+- Movie and episode controls now sit over a quieter bottom gradient with larger title typography, a white timeline, a single focus surface, and no idle button tray.
+- Play, next episode, audio/subtitles and sources remain immediate on TV; Episodes, Watch together and settings live under More. The shared web/Mac/iPhone player retains its supported controls and adds a real episode chooser in More.
+- The capable embedded player and native iPhone VLC adopt the same monochrome cinema direction; original provider and system controls remain available where needed.
+- Playback handlers, live-channel navigation, resume and source recovery are unchanged.
+
+
 ## Unreleased – Home Option B (calmer hero, quiet Top 10)
 - TV Home's big picture: title, details and description sit at the left over a soft dark shade, with Play, My List and a
   round details button. The side cards on the right are gone. The description ends on a whole sentence where it can, and the

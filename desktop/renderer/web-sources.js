@@ -106,21 +106,25 @@ const WebSources = (() => {
     const overlay=document.createElement('div');
     overlay.className='cinemaUI';
     overlay.innerHTML='<div class="cinemaSurface"></div><div class="cinemaFoot">'+
-      '<input class="cinemaSeek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Seek" disabled>'+
-      '<div class="cinemaRow">'+
-      btn('toggle','Play',icon('M6 4 20 12 6 20Z'))+
-      btn('rewind','Back 10 seconds','<i class="ic-back10"></i>')+
-      btn('forward','Forward 10 seconds','<i class="ic-fwd10"></i>')+
-      btn('sound','Mute',icon('M3 9H7L12 5V19L7 15H3Z M16 8Q20 12 16 16 M19 5Q26 12 19 19'))+
-      '<input class="cinemaVolume" aria-label="Volume" type="range" min="0" max="1" step=".05" value="1">'+
-      '<time>0:00</time><div class="grow"></div>'+
-      btn('next','Next episode',icon('M5 4 17 12 5 20Z M20 4V20'))+
-      btn('tracks','Subtitles and original player controls','<span>CC</span>')+
-      btn('settings','Playback settings',icon('M2 7H6M10 7H22M2 17H14M18 17H22M10 7a2 2 0 1 1-4 0 2 2 0 1 1 4 0M18 17a2 2 0 1 1-4 0 2 2 0 1 1 4 0'))+
-      btn('full','Fullscreen',icon('M9 3H3V9M15 3H21V9M21 15V21H15M9 21H3V15'))+
+      '<div class="cinemaMeta"></div><input class="cinemaSeek" type="range" min="0" max="1" step="0.1" value="0" aria-label="Seek" disabled>'+
+      '<div class="cinemaTimes"><time>0:00</time><span class="cinemaRemaining">−0:00</span></div><div class="cinemaRow">'+
+      btn('toggle','Play',icon('M6 4 20 12 6 20Z')+'<span class="cinema-label">Play</span>')+
+      btn('next','Next episode',icon('M5 4 17 12 5 20Z M20 4V20')+'<span class="cinema-label">Next episode</span>')+
+      '<div class="grow"></div>'+
+      btn('tracks','Subtitles and original player controls','<span class="cinemaCC">CC</span><span class="cinema-label">Subtitles</span>')+
+      '<span class="cinemaSourceAnchor"></span>'+
+      btn('settings','More playback options','<span class="cn-dots">···</span><span class="cinema-label">More</span>')+
       '</div></div><div class="cinemaSettings" hidden><label>Speed <select aria-label="Playback speed">'+
       [0.75,1,1.25,1.5,2].map(v=>'<option value="'+v+'" '+(v===1?'selected':'')+'>'+v+'×</option>').join('')+
-      '</select></label>'+btn('original','Original player controls','Original player controls')+'</div>';
+      '</select></label>'+
+      btn('rewind','Back 10 seconds','<i class="ic-back10"></i><span>Back 10 seconds</span>')+
+      btn('forward','Forward 10 seconds','<i class="ic-fwd10"></i><span>Forward 10 seconds</span>')+
+      btn('sound','Mute',icon('M3 9H7L12 5V19L7 15H3Z M16 8Q20 12 16 16 M19 5Q26 12 19 19')+'<span>Mute / unmute</span>')+
+      '<label>Volume <input class="cinemaVolume" aria-label="Volume" type="range" min="0" max="1" step=".05" value="1"></label>'+
+      btn('full','Fullscreen',icon('M9 3H3V9M15 3H21V9M21 15V21H15M9 21H3V15')+'<span>Full screen</span>')+
+      btn('original','Original player controls','Original player controls')+'</div>';
+    overlay.querySelector('.cinemaMeta').append(title);
+    overlay.querySelector('.cinemaRow').insertBefore(menu,overlay.querySelector('.cinemaSourceAnchor'));
     box.classList.add('cinema');
     box.append(overlay);
     const q=s=>overlay.querySelector(s), control=k=>q('[data-action="'+k+'"]');
@@ -133,14 +137,18 @@ const WebSources = (() => {
       clearTimeout(timer);
       box.classList.remove('quiet');
       timer=setTimeout(()=>{
-        if(!paused && !menu.open && settings.hidden && !dragging && !box.querySelector('button:focus-visible,summary:focus-visible,input:focus-visible'))box.classList.add('quiet');
+        const tv=document.body?.classList?.contains('tv');
+        if(!paused && !menu.open && settings.hidden && !dragging && (tv || !box.querySelector('button:focus-visible,summary:focus-visible,input:focus-visible'))){
+          if(tv&&box.contains(document.activeElement))document.activeElement?.blur();
+          box.classList.add('quiet');
+        }
       },3000);
     }
     function state(value){
       paused=value;
       box.classList.toggle('cinemaPaused',value);
       announce(toggle,paused?'Play':'Pause');
-      toggle.innerHTML=paused?icon('M6 4 20 12 6 20Z'):icon('M8 5V19 M16 5V19');
+      toggle.innerHTML=(paused?icon('M6 4 20 12 6 20Z'):icon('M8 5V19 M16 5V19'))+'<span class="cinema-label">'+(paused?'Play':'Pause')+'</span>';
       show();
     }
     function draw(position){
@@ -149,8 +157,9 @@ const WebSources = (() => {
       slider.max=duration;
       slider.value=position;
       slider.style.setProperty('--played',Math.min(100,position/duration*100)+'%');
-      q('time').textContent=fmt(position)+' / '+fmt(duration);
-      slider.setAttribute('aria-valuetext',q('time').textContent);
+      q('time').textContent=fmt(position);
+      q('.cinemaRemaining').textContent='−'+fmt(Math.max(0,duration-position));
+      slider.setAttribute('aria-valuetext',fmt(position)+' of '+fmt(duration));
     }
     const seek=pos=>{
       if(!duration)return;
@@ -207,8 +216,8 @@ const WebSources = (() => {
       }
       const clear=()=>{if(box.contains(focused))focused.blur();closeMenus();};
       const row=menu.open?Array.from(menu.querySelectorAll('button:not(:disabled)')):
-        !settings.hidden?[q('select'),control('original')]:
-        Array.from(overlay.querySelectorAll('.cinemaRow button:not([hidden]):not([data-action=full])'));
+        !settings.hidden?Array.from(settings.querySelectorAll('select,input,button:not([hidden])')):
+        Array.from(overlay.querySelectorAll('.cinemaRow button:not([hidden]),.cinemaRow summary')).filter(el=>!el.closest('.screenPanel'));
       const i=row.indexOf(focused);
       if(key==='Back'){
         if(i<0&&!menu.open&&settings.hidden)return false;
@@ -222,8 +231,12 @@ const WebSources = (() => {
         else if(focused.tagName==='SELECT'){
           focused.selectedIndex=(focused.selectedIndex+1)%focused.options.length;
           focused.onchange({target:focused});focused.blur();
-        }else{focused.click();if(!settings.hidden)q('select').focus();}
+        }else if(focused.tagName==='INPUT'){focused.focus();}
+        else{focused.click();if(menu.open)menu.querySelector('button:not(:disabled)')?.focus();else if(!settings.hidden)q('select').focus();}
         return true;
+      }
+      if(!settings.hidden&&focused===volume&&(key==='ArrowLeft'||key==='ArrowRight')){
+        volume.value=String(Math.max(0,Math.min(1,+volume.value+(key==='ArrowLeft'?-.05:.05))));volume.oninput();return true;
       }
       if(menu.open||!settings.hidden||((key==='ArrowLeft'||key==='ArrowRight')&&i>=0)){
         const step=key==='ArrowLeft'||key==='ArrowUp'?-1:1;

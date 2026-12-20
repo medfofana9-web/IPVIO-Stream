@@ -106,32 +106,25 @@ fun PRoundButton(
     }
 }
 
-/**
- * Player option A (Med, 13 Dec 2026): a text pill in the calm bottom bar – glass at rest, white with dark text when
- * focused. Used instead of the icon buttons when the website look is on.
- */
+/** Cinema action: no tray or rest-state fill; only the focused control has a white squircle. */
 @Composable
-fun PPill(text: String, modifier: Modifier = Modifier, enabled: Boolean = true, icon: (@Composable (Color) -> Unit)? = null, onClick: () -> Unit) {
+fun PCinemaAction(text: String, modifier: Modifier = Modifier, primary: Boolean = false,
+    icon: (@Composable (Color) -> Unit)? = null, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val sc by animateFloatAsState(if (f) focusScale(1.05f) else 1f, FocusMotion, label = "ppill")
-    val shape = RoundedCornerShape(50)
-    val ink = if (!enabled) Color(0x59FFFFFF) else if (f) PT.Ink else Color.White
+    val sc by animateFloatAsState(if (f) focusScale(1.035f) else 1f, FocusMotion, label = "cinemaFocus")
+    val shape = RoundedCornerShape(12.dp)
+    val ink = if (f) PT.Ink else Color(0xF2FFFFFF)
     Row(
-        modifier
-            .focusProperties { canFocus = enabled }
-            .graphicsLayer { scaleX = sc; scaleY = sc }
-            .height(46.dp)
-            .clip(shape)
-            .background(if (f) Color.White else Color(0x2EFFFFFF))
-            .border(1.dp, if (f) Color.White else Color(0x24FFFFFF), shape)
+        modifier.graphicsLayer { scaleX = sc; scaleY = sc }
+            .height(44.dp).clip(shape).background(if (f) Color.White else Color.Transparent)
             .onFocusChanged { f = it.isFocused }
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 22.dp),
+            .clickable(onClick = onClick).padding(horizontal = if (primary) 16.dp else 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         icon?.invoke(ink)
-        Text(text, color = ink, fontSize = 17.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, raw = true)
+        Text(text, color = ink, fontSize = if (primary) 17.sp else 16.sp,
+            fontWeight = if (f || primary) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1, raw = true)
     }
 }
 
@@ -200,7 +193,7 @@ fun PSeekTrack(
         val d = dur().coerceAtLeast(1L).toFloat()
         val w = size.width
         val cy = size.height / 2f
-        val th = (6f + 4f * fp).dp.toPx()
+        val th = (3.5f + 2.5f * fp).dp.toPx()
         val top = cy - th / 2f
         val rad = CornerRadius(th / 2f)
         drawRoundRect(PT.Track, Offset(0f, top), Size(w, th), rad)
@@ -210,15 +203,15 @@ fun PSeekTrack(
         val pw = frac * w
         // Clean bar (Apple TV style): the played part in the accent, no glow around it
         // Website look: a white played part (calm Apple TV bar, Med 13 Dec 2026 option A)
-        if (pw > 0f) drawRoundRect(if (LmLook.ON) Color.White else FofVisual.Violet, Offset(0f, top), Size(pw, th), rad)
+        if (pw > 0f) drawRoundRect(Color.White, Offset(0f, top), Size(pw, th), rad)
         for (s in segs()) {
             val x1 = (s.start.toFloat() / d).coerceIn(0f, 1f) * w
             val x2 = (s.end.toFloat() / d).coerceIn(0f, 1f) * w
             if (x2 - x1 > 1f) drawRoundRect(Color(0xFFFFC266).copy(alpha = 0.8f), Offset(x1, top), Size(x2 - x1, th), rad)
         }
-        val tr = 7f.dp.toPx() + 4f.dp.toPx() * fp
+        val tr = 5f.dp.toPx() + 4f.dp.toPx() * fp
         val cx = pw.coerceIn(tr, (w - tr).coerceAtLeast(tr))
-        if (fp > 0.01f) drawCircle(if (LmLook.ON) Color(0x66FFFFFF) else FofVisual.VioletDeep, radius = tr, center = Offset(cx, cy), alpha = fp)
+        if (fp > 0.01f) drawCircle(Color(0x66FFFFFF), radius = tr, center = Offset(cx, cy), alpha = fp)
         drawCircle(Color.White, radius = tr - 3f.dp.toPx() * fp, center = Offset(cx, cy))
     }
 }
@@ -432,7 +425,7 @@ fun PPanelRow(
         if (chevron) {
             PlayerIcon(PIcon.Chevron, if (f) PT.Ink else PT.T2, Modifier.padding(start = 8.dp), 20.dp)
         } else if (selected) {
-            PlayerIcon(PIcon.Check, if (f) PT.Ink else FofVisual.Violet, Modifier.padding(start = 8.dp), 20.dp)
+            PlayerIcon(PIcon.Check, if (f) PT.Ink else Color.White, Modifier.padding(start = 8.dp), 20.dp)
         }
     }
 }

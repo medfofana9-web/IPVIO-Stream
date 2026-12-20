@@ -145,7 +145,7 @@ public class FofNativePlugin: CAPPlugin, CAPBridgedPlugin {
         call.keepAlive = false
         DispatchQueue.main.async {
             var vcRef: VlcPlayerViewController?
-            let vc = VlcPlayerViewController(url: url, title: call.getString("title") ?? "", start: call.getDouble("start") ?? 0) { pos, dur, ended, failed in
+            let vc = VlcPlayerViewController(url: url, title: call.getString("title") ?? "", subtitle: call.getString("sub") ?? "", start: call.getDouble("start") ?? 0) { pos, dur, ended, failed in
                 call.resolve(["position": pos, "duration": dur, "ended": ended, "failed": failed, "tv": vcRef?.toTv ?? false, "captions": vcRef?.captionsEnabled ?? true, "captionOffset": vcRef?.captionOffset ?? 0])
                 vcRef = nil
             }
@@ -262,11 +262,13 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
         }
         alert.addAction(UIAlertAction(title: "Done", style: .cancel)); present(alert, animated: true)
     }
-    private let url: URL, titleText: String, start: Double
+    private let url: URL, titleText: String, subtitleText: String, start: Double
     private let done: (Double, Double, Bool, Bool) -> Void
     var toTv = false
     private let player = VLCMediaPlayer()
-    private let video = UIView(), controls = UIView(), slider = UISlider(), timeLabel = UILabel(), playButton = UIButton(type: .system)
+    private let video = UIView(), controls = UIView(), slider = UISlider(), timeLabel = UILabel(), remainingLabel = UILabel(), playButton = UIButton(type: .system)
+    private let cinemaShade = CAGradientLayer()
+    private var captionBottom: NSLayoutConstraint?
     private let spinner = UIActivityIndicatorView(style: .large)
     private var finished = false, started = false, sliding = false, ended = false
     private var hideTimer: Timer?, tick: Timer?, startWatch: Timer?
@@ -274,8 +276,8 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
     private var lastAdvance = ProcessInfo.processInfo.systemUptime
     private var userPaused = false
 
-    init(url: URL, title: String, start: Double, done: @escaping (Double, Double, Bool, Bool) -> Void) {
-        self.url = url; self.titleText = title; self.start = start; self.done = done
+    init(url: URL, title: String, subtitle: String, start: Double, done: @escaping (Double, Double, Bool, Bool) -> Void) {
+        self.url = url; self.titleText = title; self.subtitleText = subtitle; self.start = start; self.done = done
         super.init(nibName: nil, bundle: nil)
     }
     required init?(coder: NSCoder) { fatalError() }
@@ -297,8 +299,11 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
         captionLabel.textAlignment = .center; captionLabel.numberOfLines = 0
         captionLabel.shadowColor = .black; captionLabel.shadowOffset = CGSize(width: 1, height: 2)
         captionLabel.translatesAutoresizingMaskIntoConstraints = false; view.addSubview(captionLabel)
-        NSLayoutConstraint.activate([captionLabel.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 24), captionLabel.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -24), captionLabel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -64)])
+        let captionConstraint = captionLabel.bottomAnchor.constraint(equalTo: view.safeAreaLayoutGuide.bottomAnchor, constant: -176)
+        captionBottom = captionConstraint
+        NSLayoutConstraint.activate([captionLabel.leadingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.leadingAnchor, constant: 24), captionLabel.trailingAnchor.constraint(equalTo: view.safeAreaLayoutGuide.trailingAnchor, constant: -24), captionConstraint])
         buildControls()
+        view.bringSubviewToFront(captionLabel)
         introButton.setTitle("Skip Intro", for: .normal); introButton.setTitleColor(.white, for: .normal); introButton.titleLabel?.font = .systemFont(ofSize: 16, weight: .semibold)
         introButton.backgroundColor = UIColor(white: 0.1, alpha: 0.92); introButton.layer.cornerRadius = 21; introButton.layer.borderWidth = 1; introButton.layer.borderColor = UIColor.white.withAlphaComponent(0.2).cgColor; introButton.contentEdgeInsets = UIEdgeInsets(top: 12, left: 18, bottom: 12, right: 18); introButton.isHidden = true
         introButton.translatesAutoresizingMaskIntoConstraints = false; introButton.addTarget(self, action: #selector(skipIntroTapped), for: .touchUpInside); view.addSubview(introButton)
@@ -332,40 +337,65 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
         return b
     }
 
+    override func viewDidLayoutSubviews() {
+        super.viewDidLayoutSubviews()
+        cinemaShade.frame = controls.bounds
+    }
+
     private func buildControls() {
         controls.frame = view.bounds; controls.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-        controls.backgroundColor = UIColor.black.withAlphaComponent(0.35)
+        controls.backgroundColor = .clear
+        cinemaShade.colors = [UIColor.black.withAlphaComponent(0.28).cgColor, UIColor.clear.cgColor,
+                              UIColor.clear.cgColor, UIColor.black.withAlphaComponent(0.95).cgColor]
+        cinemaShade.locations = [0, 0.20, 0.42, 1]
+        cinemaShade.frame = controls.bounds
+        controls.layer.insertSublayer(cinemaShade, at: 0)
         view.addSubview(controls)
-        let close = makeButton("xmark", 22, #selector(closeTapped))
-        let title = UILabel(); title.text = titleText; title.textColor = .white; title.font = .boldSystemFont(ofSize: 17); title.translatesAutoresizingMaskIntoConstraints = false
-        let back = makeButton("gobackward.10", 30, #selector(back10)), fwd = makeButton("goforward.10", 30, #selector(fwd10))
-        let tv = makeButton("tv", 22, #selector(tvTapped))
-        let cc = makeButton("captions.bubble", 22, #selector(toggleCaptions)); captionButton = cc
+        let close = makeButton("xmark", 19, #selector(closeTapped))
+        close.accessibilityLabel = "Close"
+        let title = UILabel(); title.text = titleText; title.textColor = .white; title.font = .systemFont(ofSize: 29, weight: .semibold)
+        title.lineBreakMode = .byTruncatingTail; title.translatesAutoresizingMaskIntoConstraints = false
+        let subtitle = UILabel(); subtitle.text = subtitleText; subtitle.textColor = UIColor.white.withAlphaComponent(0.74)
+        subtitle.font = .systemFont(ofSize: 14, weight: .medium); subtitle.lineBreakMode = .byTruncatingTail; subtitle.translatesAutoresizingMaskIntoConstraints = false
+        let back = makeButton("gobackward.10", 20, #selector(back10)), fwd = makeButton("goforward.10", 20, #selector(fwd10))
+        back.accessibilityLabel = "Back 10 seconds"; fwd.accessibilityLabel = "Forward 10 seconds"
+        let tv = makeButton("tv", 20, #selector(tvTapped)); tv.accessibilityLabel = "Play on TV"
+        let cc = makeButton("captions.bubble", 20, #selector(toggleCaptions)); captionButton = cc
         cc.accessibilityLabel = "English captions"; cc.accessibilityHint = "Hold to adjust timing"
         cc.addGestureRecognizer(UILongPressGestureRecognizer(target: self, action: #selector(captionTiming(_:))))
-        playButton.setImage(UIImage(systemName: "pause.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 40, weight: .bold)), for: .normal)
-        playButton.tintColor = .white; playButton.addTarget(self, action: #selector(playPause), for: .touchUpInside); playButton.translatesAutoresizingMaskIntoConstraints = false
-        slider.minimumTrackTintColor = UIColor(red: 0.9, green: 0.04, blue: 0.08, alpha: 1); slider.maximumTrackTintColor = UIColor(white: 1, alpha: 0.3)
+        playButton.setImage(UIImage(systemName: "pause.fill", withConfiguration: UIImage.SymbolConfiguration(pointSize: 21, weight: .semibold)), for: .normal)
+        playButton.tintColor = .black; playButton.backgroundColor = UIColor(white: 0.97, alpha: 1); playButton.layer.cornerRadius = 12
+        playButton.accessibilityLabel = "Pause"; playButton.addTarget(self, action: #selector(playPause), for: .touchUpInside); playButton.translatesAutoresizingMaskIntoConstraints = false
+        slider.minimumTrackTintColor = .white; slider.maximumTrackTintColor = UIColor(white: 1, alpha: 0.3)
         slider.translatesAutoresizingMaskIntoConstraints = false
         slider.addTarget(self, action: #selector(slideStart), for: .touchDown)
         slider.addTarget(self, action: #selector(slideEnd), for: [.touchUpInside, .touchUpOutside, .touchCancel])
-        timeLabel.textColor = .white; timeLabel.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium); timeLabel.translatesAutoresizingMaskIntoConstraints = false
-        [close, title, back, playButton, fwd, slider, timeLabel, tv, cc].forEach { controls.addSubview($0) }
+        for label in [timeLabel, remainingLabel] {
+            label.textColor = UIColor.white.withAlphaComponent(0.75); label.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
+            label.translatesAutoresizingMaskIntoConstraints = false
+        }
+        [close, title, subtitle, back, playButton, fwd, slider, timeLabel, remainingLabel, tv, cc].forEach { controls.addSubview($0) }
         let g = controls.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
             close.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 16), close.topAnchor.constraint(equalTo: g.topAnchor, constant: 12),
-            title.leadingAnchor.constraint(equalTo: close.trailingAnchor, constant: 16), title.centerYAnchor.constraint(equalTo: close.centerYAnchor),
-            title.trailingAnchor.constraint(lessThanOrEqualTo: cc.leadingAnchor, constant: -12),
-            cc.trailingAnchor.constraint(equalTo: tv.leadingAnchor, constant: -16), cc.centerYAnchor.constraint(equalTo: close.centerYAnchor),
-            tv.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -16), tv.centerYAnchor.constraint(equalTo: close.centerYAnchor),
-            playButton.centerXAnchor.constraint(equalTo: controls.centerXAnchor), playButton.centerYAnchor.constraint(equalTo: controls.centerYAnchor),
-            back.centerYAnchor.constraint(equalTo: playButton.centerYAnchor), back.trailingAnchor.constraint(equalTo: playButton.leadingAnchor, constant: -56),
-            fwd.centerYAnchor.constraint(equalTo: playButton.centerYAnchor), fwd.leadingAnchor.constraint(equalTo: playButton.trailingAnchor, constant: 56),
-            slider.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 20), slider.bottomAnchor.constraint(equalTo: g.bottomAnchor, constant: -16),
-            timeLabel.leadingAnchor.constraint(equalTo: slider.trailingAnchor, constant: 12), timeLabel.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -20),
-            timeLabel.centerYAnchor.constraint(equalTo: slider.centerYAnchor)
+            playButton.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 20), playButton.bottomAnchor.constraint(equalTo: g.bottomAnchor, constant: -12),
+            playButton.widthAnchor.constraint(equalToConstant: 60), playButton.heightAnchor.constraint(equalToConstant: 44),
+            back.leadingAnchor.constraint(equalTo: playButton.trailingAnchor, constant: 10), back.centerYAnchor.constraint(equalTo: playButton.centerYAnchor),
+            fwd.leadingAnchor.constraint(equalTo: back.trailingAnchor, constant: 6), fwd.centerYAnchor.constraint(equalTo: playButton.centerYAnchor),
+            tv.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -20), tv.centerYAnchor.constraint(equalTo: playButton.centerYAnchor),
+            cc.trailingAnchor.constraint(equalTo: tv.leadingAnchor, constant: -12), cc.centerYAnchor.constraint(equalTo: playButton.centerYAnchor),
+            fwd.trailingAnchor.constraint(lessThanOrEqualTo: cc.leadingAnchor, constant: -8),
+            slider.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 20), slider.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -20),
+            slider.bottomAnchor.constraint(equalTo: timeLabel.topAnchor, constant: -2),
+            timeLabel.leadingAnchor.constraint(equalTo: slider.leadingAnchor), timeLabel.bottomAnchor.constraint(equalTo: playButton.topAnchor, constant: -9),
+            remainingLabel.trailingAnchor.constraint(equalTo: slider.trailingAnchor), remainingLabel.centerYAnchor.constraint(equalTo: timeLabel.centerYAnchor),
+            title.leadingAnchor.constraint(equalTo: slider.leadingAnchor), title.trailingAnchor.constraint(equalTo: slider.trailingAnchor),
+            subtitle.leadingAnchor.constraint(equalTo: slider.leadingAnchor), subtitle.trailingAnchor.constraint(equalTo: slider.trailingAnchor),
+            title.bottomAnchor.constraint(equalTo: subtitle.topAnchor, constant: -3), subtitle.bottomAnchor.constraint(equalTo: slider.topAnchor, constant: -8)
         ])
-        timeLabel.setContentHuggingPriority(.required, for: .horizontal)
+        for button in [close, back, fwd, cc, tv] {
+            NSLayoutConstraint.activate([button.widthAnchor.constraint(equalToConstant: 36), button.heightAnchor.constraint(equalToConstant: 44)])
+        }
     }
 
     private func fmt(_ ms: Int32) -> String {
@@ -380,23 +410,28 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
         if abs(Double(t) - Double(lastPosition)) > 100 || userPaused || sliding || UIApplication.shared.applicationState != .active { lastAdvance = now; lastPosition = t }
         else if started && !finished && now - lastAdvance > 18 && (player.isPlaying || player.state == .buffering) { close(failed: true); return }
         if !sliding && len > 0 { slider.value = Float(t) / Float(len) }
-        timeLabel.text = fmt(t) + " / " + fmt(len)
+        timeLabel.text = fmt(t); remainingLabel.text = "−" + fmt(max(0, len - t))
         refreshCaptions()
         refreshIntro(t, len)
     }
 
-    @objc private func toggleControls() { UIView.animate(withDuration: 0.2) { self.controls.alpha = self.controls.alpha > 0.5 ? 0 : 1 }; scheduleHide() }
+    private func showControls(_ visible: Bool) {
+        captionBottom?.constant = visible ? -176 : -64
+        UIView.animate(withDuration: 0.22) { self.controls.alpha = visible ? 1 : 0; self.view.layoutIfNeeded() }
+    }
+    @objc private func toggleControls() { showControls(controls.alpha <= 0.5); scheduleHide() }
     private func scheduleHide() {
         hideTimer?.invalidate()
         hideTimer = Timer.scheduledTimer(withTimeInterval: 4, repeats: false) { [weak self] _ in
             guard let self = self, self.player.isPlaying, !self.sliding else { return }
-            UIView.animate(withDuration: 0.3) { self.controls.alpha = 0 }
+            self.showControls(false)
         }
     }
     @objc private func playPause() {
         if player.isPlaying { userPaused = true; player.pause() } else { userPaused = false; lastAdvance = ProcessInfo.processInfo.systemUptime; player.play() }
-        let name = player.isPlaying ? "play.fill" : "pause.fill"
-        playButton.setImage(UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: 40, weight: .bold)), for: .normal)
+        let name = userPaused ? "play.fill" : "pause.fill"
+        playButton.setImage(UIImage(systemName: name, withConfiguration: UIImage.SymbolConfiguration(pointSize: 21, weight: .semibold)), for: .normal)
+        playButton.accessibilityLabel = userPaused ? "Play" : "Pause"
         scheduleHide()
     }
     @objc private func back10() { player.jumpBackward(10); scheduleHide() }
