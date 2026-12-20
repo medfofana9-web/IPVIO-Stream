@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased – TV reports of 17-20 Dec
+- Live TV tab: the red LIVE badge's dot no longer pulses on Lite TVs or with animations off, so a still Live TV screen
+  stops redrawing the whole window about 58 times a second (TV report #320, onn 4K Plus). With animations on and Lite off
+  it pulses as before.
+
 ## Unreleased – Cinema playback
 - Movie and episode controls now sit over a quieter bottom gradient with larger title typography, a white timeline, a single focus surface, and no idle button tray.
 - Play, next episode, audio/subtitles and sources remain immediate on TV; Episodes, Watch together and settings live under More. The shared web/Mac/iPhone player retains its supported controls and adds a real episode chooser in More.

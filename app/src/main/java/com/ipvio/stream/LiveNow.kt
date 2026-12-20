@@ -109,16 +109,20 @@ fun LiveNowPanel(ch: Item?, modifier: Modifier = Modifier) {
     }
 }
 
-/** Red "LIVE" with a pulsing dot (calm without animations). */
+/** Red "LIVE" with a pulsing dot (steady without animations and on Lite). */
 @Composable
 fun LiveBadge() {
-    val t = rememberInfiniteTransition(label = "live")
-    val a by t.animateFloat(1f, 0.3f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "liveA")
+    // The endless pulse redrew the whole window about 58 times a second while the Live TV tab sat still (#320, onn 4K
+    // Plus with Lite on, 19 % main thread). It runs only with animations on and Lite off; otherwise no animation runs at
+    // all (before, with animations off, the dot was already steady but the transition still ticked every frame).
+    val a = if (Look.motion > 0 && !Lite.on)
+        rememberInfiniteTransition(label = "live").animateFloat(1f, 0.3f, infiniteRepeatable(tween(800), RepeatMode.Reverse), label = "liveA")
+    else null
     Row(
         Modifier.clip(RoundedCornerShape(dpx(8))).background(Color(0xFFE11D48)).padding(horizontal = dpx(12), vertical = dpx(4)),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dpx(8))
     ) {
-        Box(Modifier.size(dpx(9)).graphicsLayer { alpha = if (Look.motion == 0) 1f else a }.clip(RoundedCornerShape(50)).background(Color.White))
+        Box(Modifier.size(dpx(9)).graphicsLayer { alpha = a?.value ?: 1f }.clip(RoundedCornerShape(50)).background(Color.White))
         Text(raw = true, text = "LIVE", color = Color.White, fontSize = spx(15), fontWeight = FontWeight.ExtraBold, letterSpacing = 2.sp)
     }
 }

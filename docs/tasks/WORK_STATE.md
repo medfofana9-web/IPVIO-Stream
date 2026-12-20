@@ -1,5 +1,13 @@
 # Work state
 
+## 20 Dec 2026 – daily auto-report run
+- #320 (1.3.422, onn 4K Plus, Lite on): Live TV tab drew 58 fps with no key, 19 % main thread; samples in
+  `LiveNow.kt` (graphicsLayer lambda). Cause: `LiveBadge`'s endless pulse (also ticked with animations off). Now only
+  with motion > 0 and Lite off (same rule as the Home hero progress on Lite). Medium-high; stays open until 1.3.423+.
+- Closed: fixed with no newer reports (#140, #298, #290, #286, #216, #297, #303, #305, #307), merged into #152
+  (#302, #306, #314, #315, #316, #317), into #194 (#308), into #162 (#321), connection drops (#300, #304), #301 (cleared).
+- Branch auto-fix-reports-1220 (auto-fix and auto-fix-reports hold old unreleased work). Ran: tools/check_compose_state.py.
+
 ## 19 Dec 2026 — T-314 Cinema playback
 - Med approved the original cinema player preview: picture-first, title low, thin neutral timeline, one focus surface and direct subtitles/sources.
 - Updated VOD/catch-up TV controls, shared Mac/web/iPhone renderer and native iPhone VLC; supported embedded playback retains original controls as fallback.
