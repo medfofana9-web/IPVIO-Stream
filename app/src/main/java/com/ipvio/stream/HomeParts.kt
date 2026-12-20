@@ -213,11 +213,11 @@ fun HeroButton(text: String, icon: AIcon, primary: Boolean, modifier: Modifier =
     val s by animateFloatAsState(if (f) focusScale(1.07f) else 1f, FocusMotion, label = "herobtn")
     // Lemovie look (12 Dec 2026): a slanted plate. Play/Resume is Fof red, the others near-black with a hairline edge;
     // the focused one turns white. The shape is only filled and outlined (no clip layer).
-    val shape = SlantShape
-    val ink = if (f) Color(0xFF0A0A0C) else Color.White
+    val shape = RoundedCornerShape(dpx(9))
+    val ink = if (f || primary) Color(0xFF0A0A0C) else Color.White
     Row(
         modifier.graphicsLayer { val k = s * pulse.scale; scaleX = k; scaleY = k }.height(dpx(h))
-            .background(if (f) Color.White else if (primary) LmRed else Color(0xFF151515), shape)
+            .background(if (f || primary) Color.White else Color(0xB3222224), shape)
             .then(if (f || primary) Modifier else Modifier.border(1.dp, Color(0x33FFFFFF), shape))
             .onFocusChanged { f = it.isFocused }
             .trackFocus()
@@ -227,7 +227,7 @@ fun HeroButton(text: String, icon: AIcon, primary: Boolean, modifier: Modifier =
         horizontalArrangement = Arrangement.spacedBy(dpx(h * 0.28f))
     ) {
         AppIcon(icon, ink, size = dpx(h * 0.36f))
-        Text(raw = true, text = Lang.tr(text).uppercase(), color = ink, fontSize = spx(h * 0.3f), fontWeight = FontWeight.ExtraBold, letterSpacing = (h * 0.035f).sp, maxLines = 1)
+        Text(raw = true, text = Lang.tr(text), color = ink, fontSize = spx(h * 0.34f), fontWeight = FontWeight.SemiBold, maxLines = 1)
     }
 }
 
@@ -723,7 +723,7 @@ fun CardRow(
             }, contentType = { i, item ->
                 when {
                     item.kind == Kind.LIVE -> "live"
-                    style == CARD_TOP10 && i < 10 -> "ranked"
+                    style == CARD_TOP10 -> "editorial"
                     else -> style
                 }
             }) { i, it ->
@@ -738,18 +738,12 @@ fun CardRow(
                     it.kind == Kind.LIVE -> ChannelNowCard(it, track.width(g.chan).then(fr)) { onOpen(it) }
                     style == CARD_LAND -> LandscapeCard(it, track.width(g.land).restoreFocus(it.id).then(fr)) { onOpen(it) }
                     style == CARD_SPOT -> SpotlightCard(it, track.width(g.land * 1.45f).restoreFocus(it.id).then(fr)) { onOpen(it) }
-                    // TryBox-style Top 10: a huge outlined rank number with the cover tucked against it
-                    // Website "Top 10 on FOF" (look.css .lmr): number, small cover, title and year · rating in one calm tile
-                    // Option B (Med, 17 Dec 2026): a quiet outlined rank number with the plain cover tucked against it
-                    // (no FILM / SERIES chip, no red rank badge)
-                    style == CARD_TOP10 && i < 10 -> Row(verticalAlignment = Alignment.Bottom) {
-                        Top10Number(i + 1)
-                        RowPosterCard(it, g.poster, track.restoreFocus(it.id).then(fr).offset(x = -dpx(34)), overlay0 = 0, expand = true, plain = true) { onOpen(it) }
-                    }
+                    // Keep the curated order without enormous decorative rank numerals.
+                    style == CARD_TOP10 -> RowPosterCard(it, g.poster, track.restoreFocus(it.id).then(fr), overlay0 = 0, expand = false, plain = true) { onOpen(it) }
                     // 17c: on the home screen no preview expands (the info is already shown large at the top)
                     // Netflix: resting on a card opens it into a wide scene preview (title, match, year, genres)
                     // overlay 3: the preview opens over its neighbors (the row itself never re-lays-out while it animates)
-                    else -> RowPosterCard(it, g.poster, track.restoreFocus(it.id).then(fr), overlay0 = 3, expand = true) { onOpen(it) }
+                    else -> RowPosterCard(it, g.poster, track.restoreFocus(it.id).then(fr), overlay0 = 0, expand = false) { onOpen(it) }
                 }
             }
             if (FofPrefs.cleanLook && onAll != null && !live) item(key = "seeall") {
@@ -851,7 +845,7 @@ fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, 
     val ctx = LocalContext.current
     val lowRam = remember(ctx) { Mem.tier(ctx) == 0 }
     // Clean look (Nuvio style): calm focus (small scale, white frame), no dimming, no preview; title and year under the poster
-    val clean = FofPrefs.cleanLook
+    val clean = FofPrefs.cleanLook || Lite.on
     MainSampler.firstCard()
     val overlay = if (clean) 0 else overlay0
     val st = rememberMetaState(item)
@@ -866,7 +860,7 @@ fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, 
     // Even with animation "Off" the preview expands (then without motion, see snap below)
     // Preview style (View > Preview on highlight): info on the poster (default) or wide scene image
     val wide = General.previewStyle == 1
-    val canOpen = expand && !clean && (if (wide) m?.backdrop != null else m != null)
+    val canOpen = expand && !Lite.on && !clean && (if (wide) m?.backdrop != null else m != null)
     // View settings live preview: one card shows its highlighted state so the preview style can be judged on a real title
     val demo = ViewLive.active && ViewLive.tab == 0 && ViewLive.demoId == item.id
     val fx = f || demo
@@ -952,7 +946,7 @@ fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, 
         if (item.kind != Kind.SERIES && DeadLinks.isDead(item.url)) AppIcon(AIcon.Warning, DS.Gold, Modifier.align(Alignment.TopStart).padding(dpx(8)), dpx(18))
         // Netflix-style badges: TOP 10 corner tag, red "New Episodes" / "Recently Added" strip at the bottom
         // Top 10 row: the rank in a red corner badge on a normal poster (same size as every other tile, Med 13 Dec 2026)
-        if (plain) Unit
+        if (plain || !f) Unit
         else if (rank > 0 && p < 0.5f) Text(raw = true, text = "#$rank", color = Color.White, fontSize = spx(15), fontWeight = FontWeight.Black, maxLines = 1,
             modifier = Modifier.align(Alignment.TopEnd).background(LmRed, RoundedCornerShape(bottomStart = dpx(8))).padding(horizontal = dpx(9), vertical = dpx(4)))
         else if (item.id in Top10.ids && p < 0.5f) Top10Tag(Modifier.align(Alignment.TopEnd))
@@ -961,8 +955,8 @@ fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, 
             (m?.year ?: item.year?.toString())?.take(4)?.toIntOrNull()?.let { it >= THIS_YEAR } == true -> "New"
             else -> null
         }
-        if (strip != null && p < 0.5f && !plain) RedStrip(strip, Modifier.align(Alignment.BottomCenter))
-        if (clean && LmLook.ON && !plain && (item.kind == Kind.MOVIE || item.kind == Kind.SERIES)) {
+        if (strip != null && f && p < 0.5f && !plain) RedStrip(strip, Modifier.align(Alignment.BottomCenter))
+        if (clean && LmLook.ON && f && !plain && (item.kind == Kind.MOVIE || item.kind == Kind.SERIES)) {
             LmChip(if (item.kind == Kind.SERIES) "SERIES" else "FILM", Modifier.align(Alignment.TopStart).padding(dpx(7)))
             val r = m?.rating?.takeIf { it > 0.0 }
             if (r != null && strip == null) Text(raw = true, text = "★ " + String.format(java.util.Locale.US, "%.1f", r), color = Color(0xFFF5C518), fontSize = spx(12), fontWeight = FontWeight.ExtraBold, maxLines = 1,
@@ -975,7 +969,7 @@ fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, 
             Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = dpx(10), vertical = dpx(8)).height(dpx(4)).drawBehind {
                 val r = androidx.compose.ui.geometry.CornerRadius(size.height / 2f)
                 drawRoundRect(Color(0x80FFFFFF), cornerRadius = r)
-                drawRoundRect(Color(0xFFE60023), size = size.copy(width = size.width * progress), cornerRadius = r)
+                drawRoundRect(Color.White, size = size.copy(width = size.width * progress), cornerRadius = r)
             })
         }
         // 17c: darkening as a simple surface on top (cheaper than transparency of the whole card)
@@ -1294,23 +1288,23 @@ fun WebMetaLine(item: Item, m: Meta?) {
 @Composable
 fun WebPill(text: String, icon: AIcon?, primary: Boolean, modifier: Modifier = Modifier, h: Int = 52, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
-    val s by animateFloatAsState(if (f) focusScale(1.07f) else 1f, if (Look.motion == 0) snap() else tween(120), label = "webpill")
-    val shape = RoundedCornerShape(50)
+    val s by animateFloatAsState(if (f) focusScale(1.035f) else 1f, FocusMotion, label = "webpill")
+    val shape = RoundedCornerShape(dpx(9))
     val ink = if (f || primary) Color(0xFF111111) else Color.White
     val ringPad = with(androidx.compose.ui.platform.LocalDensity.current) { 4.dp.toPx() }
     Row(
         modifier.graphicsLayer { scaleX = s; scaleY = s }
             .drawBehind {
                 if (f) drawRoundRect(Color(0x99FFFFFF), topLeft = Offset(-ringPad, -ringPad), size = Size(size.width + ringPad * 2, size.height + ringPad * 2),
-                    cornerRadius = CornerRadius(size.height / 2 + ringPad), style = Stroke(ringPad * 0.6f))
+                    cornerRadius = CornerRadius(dpx(9).toPx() + ringPad), style = Stroke(ringPad * 0.6f))
             }
             .height(dpx(h)).widthIn(min = dpx(120))
-            .background(if (f || primary) Color.White else Color(0x2BFFFFFF), shape)
+            .background(if (f || primary) Color.White else Color(0xB3222224), shape)
             .then(if (f || primary) Modifier else Modifier.border(1.dp, Color(0x2BFFFFFF), shape))
             .onFocusChanged { f = it.isFocused }
             .trackFocus()
             .clickable(onClick = onClick)
-            .padding(horizontal = dpx(30)),
+            .padding(horizontal = dpx(22)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(dpx(10), Alignment.CenterHorizontally)
     ) {

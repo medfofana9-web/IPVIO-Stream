@@ -239,14 +239,14 @@ object Epg {
     suspend fun now(item: Item): List<EpgEntry> {
         val nowMs = System.currentTimeMillis()
         val nowSec = nowMs / 1000
-        cache[item.id]?.let { if (nowMs - it.first < 120_000) return it.second }
+        cache[item.id]?.let { if (nowMs - it.first < 120_000) return it.second.filter { e -> e.end > nowSec && e.end > e.start } }
         val local = Xmltv.forChannel(item.tvgId).filter { it.end > nowSec }
         if (local.isNotEmpty() && current(local) != null) return local.take(8)
         val url = xtreamApi(item, "get_short_epg")
         if (url != null) {
             val body = EpgNet.fetch("$url&limit=8")
             if (body != null) {
-                val out = parseListings(body)
+                val out = parseListings(body).filter { it.end > nowSec && it.end > it.start }.sortedBy { it.start }
                 if (out.isNotEmpty()) { cache[item.id] = nowMs to out; return out }
             }
         }

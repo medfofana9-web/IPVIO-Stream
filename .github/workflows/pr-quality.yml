@@ -65,6 +65,12 @@ jobs:
           node desktop/test/subtitles.test.js
           node desktop/test/intro.test.js
           node --test desktop/test/relay.test.js
+          node desktop/test/cinema-player.test.js
+          node desktop/test/channel-menu.test.js
+          node desktop/test/vod-startup.test.js
+          node desktop/test/live-backups.test.js
+          node desktop/test/presence-pin.test.js
+          node desktop/test/cinema-ui.test.js
 
   ios-compile:
     runs-on: macos-15

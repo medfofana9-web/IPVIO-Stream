@@ -151,10 +151,14 @@ object Look {
  * bouncing, like the Apple TV home screen. Before, some places used the default spring and others a 120–150 ms tween,
  * so moving across the screen felt uneven. Lite mode already shrinks the lift itself (see focusScale).
  */
-val FocusMotion: androidx.compose.animation.core.AnimationSpec<Float> =
-    androidx.compose.animation.core.spring(dampingRatio = 0.86f, stiffness = 420f)
+val FocusMotion: androidx.compose.animation.core.AnimationSpec<Float>
+    get() = when {
+        Look.motion == 0 || Lite.on -> androidx.compose.animation.core.snap()
+        Look.motion == 1 -> androidx.compose.animation.core.tween(100)
+        else -> androidx.compose.animation.core.spring(dampingRatio = 0.95f, stiffness = 520f)
+    }
 
-fun focusScale(target: Float): Float = ThemeMath.focusScale(target, if (Lite.on) minOf(Look.motion, 1) else Look.motion)
+fun focusScale(target: Float): Float = if (Lite.on) 1f else ThemeMath.focusScale(target, Look.motion)
 
 /** The active profile is a kids profile (adult titles hidden by its lock): the app uses the kids look and menu. */
 object KidsMode {

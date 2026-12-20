@@ -150,7 +150,7 @@ object SidebarPrefs {
     const val RIGHT = 1
     const val TOP = 2
     val POS_NAMES = listOf("Links", "Rechts", "Oben")
-    var pos by mutableIntStateOf(LEFT)
+    var pos by mutableIntStateOf(TOP)
         private set
     /** Always with text (otherwise icons only, texts when entering). */
     var labels by mutableStateOf(false)
@@ -167,7 +167,9 @@ object SidebarPrefs {
         // One-time (TV look, decided by Med 2 Dec 2026): back to the slim rail on the left that opens with labels when
         // you press Left, like Netflix and Google TV. The top bar was the Mac's layout. Top or right stay in Settings.
         if (!p.getBoolean("tv_rail_v1", false)) p.edit().putInt("pos", LEFT).putBoolean("labels", false).putBoolean("tv_rail_v1", true).apply()
-        pos = p.getInt("pos", LEFT).coerceIn(LEFT, TOP)
+        // Cinema navigation: a single, explicit migration; users can still choose a side rail afterwards.
+        if (!p.getBoolean("cinema_nav_v1", false)) p.edit().putInt("pos", TOP).putBoolean("cinema_nav_v1", true).apply()
+        pos = p.getInt("pos", TOP).coerceIn(LEFT, TOP)
         labels = p.getBoolean("labels", false)
     }
 
@@ -180,7 +182,7 @@ object SidebarPrefs {
 }
 
 /** Height of the bar at the top. */
-val TopBarH: androidx.compose.ui.unit.Dp get() = dpx(68)
+val TopBarH: androidx.compose.ui.unit.Dp get() = dpx(76)
 
 /** Space for the sidebar at the content (left, right or top). */
 fun Modifier.sidebarPad(): Modifier = when (SidebarPrefs.pos) {
@@ -206,7 +208,8 @@ fun Sidebar(tab: Int, onTab: (Int) -> Unit, modifier: Modifier, activeFocus: Foc
     val scope = rememberCoroutineScope()
     // Kids profile: no Live TV and no Sports in the menu (only movies and shows, adult titles hidden by the profile lock)
     val kids = remember(Profiles.active) { Parental.isKids(ctxS, Profiles.active) }
-    val visible = AppSettings.menuOrder.filter { it in 0 until MenuLogic.COUNT && it !in AppSettings.menuHidden && !(kids && (it == 3 || it == MenuLogic.SPORT || it == MenuLogic.EPG)) }
+    val visible0 = AppSettings.menuOrder.filter { it in 0 until MenuLogic.COUNT && it !in AppSettings.menuHidden && !(kids && (it == 3 || it == MenuLogic.SPORT || it == MenuLogic.EPG)) }
+    val visible = if (pos == SidebarPrefs.TOP) CinemaNav.order(visible0) else visible0
     val activeVisible = tab in visible
     // Back into the content: the direction away from the bar
     val outKey = when (pos) { SidebarPrefs.RIGHT -> Key.DirectionLeft; SidebarPrefs.TOP -> Key.DirectionDown; else -> Key.DirectionRight }
@@ -242,27 +245,24 @@ fun Sidebar(tab: Int, onTab: (Int) -> Unit, modifier: Modifier, activeFocus: Foc
         .onFocusChanged { focusIn = it.hasFocus; onFocusIn(it.hasFocus) }
 
     if (pos == SidebarPrefs.TOP) {
-        // TryBox-style: word mark on the left, the menu as one floating glass pill in the middle (text tabs, search
-        // at the end), no bar behind it – the page shows through
-        Box(modifier.fillMaxWidth().height(TopBarH).padding(horizontal = dpx(40))) {
-            Row(Modifier.align(Alignment.CenterStart), verticalAlignment = Alignment.CenterVertically) {
-                // Just the mark: quieter than a red word next to the menu
-                BrandMark(Modifier.size(dpx(36)))
-            }
-            val pill = RoundedCornerShape(50)
+        // A single quiet navigation bar; unlike the former floating pill it never blurs or covers content.
+        Row(
+            modifier.fillMaxWidth().height(TopBarH).background(if (KidsMode.on) Look.bg else Color(0xFF080809))
+                .padding(horizontal = dpx(36)),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("FOF TV", raw = true, color = Color.White, fontSize = spx(24), fontWeight = FontWeight.ExtraBold, maxLines = 1)
+            Spacer(Modifier.width(dpx(30)))
             Row(
-                Modifier.align(Alignment.Center).widthIn(max = dpx(1180)).height(dpx(52)).clip(pill)
-                    .background(Color(0xB81C1C1E)).border(1.dp, Color(0x14FFFFFF), pill)
-                    .then(group)
-                    .horizontalScroll(androidx.compose.foundation.rememberScrollState())
-                    .padding(horizontal = dpx(5)),
+                Modifier.weight(1f).height(dpx(60)).then(group)
+                    .horizontalScroll(androidx.compose.foundation.rememberScrollState()),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(dpx(2))
+                horizontalArrangement = Arrangement.spacedBy(dpx(5))
             ) {
                 visible.forEach { id ->
                     PillTab(MENU_LABELS[id], id == tab, if (id == tab) Modifier.focusRequester(activeFocus) else Modifier) { onPick(id) }
                 }
-                if (profileFocus != null && onProfile != null) SidebarProfile(true, profileFocus, onProfile, horizontal = true)
+                if (profileFocus != null && onProfile != null) SidebarProfile(false, profileFocus, onProfile, horizontal = true)
                 PillIcon(AIcon.Phone) { RemoteUi.show = true }
             }
         }
@@ -320,7 +320,7 @@ fun Sidebar(tab: Int, onTab: (Int) -> Unit, modifier: Modifier, activeFocus: Foc
 @Composable
 private fun SidebarProfile(expanded: Boolean, requester: FocusRequester, onClick: () -> Unit, horizontal: Boolean = false) {
     var focused by remember { mutableStateOf(false) }
-    val size = if (horizontal) Modifier.width(dpx(140)) else Modifier.fillMaxWidth()
+    val size = if (horizontal) Modifier.width(dpx(if (expanded) 140 else 72)) else Modifier.fillMaxWidth()
     Row(
         size.height(dpx(48)).clip(RoundedCornerShape(dpx(10)))
             .background(if (focused) Color.White else Color.Transparent)
@@ -388,22 +388,23 @@ private fun SideItem(id: Int, label: String, active: Boolean, expanded: Boolean,
 }
 
 
-/** One text tab of the top pill: active = dark grey capsule with bold white text, focus = white capsule. */
+/** Cinema navigation: underline = current page; white surface = remote focus. */
 @Composable
 private fun PillTab(label: String, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
     var fRaw by remember { mutableStateOf(false) }
     val f = fRaw && !ViewLive.active
-    val shape = RoundedCornerShape(50)
+    val shape = RoundedCornerShape(dpx(8))
     Box(
-        modifier.height(dpx(42)).clip(shape)
-            .background(if (f) DS.FocusFill else if (active) Color(0xFF3A3A3C) else Color.Transparent)
+        modifier.height(dpx(52)).clip(shape)
+            .background(if (f) DS.FocusFill else Color.Transparent)
             .onFocusChanged { fRaw = it.isFocused }
             .clickable(onClick = onClick)
-            .padding(horizontal = dpx(18)),
+            .padding(horizontal = dpx(12)),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = if (f) DS.FocusInk else if (active) Color.White else Color(0xFFB4B4B8), fontSize = spx(17),
-            fontWeight = if (active || f) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+        Text(label, color = if (f) DS.FocusInk else if (active) Color.White else Color(0xFFC5C5C9),
+            fontSize = spx(19), fontWeight = if (active || f) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
+        if (active && !f) Box(Modifier.align(Alignment.BottomCenter).width(dpx(26)).height(2.dp).background(Color.White))
     }
 }
 

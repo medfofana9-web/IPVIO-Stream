@@ -147,3 +147,91 @@
  #page .lm-toprow.t10b .lmrank{font-size:84px;min-width:50px;margin-bottom:6px;-webkit-text-stroke-width:1.5px}
  #page .lm-toprow.t10b .card.rk .pv{width:112px}
 }
+
+/* FOF Cinema — one navigation system, quiet chrome, stable poster geometry.
+   Keep the player layout and the guest permissions independent of these presentation rules. */
+body .shell .cinema-brand{font:750 22px/1 system-ui,-apple-system,sans-serif;letter-spacing:-.06em;color:#fff;white-space:nowrap;flex:none}
+body .shell nav.rail,body .shell nav.rail:hover,body .shell nav.rail.solid{
+  -webkit-backdrop-filter:none!important;backdrop-filter:none!important;box-shadow:none!important;border:0!important;
+}
+body #page .row h2 .sl,body #page .epch .sl,body #page .detail.lmd .lmchip.red{display:none!important}
+body #page .sk,body #page .detail.lmd .btns .sk{
+  isolation:isolate;border:0!important;border-radius:9px!important;letter-spacing:0!important;text-transform:none!important;
+  color:#fff!important;font-weight:600!important;background:transparent!important;transform:none!important
+}
+body #page .sk::before{transform:none!important;border-radius:9px!important;background:#ffffff18!important;border:1px solid #ffffff20!important;transition:background-color .12s}
+body #page .sk.pri{color:#080809!important}
+body #page .sk.pri::before{background:#fff!important;border-color:#fff!important}
+body #page .sk:not(.pri):is(:hover,:focus-visible)::before{background:#ffffff30!important}
+body #page .sk:focus-visible,body #page .card:focus-visible,body #page .dtabs a:focus-visible,
+body .shell nav.rail a:focus-visible{outline:2px solid #fff!important;outline-offset:3px}
+body #page .sk.rnd::before{border-radius:50%!important}
+body #page .card.lmc .lmchip,body #page .card.lmc .lmrt{opacity:0;transition:opacity .12s;pointer-events:none}
+body #page .card.lmc:is(:hover,:focus-visible,:focus-within) :is(.lmchip,.lmrt){opacity:1}
+body #page .card.lmc .pv,body #page .card.wide,body #page .card.lmc{transition:box-shadow .12s,opacity .12s;transform:none!important}
+body #page .card.lmc .pv{border-radius:10px}
+body #page .track{scroll-behavior:auto;overscroll-behavior-x:contain}
+body #page .row h2{letter-spacing:-.025em;font-weight:650}
+body #page .dtabs a.on{border-color:#fff!important}
+body #page .fofGlow{display:none!important}
+body #page .lmh-in{text-shadow:0 2px 9px #0009}
+body #page .lvpanel,body #page .cats,body #page .lgrp{background:#151517}
+body #page .cats button.on,body #page .viewsw button.on,body #page .nvgen button.on{background:#ffffff1c!important;color:#fff!important}
+body #page .q input{border-radius:10px}
+body #page .search .grid{gap:18px 12px}
+body .sheet-bg .sheet,body .fofProviders{background:#1b1b1e;-webkit-backdrop-filter:none!important;backdrop-filter:none!important;border-radius:18px}
+@media(min-width:821px) and (hover:hover) and (pointer:fine){
+  body .shell nav.rail,body .shell nav.rail:hover,body .shell nav.rail.solid{
+    top:0!important;left:0!important;right:0!important;bottom:auto!important;width:auto!important;height:68px!important;
+    flex-direction:row!important;justify-content:space-between!important;align-items:center!important;
+    padding:0 clamp(24px,4vw,64px)!important;background:#080809!important;overflow:visible!important;
+  }
+  body .shell nav.rail .tabs{position:static!important;left:auto!important;transform:none!important;flex:1;flex-direction:row!important;
+    justify-content:center!important;gap:clamp(4px,1vw,16px)!important;margin:0 16px!important;padding:0!important;
+    width:auto!important;background:transparent!important;box-shadow:none!important;backdrop-filter:none!important;overflow-x:auto;scrollbar-width:none}
+  body .shell nav.rail .tabs a[data-k]{width:auto!important;height:48px!important;flex:none;padding:0 7px!important;position:relative;
+    border:0!important;border-radius:7px!important;color:#bdbdc3!important;background:transparent!important;
+    white-space:nowrap;font-size:clamp(12px,1.15vw,16px)!important;order:0!important}
+  body .shell nav.rail .tabs a[data-k=library]{display:flex!important}
+  body .shell nav.rail .tabs a[data-k].on{color:white!important;background:transparent!important}
+  body .shell nav.rail .tabs a[data-k].on::after{content:'';position:absolute;height:2px;width:24px;bottom:1px;left:50%;translate:-50% 0;background:#fff;border-radius:2px}
+  body .shell nav.rail .tabs a[data-k]:hover{color:#fff!important;background:#ffffff12!important}
+  body .shell nav.rail .tabs a[data-k] span{display:inline!important;opacity:1!important}
+  body .shell nav.rail .tabs a[data-k] svg{display:none!important}
+  body .shell nav.rail .tabs a[data-k=search] svg{display:block!important;width:18px}
+  body .shell nav.rail .tabs a[data-k=search] span{display:none!important}
+  body .shell nav.rail .tend{flex-direction:row!important;gap:8px;margin:0;flex:none}
+  body .shell nav.rail .tend a{width:36px!important;height:40px!important;border:0!important;padding:0!important}
+  body .shell nav.rail .tend .av{border-radius:50%!important}
+  body #page{padding-top:68px!important;padding-left:0!important}
+  body #page .lm-body{padding-left:clamp(28px,4vw,64px)!important}
+  body #page:is([data-tab=shows],[data-tab=movies]) :is(.row h2,.track,.nvgen){padding-left:clamp(28px,4vw,64px)!important}
+  body #page .lmh.hb .lmh-in{left:clamp(28px,4vw,64px)}
+  body #page .lmh.hb .lmh-dots{left:clamp(28px,4vw,64px)}
+  body #page .dtabs{top:0!important}
+  body #page .livepage{height:calc(100dvh - 68px)!important}
+}
+@media(max-width:820px),(hover:none) and (pointer:coarse){
+  body .shell .cinema-brand{display:none}
+  body .shell nav.rail,body .shell nav.rail:hover,body .shell nav.rail.solid{
+    left:0!important;right:0!important;bottom:0!important;height:calc(58px + env(safe-area-inset-bottom))!important;
+    padding:0 8px env(safe-area-inset-bottom)!important;border-radius:0!important;background:#101012!important;
+    border-top:1px solid #ffffff12!important;
+  }
+  body .shell nav.rail .tabs a{color:#a9a9b2!important;font-size:11px!important;min-width:0}
+  body .shell nav.rail .tabs a.on{color:#fff!important}
+  body .shell nav.rail .tabs a.on svg{filter:none!important}
+  body.guest .shell nav.rail .tabs a[data-k=shows],body.guest .shell nav.rail .tabs a[data-k=movies]{display:flex!important}
+  body.guest .shell nav.rail .tend{display:flex!important;flex:none!important}
+  body.guest .shell nav.rail .tend .me{display:flex!important;width:36px!important}
+  body #page .card.lmc .lmchip,body #page .card.lmc .lmrt{display:none!important}
+  body #page .search .grid{grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:12px}
+  body #page .lmh.hb .lmh-b{gap:8px}
+  body #page{padding-bottom:calc(76px + env(safe-area-inset-bottom))!important}
+}
+@media(prefers-reduced-motion:reduce){
+  body #page *,body .shell nav.rail *{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}
+}
+@media(max-width:820px),(hover:none) and (pointer:coarse){
+  body.guest .shell nav.rail .tabs{flex:1;min-width:0;width:auto}
+}

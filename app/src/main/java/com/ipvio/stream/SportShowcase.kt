@@ -320,7 +320,7 @@ internal fun WebLiveCard(g: SportData.Game, modifier: Modifier = Modifier, place
     val shape = RoundedCornerShape(dpx(12))
     val live = g.state == 1
     Column(
-        (if (fill) modifier else modifier.width(dpx(292))).height(dpx(160)).graphicsLayer { scaleX = sc; scaleY = sc }.clip(shape)
+        (if (fill) modifier else modifier.width(dpx(292))).height(dpx(184)).graphicsLayer { scaleX = sc; scaleY = sc }.clip(shape)
             .background(if (f) Color(0xFF1C1C1F) else Color(0xFF0F0F11))
             .border(if (f) 2.5.dp else 1.dp, if (f) Color.White else Color(0x17FFFFFF), shape)
             .onFocusChanged { f = it.isFocused }
@@ -342,8 +342,8 @@ internal fun WebLiveCard(g: SportData.Game, modifier: Modifier = Modifier, place
             maxLines = 2, overflow = TextOverflow.Ellipsis)
         else listOf(g.away, g.home).forEach { t ->
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dpx(10))) {
-                TeamLogo(t.logo, t.abbr.ifBlank { t.short }, dpx(24))
-                Text(raw = true, text = t.short.ifBlank { t.name }, color = Color.White, fontSize = spx(16), fontWeight = FontWeight.Bold,
+                TeamLogo(t.logo, t.abbr.ifBlank { t.short }, dpx(32))
+                Text(raw = true, text = t.short.ifBlank { t.name }, color = Color.White, fontSize = spx(19), fontWeight = FontWeight.Bold,
                     maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
                 if (showScore && !t.score.isNullOrBlank()) Text(raw = true, text = t.score!!, color = Color.White, fontSize = spx(19), fontWeight = FontWeight.ExtraBold, maxLines = 1)
             }

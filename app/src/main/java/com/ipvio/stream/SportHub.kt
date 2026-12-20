@@ -530,7 +530,7 @@ private fun HubOverview(feed: SportFeed.State, hub: HubCtx, selectedSport: Strin
             }
             // One row of cards per list item, so long lists stay lazy
             // Website look: five compact game cards per row (the Live Now cards of Home), otherwise the Mac app's four
-            val per = if (LmLook.ON) 5 else 4
+            val per = 3
             l.chunked(per).forEachIndexed { r, row ->
                 item(key = key + "_" + r) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dpx(14))) {
@@ -553,7 +553,7 @@ private fun HubOverview(feed: SportFeed.State, hub: HubCtx, selectedSport: Strin
         val mineRest = mine.filter { it.key !in shown }
         if (mineRest.isNotEmpty() && !LmLook.ON) item(key = "myteams") { GameTileRow("My teams", mineRest.take(12), hub, null) }
         grid("soon", "Coming Up", comingUp)
-        grid("final", "Final", finals.take(24))
+        if (!SportPrefs.hideScores) grid("final", "Final", finals.take(12))
         if (!SportData.lastOk && games.isNotEmpty()) item(key = "stale") {
             Text("Hinweis: Die letzte Aktualisierung hat nicht geklappt. Angezeigt wird der letzte Stand.", color = Muted, fontSize = spx(14))
         }

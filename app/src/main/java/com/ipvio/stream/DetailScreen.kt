@@ -556,14 +556,8 @@ private fun DetailScreenFull(
                     Row(Modifier.align(if (embedded && !showActions) Alignment.TopStart else Alignment.BottomStart)
                         .padding(start = dpx(52), top = dpx(40), bottom = dpx(if (LmLook.ON) 28 else 46)),
                         horizontalArrangement = Arrangement.spacedBy(dpx(36)), verticalAlignment = Alignment.Bottom) {
-                    // Option A: the poster stands beside the title (movies and shows on the full page only)
-                    val posterUrl = meta?.poster?.let { cardPoster(it) } ?: item.logo
-                    if (LmLook.ON && showActions && !embedded && posterUrl != null && (item.kind == Kind.MOVIE || item.kind == Kind.SERIES)) {
-                        val ps = RoundedCornerShape(dpx(10))
-                        AsyncImage(posterUrl, null, Modifier.width(dpx(210)).aspectRatio(2f / 3f).clip(ps).border(1.dp, Color(0x1FFFFFFF), ps), contentScale = ContentScale.Crop)
-                    }
-                    Column(Modifier.widthIn(max = dpx(1030)), verticalArrangement = Arrangement.spacedBy(dpx(12))) {
-                        if (LmLook.ON && (item.kind == Kind.MOVIE || item.kind == Kind.SERIES)) LmChip(if (item.kind == Kind.SERIES) "SERIES" else "MOVIE", red = true)
+                    // Title artwork already fills the hero. A duplicate poster uses space without helping navigation.
+                    Column(Modifier.widthIn(max = dpx(790)), verticalArrangement = Arrangement.spacedBy(dpx(12))) {
                         // Cinematic detail identity stays consistent with Home, Player and Sports.
                         // Netflix-style: the official title logo when there is one, otherwise the title in large type
                         HeroTitle(item, meta, 84, dpx(620), dpx(170))
@@ -577,10 +571,10 @@ private fun DetailScreenFull(
                         // Movie started: small progress bar with remaining time
                         if (item.kind != Kind.SERIES && resume != null && resume.dur > 0 && !ResumeLogic.finished(resume.pos, resume.dur)) {
                             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dpx(12))) {
-                                Text("CONTINUE WATCHING", raw = true, color = FofVisual.Violet,
+                                Text("CONTINUE WATCHING", raw = true, color = Color.White,
                                     fontSize = spx(12), fontWeight = FontWeight.ExtraBold, letterSpacing = 1.sp)
                                 Box(Modifier.width(dpx(190)).height(dpx(5)).clip(RoundedCornerShape(50)).background(Color(0x40FFFFFF))) {
-                                    Box(Modifier.fillMaxWidth((resume.pos.toFloat() / resume.dur).coerceIn(0f, 1f)).fillMaxHeight().background(FofVisual.Violet))
+                                    Box(Modifier.fillMaxWidth((resume.pos.toFloat() / resume.dur).coerceIn(0f, 1f)).fillMaxHeight().background(Color.White))
                                 }
                                 Text(((resume.dur - resume.pos) / 60000).coerceAtLeast(1).toString() + " min left",
                                     raw = true, color = Tok.TextMid, fontSize = spx(14))
@@ -598,15 +592,13 @@ private fun DetailScreenFull(
                             raw = meta?.overview != null,
                             text = meta?.overview ?: "No description is available.",
                             color = Tok.TextMid, fontSize = spx(17), lineHeight = spx(25),
-                            // Short and medium descriptions (up to about 800 characters) are shown completely, without "Read more".
-                            // In the cinema preview (without buttons) it is at most 6 lines.
-                            maxLines = if (descExpanded || (showActions && (meta?.overview?.length ?: 0) <= FULL_TEXT_CHARS)) Int.MAX_VALUE
-                                else if (!showActions) 8 else 4,
+                            // Keep the first screen stable when metadata arrives; the full description remains accessible.
+                            maxLines = if (descExpanded) Int.MAX_VALUE else if (!showActions) 6 else 3,
                             overflow = TextOverflow.Ellipsis,
                             onTextLayout = { if (!descExpanded) descOverflow = it.hasVisualOverflow }
                         )
-                        if (showActions && (descOverflow || descExpanded) && (descExpanded || (meta?.overview?.length ?: 0) > FULL_TEXT_CHARS)) {
-                            DetailPill(if (descExpanded) "Weniger" else "Read more", Modifier.onFocusChanged { topMoreFocused = it.isFocused }, trailing = if (descExpanded) AIcon.Up else AIcon.Down) { descExpanded = !descExpanded }
+                        if (showActions && (descOverflow || descExpanded)) {
+                            DetailPill(if (descExpanded) "Read less" else "Read more", Modifier.onFocusChanged { topMoreFocused = it.isFocused }, trailing = if (descExpanded) AIcon.Up else AIcon.Down) { descExpanded = !descExpanded }
                         }
                         if (showActions) {
                         Spacer(Modifier.height(4.dp))
@@ -625,7 +617,7 @@ private fun DetailScreenFull(
                                         item.kind != Kind.SERIES -> "Resume · " + (resume.pos / 60000) + " min"
                                         resumeSE == null -> "Resume"
                                         resume.next -> "Up next: " + (if (oneSeason) "Episode ${resumeSE.second}" else "S${resumeSE.first} · Episode ${resumeSE.second}")
-                                        else -> "Fortsetzen · " + (if (oneSeason) "Episode ${resumeSE.second}" else "S${resumeSE.first} · Episode ${resumeSE.second}")
+                                        else -> "Resume · " + (if (oneSeason) "Episode ${resumeSE.second}" else "S${resumeSE.first} · Episode ${resumeSE.second}")
                                     }
                                     DetailHeroButton(label, AIcon.Play, true, Modifier.focusRequester(playFocus), bh) {
                                         // Same fresh path as Continue watching on Home: the current playlist address, or
@@ -643,7 +635,6 @@ private fun DetailScreenFull(
                                             } else onPlay(t.second, t.first, resume.pos)
                                         }
                                     }
-                                    DetailHeroButton("Start over", AIcon.Rewind, false, Modifier, bh) { playUrl?.let { onPlay(it, item.title + (if (item.kind == Kind.SERIES) " S" + season + "E" + (eps.firstOrNull()?.num ?: 1) else ""), 0L) } }
                                 } else {
                                     // Watched movie: "Play again" instead of "Play"
                                     val seenMovie = item.kind == Kind.MOVIE && progress[ResumeLogic.key(0, 0)]?.done == true
@@ -656,21 +647,6 @@ private fun DetailScreenFull(
                                 // Fof TV: one calm row – Play, My List, Trailer, More. Everything used rarely is in "More"
                                 val inList = Library.isWatch(item.id)
                                 DetailHeroButton(if (inList) "In My List" else "My List", if (inList) AIcon.Check else AIcon.Plus, false, Modifier, bh) { Library.toggleWatch(ctx, item.id) }
-                                // Netflix: Rate (cycles Like → Not for me → not rated) and the trailer right in the main row
-                                var rated by remember(item.id) { mutableIntStateOf(Taste.rating(ctx, item.id)) }
-                                DetailHeroButton(when (rated) { 1 -> "Liked"; -1 -> "Not for me"; else -> "Rate" }, if (rated == 1) AIcon.HeartFilled else AIcon.Heart, false, Modifier, bh) {
-                                    rated = when (rated) { 0 -> 1; 1 -> -1; else -> 0 }
-                                    Taste.rate(ctx, item.id, rated)
-                                }
-                                if (meta?.trailerKey != null) DetailHeroButton("Trailer", AIcon.Play, false, Modifier, bh) { openTrailer(ctx, meta?.trailerKey, item.title) }
-                                // Keep addon sources one remote click away for every movie/TV title,
-                                // even if a provider stream already exists.
-                                if (item.kind != Kind.LIVE && Stremio.addons.any { it.streams }) {
-                                    DetailHeroButton("Sources", AIcon.Globe, false, Modifier, bh) {
-                                        stremioAuto = false; showStremio = true
-                                    }
-                                }
-                                if (item.kind == Kind.SERIES && item.id.startsWith("stremio:")) DetailHeroButton(if (busy247) "Starting …" else "24/7", AIcon.Live, false, Modifier, bh) { if (!busy247) show247 = true }
                                 DetailHeroButton("More", AIcon.Gear, false, Modifier, bh) { showMore = true }
                             }
                             if (showStremio) {
@@ -708,7 +684,24 @@ private fun DetailScreenFull(
                                 }
                                 val acts = ArrayList<Triple<String, AIcon?, () -> Unit>>()
                                 if (Stremio.addons.isNotEmpty() && item.kind != Kind.LIVE) acts.add(Triple("Choose a stream", AIcon.Globe) { stremioAuto = false; showStremio = true })
-                                acts.add(Triple("Trailer", AIcon.Play) { openTrailer(ctx, meta?.trailerKey, item.title) })
+                                if (meta?.trailerKey != null) acts.add(Triple("Trailer", AIcon.Play) { openTrailer(ctx, meta?.trailerKey, item.title) })
+                                if (resume != null) acts.add(Triple("Start over", AIcon.Rewind) {
+                                    scope.launch {
+                                        val t = WatchStore.targetFresh(ctx, item, resume)
+                                        if (t.second.isBlank() || DeadLinks.isDead(t.second)) {
+                                            resumeSE?.let { stremioAt = it }
+                                            AppNav.autoResume = Triple(resume.season, resume.ep, 0L)
+                                            AppNav.autoResumeId = item.id
+                                            stremioAuto = true
+                                            showStremio = true
+                                        } else onPlay(t.second, t.first, 0L)
+                                    }
+                                })
+                                val rated = Taste.rating(ctx, item.id)
+                                acts.add(Triple(when (rated) { 1 -> "Liked"; -1 -> "Not for me"; else -> "Rate" }, if (rated == 1) AIcon.HeartFilled else AIcon.Heart) {
+                                    Taste.rate(ctx, item.id, when (rated) { 0 -> 1; 1 -> -1; else -> 0 })
+                                })
+                                if (item.kind == Kind.SERIES && item.id.startsWith("stremio:") && !busy247) acts.add(Triple("24/7", AIcon.Live) { show247 = true })
                                 val fav = Library.isFav(item.id)
                                 acts.add(Triple(if (fav) "Remove from Favorites" else "Add to Favorites", if (fav) AIcon.HeartFilled else AIcon.Heart) { Library.toggleFav(ctx, item.id) })
                                 if (!playUrl.isNullOrBlank()) acts.add(Triple("Open externally", AIcon.External) { playUrl?.let { openExternal(ctx, it, item.title) } })
