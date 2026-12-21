@@ -1089,9 +1089,28 @@ function openProvider(service, button) {
 function wireProviderTiles(pg) {
   pg.querySelectorAll('[data-provider]').forEach(b => b.onclick = () => openProvider(Number(b.dataset.provider), b));
 }
-function providerPath(service, kind) {
-  if (!HOME_PROVIDERS.some(s => s.id === service) || !['movie','tv'].includes(kind)) return null;
-  return 'discover/'+kind+'?watch_region=US&with_watch_providers='+service+'&with_watch_monetization_types=flatrate&include_adult=false&sort_by=popularity.desc&language=en-US&page=1';
+const PROVIDER_GENRES = Object.freeze({
+  movie:[['Action',28],['Comedy',35],['Drama',18],['Thriller',53],['Romance',10749],['Science fiction',878],['Animation',16],['Documentary',99],['Family',10751],['Horror',27],['Crime',80],['Adventure',12],['Fantasy',14],['Mystery',9648]],
+  tv:[['Action & adventure',10759],['Comedy',35],['Drama',18],['Crime',80],['Mystery',9648],['Sci-fi & fantasy',10765],['Animation',16],['Documentary',99],['Family',10751],['Reality',10764]]
+});
+function providerCollections(kind) {
+  if (!Object.prototype.hasOwnProperty.call(PROVIDER_GENRES,kind)) return [];
+  return [{id:'popular',title:'Top 10 by popularity',rank:true},{id:'trending',title:'Trending this week'},{id:'new',title:'Recent releases'},{id:'rated',title:'Highly rated'},...PROVIDER_GENRES[kind].map(([title,id])=>({id:'genre-'+id,title}))];
+}
+function providerPath(service, kind, collection='popular', page=1, today=new Date().toISOString().slice(0,10)) {
+  if (!HOME_PROVIDERS.some(s => s.id === service) || !['movie','tv'].includes(kind) ||
+      !Number.isInteger(page) || page<1 || page>20 || !/^\d{4}-\d{2}-\d{2}$/.test(today)) return null;
+  if (!providerCollections(kind).some(s=>s.id===collection) || collection==='trending') return null;
+  let sort='popularity.desc', filters='';
+  if (collection==='new') {
+    const date=kind==='tv'?'first_air_date':'primary_release_date';
+    sort=date+'.desc'; filters='&'+date+'.lte='+today+'&vote_count.gte=15';
+  } else if (collection==='rated') {
+    sort='vote_average.desc'; filters='&vote_count.gte=100';
+  } else if (collection.startsWith('genre-')) {
+    filters='&with_genres='+collection.slice(6);
+  }
+  return 'discover/'+kind+'?watch_region=US&with_watch_providers='+service+'&with_watch_monetization_types=flatrate&include_adult=false&sort_by='+sort+'&language=en-US&page='+page+filters;
 }
 function providerResultRows(data, kind) {
   const seen = new Set();
@@ -1102,71 +1121,185 @@ function providerResultRows(data, kind) {
     rating:Number.isFinite(m.vote_average) && m.vote_average > 0 && m.vote_average <= 10 ? m.vote_average.toFixed(1) : ''
   })).filter(m => m.name).slice(0,20);
 }
+async function sharedProviderRequest(path, signal) {
+  // Metadata only: use the existing owner or guest session, never account secrets or playback settings.
+  const profile=acct.profile?.id,guest=GUEST,epoch=sessionEpoch;
+  if(!profile)throw Error('no active profile');
+  const auth=guest?ANON:await token();
+  if(signal?.aborted||acct.profile?.id!==profile||GUEST!==guest||sessionEpoch!==epoch)throw Error('session changed');
+  const response=await fetch(SB+'/functions/v1/fof-provider-metadata',{
+    method:'POST',headers:{apikey:ANON,Authorization:'Bearer '+auth,'Content-Type':'application/json'},
+    body:JSON.stringify(guest?{path,guestToken:guest.token}:{path,profileId:profile}),
+    credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal
+  });
+  if(!response.ok)throw Error('household catalog unavailable');
+  const data=await response.json();
+  if(signal?.aborted||acct.profile?.id!==profile||GUEST!==guest||sessionEpoch!==epoch)throw Error('session changed');
+  return data;
+}
 async function providerMetadata(path, credential) {
   // Fixed metadata host, no cookies, redirects, account config, URL credentials or persistent token.
   if (!credential || credential !== providerCredential) throw new Error('not connected');
   const controller = new AbortController(); providerController.add(controller);
   const timer = setTimeout(()=>controller.abort(),10000);
   try {
-    const response = await fetch('https://api.themoviedb.org/3/'+path,{headers:{Authorization:'Bearer '+credential},credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
-    if (!response.ok) throw new Error('metadata request failed');
-    const result = await response.json();
+    let result;
+    if(credential?.shared===true){
+      if(credential.profile!==acct.profile?.id)throw Error('session changed');
+      result=await sharedProviderRequest(path,controller.signal);
+    }else{
+      const response = await fetch('https://api.themoviedb.org/3/'+path,{headers:{Authorization:'Bearer '+credential},credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
+      if (!response.ok) throw new Error('metadata request failed');
+      result = await response.json();
+    }
     if (credential !== providerCredential) throw new Error('session changed');
     return result;
   } finally { clearTimeout(timer); providerController.delete(controller); }
 }
-async function providerResults(service, kind, credential) {
-  const path = providerPath(service,kind); if (!path) return [];
-  const cached = providerLists.get(path);
-  if (cached && Date.now()-cached.at < 30*60000) return cached.rows;
-  const rows = providerResultRows(await providerMetadata(path,credential),kind);
-  if (credential === providerCredential) providerLists.set(path,{at:Date.now(),rows});
+async function providerResults(service, kind, credential, collection='popular', page=1) {
+  if (credential!==providerCredential || !providerCollections(kind).some(s=>s.id===collection) || !providerPath(service,kind,'popular',page)) return [];
+  const cacheKey=service+':'+kind+':'+collection+':'+page;
+  const cached=providerLists.get(cacheKey);
+  if(cached && Date.now()-cached.at<30*60000) return cached.rows;
+  let rows;
+  if(collection==='trending'){
+    // TMDB weekly trending is global, not a service's own audience chart. Match only titles
+    // returned by the selected US subscription catalog, keeping the weekly trending order.
+    const [weekly,...pages]=await Promise.all([
+      providerMetadata('trending/'+kind+'/week?language=en-US',credential),
+      ...[1,2].map(n=>providerResults(service,kind,credential,'popular',n))
+    ]);
+    const available=new Set(pages.flat().map(m=>m.id));
+    rows=providerResultRows(weekly,kind).filter(m=>available.has(m.id));
+  }else{
+    const path=providerPath(service,kind,collection,page);
+    if(!path)return [];
+    const response=await providerMetadata(path,credential);
+    rows=providerResultRows(response,kind);
+    rows.hasNext=Number.isInteger(response?.total_pages)?page<response.total_pages:rows.length===20;
+  }
+  if(credential===providerCredential){
+    if(providerLists.size>=120)providerLists.delete(providerLists.keys().next().value);
+    providerLists.set(cacheKey,{at:Date.now(),rows});
+  }
   return rows;
 }
+function providerCard(m, collection, rank=0) {
+  return `<button class="provider-poster card" data-id="tmdb:${m.id}" data-type="provider-title:${esc(collection)}" aria-label="${esc(m.name)}"><span class="provider-art"><span>${esc(m.name)}</span>${m.poster ? `<img loading="lazy" decoding="async" src="${esc(m.poster)}" alt="" onerror="this.remove()">` : ''}${rank?`<strong class="provider-rank" aria-hidden="true">${rank}</strong>`:''}</span><b>${esc(m.name)}</b><small>${esc(m.year)}${m.rating ? ' · ★ '+esc(m.rating) : ''}</small></button>`;
+}
 async function renderProvider(pg, args) {
-  const service = HOME_PROVIDERS.find(s => s.id === args?.service);
-  if (!service) return go('home');
-  const kind = args.kind === 'tv' ? 'tv' : 'movie', epoch = pageEpoch, profile = acct.profile?.id;
-  const valid = () => pg.isConnected && current === 'provider' && pageEpoch === epoch && acct.profile?.id === profile;
-  pg.innerHTML = `<section class="provider-page" style="--service-accent:${service.accent}"><header><button class="btn" id="provider-back" aria-label="Back to Home">‹ Home</button><h1>${esc(service.name)}</h1><p>Explore the US subscription catalog. Availability varies; browsing does not grant streaming access.</p></header><div class="provider-tabs" aria-label="Catalog type"><button data-kind="movie" aria-pressed="${kind==='movie'}">Movies</button><button data-kind="tv" aria-pressed="${kind==='tv'}">Series</button></div><div id="provider-results" aria-live="polite"></div><p class="provider-credit">Catalog metadata: TMDB · Availability data: JustWatch</p></section>`;
+  const service=HOME_PROVIDERS.find(s=>s.id===args?.service);
+  if(!service)return go('home');
+  const kind=args.kind==='tv'?'tv':'movie', epoch=pageEpoch, profile=acct.profile?.id;
+  const collections=providerCollections(kind);
+  const chosen=collections.find(s=>s.id===args.collection && s.id!=='trending');
+  const valid=()=>pg.isConnected&&current==='provider'&&pageEpoch===epoch&&acct.profile?.id===profile;
+  const goCollection=(id,source)=>{
+    navStack.push({tab:current,arg:currentArgs,scroll:pg.scrollTop||0,focusId:source.dataset.id,focusType:source.dataset.type});
+    go('provider',{service:service.id,kind,collection:id});
+  };
+  pg.innerHTML=`<section class="provider-page" style="--service-accent:${service.accent}"><header class="provider-header"><button class="btn" id="provider-back" aria-label="${chosen?'Back to service':'Back to Home'}">‹ ${chosen?esc(service.name):'Home'}</button><h1>${esc(service.name)}</h1><p>US subscription catalog · Availability varies</p></header><div class="provider-tabs" aria-label="Catalog type"><button data-kind="movie" aria-pressed="${kind==='movie'}">Movies</button><button data-kind="tv" aria-pressed="${kind==='tv'}">Series</button></div><div class="provider-genre-nav" aria-label="Browse by genre">${collections.filter(s=>s.id.startsWith('genre-')).map(s=>`<button data-collection="${s.id}" data-id="collection:${s.id}" data-type="provider-collection" aria-pressed="${chosen?.id===s.id}">${esc(s.title)}</button>`).join('')}</div><div id="provider-results"></div><p class="provider-credit">Catalog metadata: TMDB · Availability: JustWatch · Rankings use TMDB data, not service viewing charts; weekly trends match titles from the first two popularity pages. Browsing does not grant streaming access.</p></section>`;
   $('#provider-back',pg).onclick=()=>goBack();
-  pg.querySelectorAll('[data-kind]').forEach(b => b.onclick=()=>go('provider',{service:service.id,kind:b.dataset.kind}));
+  pg.querySelectorAll('[data-kind]').forEach(b=>b.onclick=()=>go('provider',{service:service.id,kind:b.dataset.kind,collection:chosen?.id==='new'||chosen?.id==='rated'||chosen?.id==='popular'?chosen.id:undefined}));
+  pg.querySelectorAll('[data-collection]').forEach(b=>b.onclick=()=>goCollection(b.dataset.collection,b));
   const box=$('#provider-results',pg);
   const setup=message=>{
-    box.innerHTML=`<div class="provider-state"><h2>${message ? 'Catalog unavailable' : 'Connect catalog metadata'}</h2><p>${esc(message || 'Use your own TMDB API read access token to explore provider collections. It is used only this session and never saved or shared with other profiles.')}</p><form id="provider-connect"><label for="provider-token">TMDB API read access token</label><input id="provider-token" type="password" autocomplete="off" spellcheck="false" required maxlength="4096"><button class="btn primary" type="submit">Connect for this session</button></form></div>`;
-    $('#provider-connect',box).onsubmit = e=>{
-      e.preventDefault(); if (!valid()) return;
-      const input=$('#provider-token',box), credential=input.value.trim(); input.value='';
+    box.innerHTML=`<div class="provider-state"><h2>${message?'Catalog unavailable':'Connect catalog metadata'}</h2><p>${esc(message||'Household catalog is not available. You can use your own TMDB API read access token for this session; it is never saved or shared with other profiles.')}</p><form id="provider-connect"><label for="provider-token">TMDB API read access token</label><input id="provider-token" type="password" autocomplete="off" spellcheck="false" required maxlength="4096"><button class="btn primary" type="submit">Connect for this session</button></form></div>`;
+    $('#provider-connect',box).onsubmit=e=>{
+      e.preventDefault();if(!valid())return;
+      const input=$('#provider-token',box), credential=input.value.trim();input.value='';
       if(!/^[A-Za-z0-9._~+\/=-]{16,4096}$/.test(credential)){setup('Enter a valid TMDB API read access token.');return;}
-      clearProviderCatalog(); providerCredential=credential;
-      go('provider',{service:service.id,kind});
+      clearProviderCatalog();providerCredential=credential;
+      go('provider',{service:service.id,kind,collection:chosen?.id});
     };
   };
+  if(!providerCredential){
+    box.innerHTML='<p class="provider-loading" role="status">Connecting to household catalog…</p>';
+    const controller=new AbortController();providerController.add(controller);
+    const timer=setTimeout(()=>controller.abort(),10000);
+    try {
+      const status=await sharedProviderRequest('status',controller.signal);
+      if(!valid())return;
+      if(status?.connected===true&&!providerCredential)providerCredential={shared:true,profile};
+    }catch{/* Existing personal session connection is still available. */}
+    finally{clearTimeout(timer);providerController.delete(controller);}
+    if(!valid())return;
+  }
   const credential=providerCredential;
   if(!credential){setup();return;}
-  box.innerHTML='<p class="provider-loading" role="status">Loading catalog…</p>';
-  let rows;
-  try { rows=await providerResults(service.id,kind,credential); }
-  catch { if(valid() && providerCredential===credential){clearProviderCatalog();setup('Could not load the metadata. Check your token or connection and try again.');} return; }
-  if(!valid() || providerCredential!==credential)return;
-  box.innerHTML=rows.length ? `<div class="provider-grid">${rows.map(m=>`<button class="provider-poster card" data-id="tmdb:${m.id}" data-type="provider-title" aria-label="${esc(m.name)}"><span class="provider-art"><span>${esc(m.name)}</span>${m.poster ? `<img loading="lazy" decoding="async" src="${esc(m.poster)}" alt="" onerror="this.remove()">` : ''}</span><b>${esc(m.name)}</b><small>${esc(m.year)}${m.rating ? ' · ★ '+esc(m.rating) : ''}</small></button>`).join('')}</div><p id="provider-status" role="status"></p>` : '<div class="provider-state"><h2>No titles found</h2><p>Choose another service or catalog type.</p></div>';
-  box.insertAdjacentHTML('beforeend','<button class="provider-disconnect" id="provider-disconnect">Disconnect catalog metadata</button>');
-  $('#provider-disconnect',box).onclick=()=>{clearProviderCatalog();go('provider',{service:service.id,kind});};
+  const active=()=>valid()&&providerCredential===credential;
+  const footer='<p id="provider-status" role="status"></p>'+(credential.shared===true
+    ?'<p class="provider-credit">Connected to household catalog.</p>'
+    :'<button class="provider-disconnect" id="provider-disconnect">Disconnect catalog metadata</button>');
   let opening=false;
-  box.querySelectorAll('[data-type=provider-title]').forEach(b=>b.onclick=async ()=>{
-    if (opening || !valid()) return;
-    opening=true; b.setAttribute('aria-busy','true'); const status=$('#provider-status',box); status.textContent='Looking up title details…';
-    try {
-      const id=Number(b.dataset.id.slice(5)); if(!Number.isSafeInteger(id)||id<1)return;
+  const wireCards=root=>root.querySelectorAll('[data-type^="provider-title:"]').forEach(b=>b.onclick=async()=>{
+    if(opening||!active())return;opening=true;b.setAttribute('aria-busy','true');
+    const status=$('#provider-status',box);status.textContent='Looking up title details…';
+    try{
+      const id=Number(b.dataset.id.slice(5));if(!Number.isSafeInteger(id)||id<1)return;
       const ext=await providerMetadata(kind+'/'+id+'/external_ids',credential);
-      if(!valid()||providerCredential!==credential)return;
-      const tt=typeof ext.imdb_id==='string' && /^tt\d+$/.test(ext.imdb_id) ? ext.imdb_id : '';
+      if(!active())return;
+      const tt=typeof ext.imdb_id==='string'&&/^tt\d+$/.test(ext.imdb_id)?ext.imdb_id:'';
       if(!tt){status.textContent='No verified title match is available.';return;}
-      // Only exact IMDb identifiers enter the existing detail and playback flow.
-      b.focus({preventScroll:true}); openTitle(kind==='tv'?'series':'movie',tt);
-    } catch { if(valid())status.textContent='Unable to look up this title. Try again.'; }
-    finally { opening=false; b.removeAttribute('aria-busy'); }
+      b.focus({preventScroll:true});currentArgs={...currentArgs,focusShelf:b.dataset.type.split(':')[1]};openTitle(kind==='tv'?'series':'movie',tt);
+    }catch{if(active())status.textContent='Unable to look up this title. Try again.';}
+    finally{opening=false;b.removeAttribute('aria-busy');}
   });
+  const wireDisconnect=()=>{const b=$('#provider-disconnect',box);if(b)b.onclick=()=>{clearProviderCatalog();go('provider',{service:service.id,kind,collection:chosen?.id});};};
+  if(chosen){
+    box.innerHTML=`<h2 class="provider-browse-title">${esc(chosen.id==='popular'?'Browse catalog':chosen.title)}</h2><div class="provider-grid"></div><p class="provider-loading" role="status">Loading catalog…</p><button class="btn" id="provider-more" hidden>Load more</button>${footer}`;
+    const grid=$('.provider-grid',box),loadBtn=$('#provider-more',box),notice=$('.provider-loading',box),seen=new Set();
+    let page=1,busy=false;
+    const more=async()=>{
+      if(busy||!active())return;busy=true;loadBtn.disabled=true;notice.textContent='Loading catalog…';
+      try{
+        const rows=await providerResults(service.id,kind,credential,chosen.id,page);
+        if(!active())return;
+        const fresh=rows.filter(x=>!seen.has(x.id)&&seen.add(x.id));
+        grid.insertAdjacentHTML('beforeend',fresh.map(m=>providerCard(m,chosen.id)).join(''));
+        wireCards(grid);
+        notice.textContent=seen.size?(fresh.length?'':'No more titles found.'):'No titles found. Try another genre.';
+        page++;currentArgs={...currentArgs,loadedPages:page-1};loadBtn.hidden=!rows.hasNext||page>20;
+      }catch{if(active()){notice.textContent='Could not load catalog. Try again.';loadBtn.hidden=false;loadBtn.textContent='Retry';}}
+      finally{busy=false;loadBtn.disabled=false;if(active()&&notice.textContent!=='Could not load catalog. Try again.')loadBtn.textContent='Load more';}
+    };
+    loadBtn.onclick=more;wireDisconnect();await more();
+    const restorePages=Math.min(20,Math.max(1,Number(args.loadedPages)||1));
+    while(active()&&page<=restorePages&&!loadBtn.hidden&&loadBtn.textContent!=='Retry')await more();
+    return;
+  }
+  const top=collections[0],restoreShelf=collections.find(s=>s.id===args.focusShelf&&s.id!==top.id),rest=collections.slice(1).filter(s=>s!==restoreShelf);
+  box.innerHTML=`<div class="provider-hub">${collections.map(s=>`<section class="provider-feature" data-shelf="${s.id}"><div class="provider-feature-head"><h2>${esc(s.title)}</h2>${s.id==='trending'?'':`<button data-all="${s.id}" data-id="shelf:${s.id}" data-type="provider-collection">${s.id==='popular'?'Browse all':'See all'}</button>`}</div><div class="provider-shelf-content" aria-live="polite"><p class="provider-loading">Loading catalog…</p></div></section>`).join('')}</div>${footer}`;
+  wireDisconnect();box.querySelectorAll('[data-all]').forEach(b=>b.onclick=()=>goCollection(b.dataset.all,b));
+  const draw=async s=>{
+    const shelf=box.querySelector('[data-shelf="'+s.id+'"]'),inner=$('.provider-shelf-content',shelf);
+    if(!active())return;
+    try{
+      const rows=await providerResults(service.id,kind,credential,s.id);
+      if(!active())return;
+      const picks=rows.slice(0,s.rank?10:12);
+      if(!picks.length){inner.textContent=s.id==='trending'?'No weekly trending matches in this catalog yet.':'No titles in this collection yet.';inner.classList.add('provider-empty');return;}
+      inner.innerHTML=`<div class="provider-track">${picks.map((m,i)=>providerCard(m,s.id,s.rank?i+1:0)).join('')}</div><div class="provider-arrows"><button aria-label="Scroll ${esc(s.title)} left">‹</button><button aria-label="Scroll ${esc(s.title)} right">›</button></div>`;
+      const track=$('.provider-track',inner),arrows=inner.querySelectorAll('.provider-arrows button');
+      arrows[0].onclick=()=>track.scrollBy({left:-track.clientWidth*.85,behavior:'smooth'});
+      arrows[1].onclick=()=>track.scrollBy({left:track.clientWidth*.85,behavior:'smooth'});
+      wireCards(inner);
+    }catch{if(active()){inner.innerHTML='<p class="provider-empty">Catalog temporarily unavailable.</p><button class="btn sm">Retry</button>';$('.btn',inner).onclick=()=>draw(s);}}
+  };
+  // First paint only needs the most popular collection. Other rows load one at a time when near the viewport.
+  await draw(top);if(!active())return;if(restoreShelf)await draw(restoreShelf);if(!active())return;
+  let queue=Promise.resolve();
+  const enqueue=s=>{queue=queue.then(()=>active()?draw(s):undefined);};
+  if(typeof IntersectionObserver==='function'){
+    const observer=new IntersectionObserver(entries=>{
+      if(!active()){observer.disconnect();return;}
+      for(const entry of entries)if(entry.isIntersecting){observer.unobserve(entry.target);const s=rest.find(v=>v.id===entry.target.dataset.shelf);if(s)enqueue(s);}
+    },{root:pg,rootMargin:'250px'});
+    rest.forEach(s=>observer.observe(box.querySelector('[data-shelf="'+s.id+'"]')));
+    // Detach observer as soon as another page replaces this hub.
+    const cleanup=new MutationObserver(()=>{if(!active()){observer.disconnect();cleanup.disconnect();}});
+    cleanup.observe(pg,{childList:true});
+  }else rest.forEach(enqueue);
 }
 
 let homeEpoch=0;

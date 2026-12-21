@@ -985,6 +985,7 @@ object PillMemory {
 /** Service selection is metadata-only: no source is contacted until a title is explicitly opened. */
 @Composable
 private fun ProviderHubsRow(cardW: Int, onOpen: (Item) -> Unit, onBrowse: (BrowseReq) -> Unit) {
+    val ctx = LocalContext.current
     var selected by remember(Profiles.active) { mutableStateOf<TmdbExtra.Service?>(null) }
     var tv by remember(Profiles.active) { mutableStateOf(false) }
     val active = selected
@@ -1010,7 +1011,7 @@ private fun ProviderHubsRow(cardW: Int, onOpen: (Item) -> Unit, onBrowse: (Brows
             }
         }
         if (active != null) {
-            val connected = TmdbExtra.enabled()
+            val connected = TmdbExtra.serviceEnabled(ctx)
             Row(Modifier.padding(start = RowPadX, top = dpx(14), bottom = dpx(6)), horizontalArrangement = Arrangement.spacedBy(dpx(12)), verticalAlignment = Alignment.CenterVertically) {
                 Text(raw = true, text = active.name, color = Tok.TextHi, fontSize = spx(25), fontWeight = FontWeight.Bold)
                 if (connected) {
@@ -1019,22 +1020,48 @@ private fun ProviderHubsRow(cardW: Int, onOpen: (Item) -> Unit, onBrowse: (Brows
                 }
             }
             Text(raw = true, text = if (connected) "US subscription catalog · TMDB / JustWatch · availability varies"
-                else "Connect your TMDB metadata key in Settings to browse this catalog.", color = Muted, fontSize = spx(15),
+                else "Connect the household catalog or your own TMDB metadata key in Settings.", color = Muted, fontSize = spx(15),
                 modifier = Modifier.padding(start = RowPadX, bottom = dpx(8)))
             if (connected) {
-                val cacheKey = "provider:${active.id}:" + if (tv) "tv" else "movie"
-                // Recreate the state on service/category change so a stale row can't appear under the wrong service.
+                val profile = Profiles.active
+                val cacheKey = "provider:${active.id}:$tv:$profile"
                 key(cacheKey) {
-                    val loaded by produceState<List<Item>?>(TmdbExtra.cached(cacheKey).ifEmpty { null }, cacheKey) {
-                        value = runCatching { TmdbExtra.serviceTitles(active, tv) }.getOrDefault(emptyList())
+                    // Load selected-service shelves progressively; no network work occurs on untouched providers.
+                    val shelves = remember { ServiceDiscoveryLogic.core }
+                    val rows = remember { mutableStateMapOf<String, List<Item>>() }
+                    LaunchedEffect(cacheKey) {
+                        for (shelf in shelves) {
+                            val cache = TmdbExtra.serviceCached(ctx, active, tv, shelf.id)
+                            if (cache.isNotEmpty()) rows[shelf.id] = cache
+                            if (!KidsMode.on) rows[shelf.id] = TmdbExtra.serviceTitles(ctx, active, tv, shelf.id)
+                        }
                     }
-                    val titles = loaded
-                    if (titles == null) Text(raw = true, text = "Loading catalog…", color = Muted, fontSize = spx(16), modifier = Modifier.padding(start = RowPadX, bottom = dpx(16)))
-                    else if (titles.isEmpty()) Text(raw = true, text = "No titles available. Try another service or type.", color = Muted, fontSize = spx(16), modifier = Modifier.padding(start = RowPadX, bottom = dpx(16)))
-                    else {
-                        val title = active.name + if (tv) " · Series" else " · Movies"
-                        ItemsRow(title, titles, cardW, onOpen) { onBrowse(BrowseReq(title, titles, SORT_PLAYLIST)) }
+                    shelves.forEach { shelf ->
+                        val titles = rows[shelf.id]
+                        val title = active.name + " · " + shelf.title
+                        if (titles == null && shelf.id == "popular") Text(raw = true, text = "Loading catalog…", color = Muted, fontSize = spx(16), modifier = Modifier.padding(start = RowPadX, bottom = dpx(16)))
+                        else if (titles != null && titles.isNotEmpty()) {
+                            ItemsRow(title, if (shelf.id == "popular") titles.take(10) else titles, cardW, onOpen,
+                                style = if (shelf.id == "popular") CARD_TOP10 else -1) { onBrowse(BrowseReq(title, titles, SORT_PLAYLIST)) }
+                        } else if (shelf.id == "popular" && titles != null) Text(raw = true, text = "No titles available. The household catalog may be unavailable; try again or choose another service.", color = Muted, fontSize = spx(16), modifier = Modifier.padding(start = RowPadX, bottom = dpx(16)))
                     }
+                    val genres = remember(tv) { ServiceDiscoveryLogic.genres(tv) }
+                    var genre by remember(tv) { mutableStateOf(genres.first()) }
+                    Text(raw = true, text = "Browse by genre", color = Tok.TextHi, fontSize = spx(22), fontWeight = FontWeight.Bold, modifier = Modifier.padding(start = RowPadX, top = dpx(16), bottom = dpx(8)))
+                    LazyRow(contentPadding = PaddingValues(horizontal = RowPadX, vertical = dpx(8)), horizontalArrangement = Arrangement.spacedBy(dpx(12))) {
+                        items(genres, key = { it.id }) { g -> PillButton(g.title, light = genre == g) { genre = g } }
+                    }
+                    key(genre.id) {
+                        val title = active.name + " · " + genre.title
+                        val titles by produceState<List<Item>?>(TmdbExtra.serviceCached(ctx, active, tv, genre.id).ifEmpty { null }, genre.id) {
+                            value = TmdbExtra.serviceTitles(ctx, active, tv, genre.id)
+                        }
+                        val available = titles
+                        if (available == null) Text(raw = true, text = "Loading genre…", color = Muted, fontSize = spx(16), modifier = Modifier.padding(start = RowPadX, bottom = dpx(16)))
+                        else if (available.isEmpty()) Text(raw = true, text = "No titles in this genre.", color = Muted, fontSize = spx(16), modifier = Modifier.padding(start = RowPadX, bottom = dpx(16)))
+                        else ItemsRow(title, available, cardW, onOpen) { onBrowse(BrowseReq(title, available, SORT_PLAYLIST)) }
+                    }
+                    Text(raw = true, text = "Rankings use TMDB data, not service viewing charts.", color = Muted, fontSize = spx(14), modifier = Modifier.padding(start = RowPadX, top = dpx(12), bottom = dpx(12)))
                 }
             }
         }

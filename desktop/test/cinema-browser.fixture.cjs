@@ -19,6 +19,9 @@ window.cinemaFixture = {
     document.body.classList.toggle('guest', guest);
     renderShell('home');
   },
+  enableShared() {
+    if(!GUEST) session={access:'fixture-owner-access',refresh:'fixture-refresh',exp:Date.now()+3600000};
+  },
   go,
   search:runSearch
 };`;
@@ -44,8 +47,19 @@ const cases = [
   {name:'iphone-guest',engine:'webkit',width:393,height:852,touch:true,guest:true},
   {name:'mobile-web',engine:'chromium',width:393,height:852,touch:true},
 ];
-async function routeFixture(route) {
-  const url = new URL(route.request().url());
+async function routeFixture(route, sharedEnabled) {
+  let url = new URL(route.request().url()), isShared=false;
+  if(url.pathname==='/functions/v1/fof-provider-metadata'){
+    assert.equal(url.hostname,'msooylkizqvdrgxrdjww.supabase.co');
+    if(!sharedEnabled)return route.fulfill({status:503,json:{error:'catalog_not_configured'}});
+    const body=route.request().postDataJSON(), auth=route.request().headers().authorization;
+    if(body.guestToken)assert.equal(body.guestToken,'offline-only');
+    else {assert.equal(body.profileId,'fixture');assert.equal(auth,'Bearer fixture-owner-access');}
+    assert(!JSON.stringify(body).includes('fixture-only-token-1234'));
+    if(body.path==='status')return route.fulfill({json:{connected:true}});
+    isShared=true;
+    url=new URL('https://api.themoviedb.org/3/'+body.path);
+  }
   if (url.hostname === 'fof.test') {
     const file = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
     const local = path.resolve(root, file);
@@ -55,14 +69,26 @@ async function routeFixture(route) {
     return route.fulfill({path:local});
   }
   if (url.hostname === 'api.themoviedb.org') {
-    assert.equal(route.request().headers().authorization,'Bearer fixture-only-token-1234');
+    if(!isShared)assert.equal(route.request().headers().authorization,'Bearer fixture-only-token-1234');
     if (url.pathname === '/3/discover/movie' || url.pathname === '/3/discover/tv') {
       assert.equal(url.searchParams.get('with_watch_providers'),'8');
       assert.equal(url.searchParams.get('with_watch_monetization_types'),'flatrate');
       assert.equal(url.searchParams.get('include_adult'),'false');
+      assert.equal(url.searchParams.get('watch_region'),'US');
+      const sort=url.searchParams.get('sort_by'), genre=url.searchParams.get('with_genres');
+      if(sort==='vote_average.desc') assert.equal(url.searchParams.get('vote_count.gte'),'100');
+      if(sort.endsWith('_date.desc')) assert.equal(url.searchParams.get('vote_count.gte'),'15');
+      if(genre) assert(/^\d+$/.test(genre));
       const series=url.pathname.endsWith('/tv');
-      return route.fulfill({json:{results:[{id:42,adult:false,title:'Provider Film',name:'Provider Series',poster_path:'/fixture.jpg',release_date:'2026-01-01',first_air_date:'2026-01-01',vote_average:8.1},{id:43,adult:true,title:'Hidden Adult',name:'Hidden Adult'}]}});
+      const page=Number(url.searchParams.get('page'));
+      const results=Array.from({length:page===1?20:3},(_,i)=>({id:42+(page-1)*20+i,adult:false,title:'Provider Film '+(i+1),name:'Provider Series '+(i+1),poster_path:'/fixture.jpg',release_date:'2026-01-01',first_air_date:'2026-01-01',vote_average:8.1}));
+      results.push({id:900,adult:true,title:'Hidden Adult',name:'Hidden Adult'});
+      return route.fulfill({json:{results,total_pages:2}});
     }
+    if (/^\/3\/trending\/(movie|tv)\/week$/.test(url.pathname)) return route.fulfill({json:{results:[
+      {id:44,title:'Weekly Film',name:'Weekly Series'}, {id:42,title:'Provider Film 1',name:'Provider Series 1'},
+      {id:999,title:'Not on service',name:'Not on service'}, {id:900,adult:true,title:'Hidden Adult',name:'Hidden Adult'}
+    ]}});
     if (url.pathname === '/3/movie/42/external_ids') return route.fulfill({json:{imdb_id:movies[0].id}});
     if (url.pathname === '/3/tv/42/external_ids') return route.fulfill({json:{imdb_id:shows[0].id}});
     return route.fulfill({status:404,json:{}});
@@ -95,7 +121,8 @@ async function run(browser, spec) {
   const page=await context.newPage();
   const errors=[];
   page.on('pageerror', e=>errors.push(e.message));
-  await page.route('**/*',routeFixture);
+  let sharedEnabled=false;
+  await page.route('**/*',route=>routeFixture(route,sharedEnabled));
   try {
     await page.goto('https://fof.test/');
     await page.waitForFunction(()=>!!window.cinemaFixture);
@@ -124,20 +151,59 @@ async function run(browser, spec) {
     await page.locator('#provider-token').fill('fixture-only-token-1234');
     await page.locator('#provider-connect button').click();
     await page.waitForSelector('.provider-poster');
-    assert.equal(await page.locator('.provider-poster').count(),1,'adult titles are excluded');
-    assert.match(await page.locator('.provider-poster').innerText(),/Provider Film/);
+    const top=page.locator('[data-shelf=popular] .provider-poster');
+    assert.equal(await top.count(),10,'ten ranked titles');
+    assert.equal(await page.locator('[data-shelf=popular] .provider-rank').count(),10);
+    assert.match(await top.first().innerText(),/Provider Film/);
+    assert.equal(await page.getByText('Hidden Adult',{exact:true}).count(),0,'adult titles are excluded');
+    await page.locator('[data-shelf=trending]').scrollIntoViewIfNeeded();
+    await page.locator('[data-shelf=trending] .provider-poster').first().waitFor();
+    assert.equal(await page.locator('[data-shelf=trending] .provider-poster').count(),2,'weekly trending restricted to the selected service');
+    assert.match(await page.locator('[data-shelf=trending] .provider-poster').first().innerText(),/Weekly Film/);
+    assert.equal(await page.getByText('Not on service',{exact:true}).count(),0);
+    await page.locator('[data-shelf=rated]').scrollIntoViewIfNeeded();
+    await page.locator('[data-shelf=rated] .provider-poster').first().waitFor();
+    await page.locator('[data-shelf=new] .provider-poster').first().waitFor();
+    assert.equal(await page.locator('[data-collection=genre-28]').count(),1);
+    await page.locator('[data-collection=genre-28]').click();
+    await page.locator('.provider-grid .provider-poster').first().waitFor();
+    assert.equal(await page.locator('.provider-grid .provider-poster').count(),20);
+    await page.locator('#provider-more').click();
+    await page.locator('.provider-grid .provider-poster').nth(22).waitFor();
+    assert.equal(await page.locator('.provider-grid .provider-poster').count(),23);
+    assert.equal(await page.getByText('Hidden Adult',{exact:true}).count(),0);
+    assert.equal(await page.locator('#provider-more').isVisible(),false);
+    await page.locator('#provider-back').click();
+    await top.first().waitFor();
     assert.equal(await page.evaluate(()=>JSON.stringify(localStorage).includes('fixture-only-token-1234')),false,'metadata token is not persisted');
     await page.locator('[data-kind=tv]').click();
     await page.waitForSelector('.provider-poster');
-    assert.match(await page.locator('.provider-poster').innerText(),/Provider Series/);
+    assert.match(await top.first().innerText(),/Provider Series/);
+    assert.equal(await page.locator('[data-collection=genre-10759]').count(),1);
     await page.screenshot({path:path.join(shots,spec.name+'-provider.png')});
-    await page.locator('.provider-poster').click();
+    await top.first().click();
     await page.waitForSelector('#dplay');
     assert.equal(await page.locator('#page').getAttribute('data-tab'),'detail','provider opens exact title detail, not playback');
     await page.locator('#back').click();
     await page.waitForSelector('.provider-poster');
     await page.locator('#provider-disconnect').click();
     await page.waitForSelector('#provider-token');
+    await page.locator('#provider-back').click();
+    await page.waitForSelector('.fof-provider-tile');
+    // Same approved profile can browse through the household metadata service without receiving a TMDB key.
+    sharedEnabled=true;
+    await page.evaluate(()=>window.cinemaFixture.enableShared());
+    await providers.first().click();
+    await top.first().waitFor();
+    assert.equal(await page.locator('#provider-token').count(),0);
+    assert.equal(await page.getByText('Connected to household catalog.',{exact:true}).count(),1);
+    assert.equal(await page.evaluate(()=>JSON.stringify(localStorage).includes('fixture-only-token-1234')),false);
+    await page.screenshot({path:path.join(shots,spec.name+'-provider-shared.png')});
+    await top.first().click();
+    await page.waitForSelector('#dplay');
+    assert.equal(await page.locator('#page').getAttribute('data-tab'),'detail');
+    await page.locator('#back').click();
+    await top.first().waitFor();
     await page.locator('#provider-back').click();
     await page.waitForSelector('.fof-provider-tile');
     if(spec.guest){

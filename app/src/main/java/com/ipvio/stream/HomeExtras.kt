@@ -10,6 +10,8 @@ import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withContext
 import okhttp3.Request
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.File
@@ -84,13 +86,89 @@ object TmdbExtra {
         Service(350, "Apple TV+"), Service(15, "Hulu"), Service(531, "Paramount+"), Service(386, "Peacock"), Service(43, "STARZ"))
 
     /** Browse only US subscription availability metadata, never a playback or account entitlement. */
-    suspend fun serviceTitles(service: Service, tv: Boolean): List<Item> {
-        if (!enabled() || service !in SERVICES) return emptyList()
+    fun serviceKey(service: Service, tv: Boolean, shelf: String) =
+        "provider:${service.id}:${if (tv) "tv" else "movie"}:$shelf"
+
+    private val sharedProviderClient = okhttp3.OkHttpClient.Builder()
+        .connectTimeout(8, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(12, java.util.concurrent.TimeUnit.SECONDS)
+        .followRedirects(false).followSslRedirects(false).build()
+    private val sharedProviderRows = ConcurrentHashMap<String, Pair<Long, List<Item>>>()
+
+    private data class ServiceScope(val user: String, val profile: String, val local: Int)
+    private fun serviceScope(c: Context): ServiceScope? {
+        if (KidsMode.on || !FofAccount.signedIn || !AccountCloud.canSync(c, Profiles.active)) return null
+        return ServiceScope(FofAccount.userId ?: return null, AccountCloud.cloudId(c, Profiles.active) ?: return null, Profiles.active)
+    }
+    fun serviceEnabled(c: Context): Boolean = !KidsMode.on && (serviceScope(c) != null || enabled())
+    fun serviceCached(c: Context, service: Service, tv: Boolean, shelf: String): List<Item> {
+        if (KidsMode.on) return emptyList()
+        val scope = serviceScope(c)
+        val key = serviceKey(service, tv, shelf)
+        return if (scope == null) { if (enabled()) cached(key) else emptyList() }
+        else sharedProviderRows["${scope.user}:${scope.profile}:$key"]?.second.orEmpty()
+    }
+    private fun sharedMetadata(c: Context, scope: ServiceScope, path: String): Pair<Int, JSONObject?> {
+        if (serviceScope(c) != scope) return 403 to null
+        return runCatching {
+            val token = FofAccount.tokenFor(c) ?: return 403 to null
+            val body = JSONObject().put("path", path).put("profileId", scope.profile).toString()
+            val req = Request.Builder().url(FofAccount.URL + "/functions/v1/fof-provider-metadata")
+                .header("apikey", FofAccount.publicKey).header("Authorization", "Bearer $token")
+                .post(body.toRequestBody("application/json".toMediaType())).build()
+            sharedProviderClient.newCall(req).execute().use { r ->
+                if (serviceScope(c) != scope) 403 to null
+                else r.code to (if (r.isSuccessful) r.body?.string()?.let { JSONObject(it) } else null)
+            }
+        }.getOrDefault(0 to null)
+    }
+
+    suspend fun serviceTitles(c: Context, service: Service, tv: Boolean, shelf: String = "popular"): List<Item> {
+        if (!serviceEnabled(c) || service !in SERVICES || KidsMode.on) return emptyList()
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
         val type = if (tv) "tv" else "movie"
-        return list("provider:${service.id}:$type") {
+        val path = ServiceDiscoveryLogic.path(service.id, tv, shelf, today)
+        if (path == null && shelf != "trending") return emptyList()
+        val scope = serviceScope(c)
+        val key = serviceKey(service, tv, shelf)
+        // Household metadata stays in memory, keyed to the signed-in, unlocked profile. No TMDB key is delivered.
+        if (scope != null) {
+            val sharedKey = "${scope.user}:${scope.profile}:$key"
+            sharedProviderRows[sharedKey]?.let { if (System.currentTimeMillis() - it.first < 20 * 60_000L) return it.second }
+            val shared = withContext(Dispatchers.IO) {
+                val initial = sharedMetadata(c, scope, path ?: "trending/$type/week")
+                if (initial.first == 404 || initial.first == 503) return@withContext null // older backend/local key fallback
+                if (initial.first != 200 || initial.second == null || serviceScope(c) != scope) return@withContext emptyList<Item>()
+                val raw = if (shelf == "trending") {
+                    val available = (1..2).flatMap { page ->
+                        ServiceDiscoveryLogic.path(service.id, tv, "popular", today, page)
+                            ?.let { results(sharedMetadata(c, scope, it).second) }.orEmpty()
+                    }.filterNot { it.optBoolean("adult", false) }.map { it.optInt("id") }.toSet()
+                    results(initial.second).filter { it.optInt("id") in available }
+                } else results(initial.second)
+                if (serviceScope(c) != scope) emptyList()
+                else toItems(raw.filterNot { it.optBoolean("adult", false) }, tv) { sharedMetadata(c, scope, it).second }
+            }
+            if (serviceScope(c) != scope) return emptyList()
+            if (shared != null) {
+                if (sharedProviderRows.size >= 64) sharedProviderRows.keys.firstOrNull()?.let { sharedProviderRows.remove(it) }
+                if (shared.isNotEmpty()) sharedProviderRows[sharedKey] = System.currentTimeMillis() to shared
+                return shared
+            }
+        }
+        // Preserve existing user-configured native metadata only if the shared feature is not configured/deployed.
+        if (!enabled()) return emptyList()
+        return list(key) {
             withContext(Dispatchers.IO) {
-                val path = "discover/$type?watch_region=US&with_watch_providers=${service.id}&with_watch_monetization_types=flatrate&include_adult=false&sort_by=popularity.desc"
-                toItems(results(http(url(path))).filterNot { it.optBoolean("adult", false) }, tv)
+                val raw = if (shelf == "trending") {
+                    val available = (1..2).flatMap { page ->
+                        ServiceDiscoveryLogic.path(service.id, tv, "popular", today, page)
+                            ?.let { results(http(url(it))) }.orEmpty()
+                    }.filterNot { it.optBoolean("adult", false) }.map { it.optInt("id") }.toSet()
+                    results(http(url("trending/$type/week"))).filter { it.optInt("id") in available }
+                } else results(http(url(requireNotNull(path))))
+                if (KidsMode.on) emptyList()
+                else toItems(raw.filterNot { it.optBoolean("adult", false) }, tv)
             }
         }
     }
@@ -152,14 +230,14 @@ object TmdbExtra {
     fun cached(key: String): List<Item> = lists[key]?.second.orEmpty()
 
     /** TMDB result objects → catalog titles (IMDb ids looked up once, in parallel). */
-    private suspend fun toItems(results: List<JSONObject>, forceTv: Boolean?): List<Item> = coroutineScope {
+    private suspend fun toItems(results: List<JSONObject>, forceTv: Boolean?, lookup: (String) -> JSONObject? = { http(url(it)) }): List<Item> = coroutineScope {
         results.take(20).map { o ->
             async(Dispatchers.IO) {
                 val tv = forceTv ?: (o.optString("media_type") == "tv" || (o.has("name") && !o.has("title")))
                 val id = o.optInt("id"); if (id <= 0) return@async null
                 val k = (if (tv) "tv:" else "movie:") + id
                 val tt = imdb[k] ?: gate.withPermit {
-                    http(url((if (tv) "tv/" else "movie/") + id + "/external_ids"))?.optString("imdb_id")
+                    lookup((if (tv) "tv/" else "movie/") + id + "/external_ids")?.optString("imdb_id")
                 }?.takeIf { StremioLogic.isImdb(it) }?.also { imdb[k] = it } ?: return@async null
                 val title = o.optString(if (tv) "name" else "title").ifBlank { return@async null }
                 val date = o.optString(if (tv) "first_air_date" else "release_date")

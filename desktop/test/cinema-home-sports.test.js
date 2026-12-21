@@ -48,7 +48,7 @@ assert.match(sports,/if \(compact\) \{ pick\(\+el.dataset.g\); if \(!HOVER\)/);
 assert.match(sports,/pg.scrollTop > 120/);
 console.log('Cinema Home and Sports regression checks passed');
 
-const providerCode=src.slice(src.indexOf('const HOME_PROVIDERS ='),src.indexOf('async function providerMetadata('));
+const providerCode=src.slice(src.indexOf('const HOME_PROVIDERS ='),src.indexOf('async function sharedProviderRequest('));
 const providerCtx={rowHtml:(title,inner)=>({title,inner}),esc:String};
 vm.runInNewContext(providerCode+'\nthis.path=providerPath;this.rows=providerResultRows;this.tiles=providerTilesHtml;',providerCtx);
 assert.equal(providerCtx.path(8,'movie'),'discover/movie?watch_region=US&with_watch_providers=8&with_watch_monetization_types=flatrate&include_adult=false&sort_by=popularity.desc&language=en-US&page=1');
@@ -70,3 +70,38 @@ assert.match(src,/Authorization:'Bearer '\+credential/);
 assert.match(src,/redirect:'error'/);
 assert.doesNotMatch(src,/store\.set\([^\n]*(?:providerCredential|provider-token)/);
 console.log('Provider discovery schema, session isolation and catalog path regression checks passed');
+
+vm.runInNewContext('this.collections=providerCollections;',providerCtx);
+assert.equal(providerCtx.collections('movie').length,18);
+assert.equal(providerCtx.collections('tv').length,14);
+assert.equal(providerCtx.path(8,'movie','genre-10759'),null);
+assert.equal(providerCtx.path(8,'tv','genre-10759',2),'discover/tv?watch_region=US&with_watch_providers=8&with_watch_monetization_types=flatrate&include_adult=false&sort_by=popularity.desc&language=en-US&page=2&with_genres=10759');
+assert.match(providerCtx.path(8,'movie','new',1,'2026-12-21'),/sort_by=primary_release_date.desc.*primary_release_date.lte=2026-12-21/);
+assert.match(providerCtx.path(8,'tv','rated'),/sort_by=vote_average.desc.*vote_count.gte=100/);
+assert.equal(providerCtx.path(8,'tv','genre-35&include_adult=true'),null);
+assert.equal(providerCtx.path(8,'tv','popular',21),null);
+assert.equal(providerCtx.path(8,'tv','new',1,'invalid'),null);
+console.log('Expanded provider collection paths and allowed filters passed');
+const resultCode=src.slice(src.indexOf('async function providerResults('),src.indexOf('function providerCard('));
+const requests=[];
+const resultCtx={...providerCtx,providerCredential:'fixture',providerMetadata:async path=>{
+  requests.push(path);
+  const movie=id=>({id,title:'Film '+id});
+  if(path.startsWith('trending/'))return {results:[movie(3),movie(99),movie(1),{...movie(2),adult:true}]};
+  return {results:path.includes('page=2')?[movie(3)]:[movie(1),movie(2)],total_pages:2};
+}};
+// The real helpers and the real bounded cache live in this one VM.
+vm.runInNewContext(providerCode+'\n'+resultCode+'\nproviderCredential="fixture";this.load=providerResults;',resultCtx);
+(async()=>{
+  assert.deepEqual(Array.from(await resultCtx.load(8,'movie','fixture','trending'),m=>m.id),[3,1]);
+  assert.ok(requests.includes('trending/movie/week?language=en-US'));
+  assert.ok(requests.filter(p=>p.startsWith('discover/')).every(p=>p.includes('with_watch_providers=8')));
+  const count=requests.length;
+  assert.deepEqual(Array.from(await resultCtx.load(8,'movie','fixture','trending'),m=>m.id),[3,1]);
+  assert.equal(requests.length,count,'repeat calls use session cache');
+  assert.equal((await resultCtx.load(8,'movie','obsolete','trending')).length,0,'stale credential cannot read cache');
+  assert.equal((await resultCtx.load(8,'movie','fixture','popular',0)).length,0);
+  console.log('Provider trend intersection, cache and stale-session checks passed');
+})().catch(e=>{console.error(e);process.exitCode=1;});
+// The existing CI test entrypoint also runs the broker's real request/authorization regression.
+require('./provider-broker.test.js');

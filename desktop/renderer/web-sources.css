@@ -416,3 +416,37 @@ body.noScores #page .spt b,body.noScores #page .spr b,body.noScores #page .lml-t
  #page .provider-state{padding:18px}
  #page[data-tab=home] .lmh.hb .cinema-title-logo{max-height:94px;max-width:75%}
 }
+
+/* Service discovery: compact cinematic heading, ranked shelves and the same quiet controls on every device. */
+#page .provider-page{padding-top:clamp(18px,2.4vw,36px);background:radial-gradient(ellipse at 5% 0%,color-mix(in srgb,var(--service-accent) 12%,transparent),transparent 36%)}
+#page .provider-header{margin:0 0 14px}
+#page .provider-header h1{margin:14px 0 3px;font-size:clamp(36px,4.6vw,70px)}
+#page .provider-header p{margin:0}
+#page .provider-genre-nav{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none;padding:3px 2px 10px;margin:0 0 15px}
+#page .provider-genre-nav button,#page .provider-feature-head button{flex:none;white-space:nowrap;border:1px solid #ffffff24;border-radius:999px;background:#ffffff0a;color:#dadade;padding:9px 15px;font:600 13px Inter,system-ui;cursor:pointer}
+#page .provider-genre-nav button[aria-pressed=true]{background:#fff;color:#101012}
+#page .provider-genre-nav button:focus-visible,#page .provider-feature-head button:focus-visible,#page .provider-arrows button:focus-visible{outline:2px solid white;outline-offset:2px}
+#page .provider-hub{display:grid;gap:26px}
+#page .provider-feature{min-width:0;position:relative}
+#page .provider-feature-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin:0 0 10px}
+#page .provider-feature h2,#page .provider-browse-title{color:#f6f6f8;font-size:clamp(19px,2vw,29px);letter-spacing:-.035em;margin:0;font-weight:700}
+#page .provider-browse-title{margin-bottom:18px}
+#page .provider-shelf-content{position:relative;min-height:40px}
+#page .provider-shelf-content:has(>.provider-loading){min-height:clamp(168px,22vw,300px);border-radius:12px;background:linear-gradient(110deg,#121216,#1d1d23,#121216)}
+#page .provider-track{display:flex;gap:14px;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;padding:5px 4px 9px;scroll-snap-type:x proximity}
+#page .provider-track .provider-poster{flex:0 0 clamp(112px,13vw,186px);scroll-snap-align:start}
+#page .provider-rank{position:absolute;bottom:0;left:0;z-index:1;padding:1px 9px 2px;border-radius:0 10px 0 8px;color:#fff;text-shadow:0 2px 12px #000;font-size:clamp(27px,4vw,60px);font-weight:800;line-height:1.1;background:#08080bda;letter-spacing:-.06em}
+#page .provider-arrows{position:absolute;right:3px;top:calc(50% - 30px);display:flex;gap:6px;pointer-events:none}
+#page .provider-arrows button{pointer-events:auto;display:grid;place-items:center;width:36px;height:44px;border-radius:12px;border:1px solid #ffffff32;color:#fff;background:#0b0b0dde;backdrop-filter:blur(10px);font-size:28px;cursor:pointer}
+#page .provider-empty{padding:13px 0;color:#b9b9c1;font-size:14px;min-height:0}
+#page #provider-more{margin-top:22px}
+#page #provider-more[hidden]{display:none}
+@media(max-width:700px){
+ #page .provider-page{padding:18px 16px 80px}
+ #page .provider-header h1{font-size:38px}
+ #page .provider-hub{gap:18px}
+ #page .provider-track{gap:10px}
+ #page .provider-track .provider-poster{flex-basis:clamp(108px,29vw,155px)}
+ #page .provider-arrows{display:none}
+ #page .provider-genre-nav button,#page .provider-feature-head button{padding:8px 12px;font-size:12px}
+}
