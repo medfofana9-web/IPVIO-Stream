@@ -22,6 +22,7 @@ object FreezeWatch {
     @Volatile private var running = false
     @Volatile private var inFront = true
     @Volatile private var hiddenAt = 0L
+    @Volatile private var shownAt = 0L
 
     /**
      * The activity came to the front (onStart) or left it (onStop). A TV going to standby trims memory and stops the
@@ -29,12 +30,12 @@ object FreezeWatch {
      * `WindowManagerGlobal.trimMemory` / `destroyHardwareResources`) that nobody sees and that is not the app's code.
      */
     fun front(on: Boolean) {
-        if (!on) hiddenAt = SystemClock.uptimeMillis()
+        if (on) shownAt = SystemClock.uptimeMillis() else hiddenAt = SystemClock.uptimeMillis()
         inFront = on
     }
 
     /** The app was not in front during a stall that started at [since] (uptime), see [FreezeLogic.hidden]. */
-    fun hiddenSince(since: Long): Boolean = FreezeLogic.hidden(inFront, hiddenAt, since)
+    fun hiddenSince(since: Long): Boolean = FreezeLogic.hidden(inFront, hiddenAt, since, shownAt)
 
     fun install(c: Context) {
         if (running) return
@@ -84,12 +85,12 @@ object FreezeWatch {
                     if (samples.isEmpty()) continue
                     // Mostly waiting for work on the screensaver or in the background: the queue was held up while the TV
                     // went dark, not by the app's code (#121-#127)
-                    if (FreezeLogic.waiting(looks - samples.size, looks, ambient, FreezeLogic.hidden(inFront, hiddenAt, beatAt))) continue
+                    if (FreezeLogic.waiting(looks - samples.size, looks, ambient, FreezeLogic.hidden(inFront, hiddenAt, beatAt, shownAt))) continue
                     // Framework-only work while the app went to the background (standby, another app): not seen by
                     // anyone and not the app's code. The stop may wait for the main thread, so give it a moment first.
                     if (FreezeLogic.noAppFrames(samples)) {
                         if (ended) try { Thread.sleep(1_000) } catch (_: InterruptedException) { return@Thread }
-                        if (FreezeLogic.hidden(inFront, hiddenAt, beatAt)) continue
+                        if (FreezeLogic.hidden(inFront, hiddenAt, beatAt, shownAt)) continue
                     }
                     val sums = samples.map { FreezeLogic.summarize(it) }.filter { it.isNotEmpty() }
                     val top = sums.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key ?: continue
@@ -137,15 +138,22 @@ object FreezeLogic {
         // A native callback out of the queue's poll can briefly show a weak-reference lookup on top (#104:
         // "Reference.getReferent < Reference.get < MessageQueue.nativePollOnce"): still waiting for work
         val top = trace.firstOrNull { !it.className.startsWith("java.lang.ref.") } ?: return false
-        return top.methodName == "nativePollOnce" || top.className.startsWith(BEAT)
+        // #326: a read between two polls shows "MessageQueue.next" on top (no native frame): the queue is still waiting
+        return top.methodName == "nativePollOnce" || top.className.startsWith(BEAT) ||
+            (top.className == "android.os.MessageQueue" && top.methodName == "next")
     }
 
     /** No sample shows the app's own code (com.ipvio.*): only framework or library work blocked the main thread. */
     fun noAppFrames(samples: List<List<StackTraceElement>>): Boolean =
         samples.none { t -> t.any { it.className.startsWith("com.ipvio.") } }
 
-    /** The app was not in front during the freeze that started at [beatAt]: not in front now, or it left after it began. */
-    fun hidden(inFront: Boolean, hiddenAt: Long, beatAt: Long): Boolean = !inFront || hiddenAt >= beatAt
+    /**
+     * The app was not in front during the freeze that started at [beatAt]: not in front now, it left after it began, or it
+     * only came back to the front after it began ([shownAt], #326: a TV waking from standby, 12.7 s mostly waiting for work
+     * around `onRestart` while the screen came back).
+     */
+    fun hidden(inFront: Boolean, hiddenAt: Long, beatAt: Long, shownAt: Long = 0L): Boolean =
+        !inFront || hiddenAt >= beatAt || shownAt >= beatAt
 
     /**
      * A stall nobody was using the app through: on the screensaver ([ambient]) or with the app not in front ([hidden]),

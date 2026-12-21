@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased – TV reports of 20-21 Dec
+- Problem reports: a TV waking from standby no longer reports a "freeze" while it was only waiting for the screen to come
+  back (TV report #326, Fire TV, 12.7 s around coming back to the app). Real freezes while the app is in use are still
+  reported. Nothing changes on screen.
+
 ## Unreleased – TV reports of 17-20 Dec
 - Live TV tab: the red LIVE badge's dot no longer pulses on Lite TVs or with animations off, so a still Live TV screen
   stops redrawing the whole window about 58 times a second (TV report #320, onn 4K Plus). With animations on and Lite off

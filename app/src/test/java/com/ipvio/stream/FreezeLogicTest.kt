@@ -99,4 +99,25 @@ class FreezeLogicTest {
         assertEquals(false, FreezeLogic.waiting(idleLooks = 1, looks = 2, ambient = true, hidden = false))
         assertEquals(false, FreezeLogic.waiting(idleLooks = 0, looks = 0, ambient = true, hidden = true))
     }
+
+    @Test fun aStallThatBeganBeforeTheAppCameBackIsHidden() {
+        // #326: TV woke from standby, the stall began during onRestart and onStart ran afterwards
+        assertTrue(FreezeLogic.hidden(inFront = true, hiddenAt = 100, beatAt = 500, shownAt = 600))
+        assertTrue(FreezeLogic.hidden(inFront = true, hiddenAt = 100, beatAt = 500, shownAt = 500))
+        // Back in front before the stall began: someone is using the app, still reported
+        assertTrue(!FreezeLogic.hidden(inFront = true, hiddenAt = 100, beatAt = 500, shownAt = 300))
+        assertTrue(FreezeLogic.waiting(idleLooks = 22, looks = 24, ambient = false,
+            hidden = FreezeLogic.hidden(inFront = true, hiddenAt = 100, beatAt = 500, shownAt = 600)))
+    }
+
+    @Test fun aReadBetweenTwoPollsIsStillWaiting() {
+        // #326: "ActivityThread.main" with only MessageQueue.next on top
+        assertTrue(FreezeLogic.idle(listOf(
+            e("android.os.MessageQueue", "next", "MessageQueue.java", 337),
+            e("android.os.Looper", "loopOnce", "Looper.java", 187),
+            e("android.app.ActivityThread", "main", "ActivityThread.java", 7733))))
+        assertTrue(!FreezeLogic.idle(listOf(
+            e("com.ipvio.stream.Nav", "getHomeSignal", "Nav.kt", 207),
+            e("android.os.MessageQueue", "next", "MessageQueue.java", 337))))
+    }
 }
