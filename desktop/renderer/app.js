@@ -1956,34 +1956,52 @@ async function scoreboard(path, live) {
       return { name: tm.displayName || '', short: tm.shortDisplayName || tm.name || '', nick: tm.name || '', city: tm.location || '', abbr: tm.abbreviation || '', logo: tm.logo || '', color: tm.color || '', record: ((x.records || [])[0] || {}).summary || '', score: x.score, win: x.winner }; };
     const st = (e.status && e.status.type) || {};
     const nets = [...new Set([...(c.broadcasts || []).flatMap(b => b.names || []), ...((c.geoBroadcasts || []).map(g => g.media && g.media.shortName).filter(Boolean))])];
-    return { id: e.id, name: e.name, date: e.date, state: st.state, detail: st.shortDetail || st.detail || '', home: t('home'), away: t('away'), nets, path };
+    return { id: e.id, name: e.name, date: e.date, state: st.state, detail: st.shortDetail || st.detail || '', home: t('home'), away: t('away'), nets, path, venue: c.venue?.fullName || '' };
   });
 }
 
 const HOVER = matchMedia('(hover: hover)').matches;
 const teamCol = c => c ? '#' + String(c).replace('#', '') : '#2a3142';
-function spCard(g, i) {
+// Matchup artwork is derived exclusively from feed team identities, not unverified venue photos.
+const sportArtColor = c => /^[0-9a-f]{6}$/i.test(String(c || '').replace(/^#/, '')) ? teamCol(c) : '#2a3142';
+const sportTime = g => new Date(g.date).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+const sportHeading = g => g.state === 'in' ? 'Live now' : g.state === 'post' ? 'Final' : 'Upcoming';
+function sportMark(t, eager = false) {
+  return `<span class="sport-mark"><span aria-hidden="true">${esc(t.abbr || (t.short || '').slice(0,3))}</span>${t.logo ? `<img alt="" loading="${eager ? 'eager' : 'lazy'}" decoding="async" src="${esc(t.logo)}" onerror="this.remove()">` : ''}</span>`;
+}
+function spCard(g, i, compact = false) {
   const live = g.state === 'in', post = g.state === 'post';
-  const mins = Math.round((Date.parse(g.date) - Date.now()) / 60000);
-  const when = live ? g.detail : post ? 'Final' : mins > 0 && mins < 360 ? 'Starts in ' + (mins >= 60 ? Math.floor(mins / 60) + 'h ' : '') + (mins % 60) + 'm' : new Date(g.date).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
-  const row = t => `<div class="spt" style="background:linear-gradient(90deg,${teamCol(t.color)}dd,${teamCol(t.color)}77)">${t.logo ? `<img loading="lazy" decoding="async" src="${esc(t.logo)}" onerror="this.style.visibility='hidden'">` : '<span class="nolg"></span>'}<span class="tn">${esc(t.short || t.name)}<small>${esc(t.record || '')}</small></span>${g.lk !== 'boxing' && g.lk !== 'boxing' && g.state !== 'pre' ? `<b>${esc(t.score || '0')}</b>` : ''}</div>`;
-  return `<div class="spc" data-g="${i}" tabindex="0"><div class="spl">${esc(g.league || '')}</div><div class="spteams">${row(g.away)}${row(g.home)}</div><div class="sps">${live ? '<span class="live">LIVE</span>' : ''}<b>${esc(when)}</b><small>${esc(g.nets.join(' · '))}</small></div></div>`;
+  const when = live ? g.detail : post ? 'Final' : sportTime(g);
+  const row = t => `<div class="spt">${sportMark(t, compact)}<span class="tn">${esc(t.short || t.name)}<small>${esc(t.record || '')}</small></span>${g.lk !== 'boxing' && g.state !== 'pre' ? `<b>${esc(t.score || '0')}</b>` : ''}</div>`;
+  return `<div class="spc ${compact ? 'sport-compact' : 'sport-match-card'}" style="--away:${sportArtColor(g.away.color)};--home:${sportArtColor(g.home.color)}" data-g="${i}" data-game="${esc(g.id)}" tabindex="0" role="button" aria-label="${esc((compact ? 'Feature ' : 'Open ') + g.away.name + ' vs ' + g.home.name)}"><div class="spl">${live ? '<span class="live">LIVE</span>' : ''}<span>${esc(g.league || '')}</span></div><div class="spteams">${row(g.away)}${row(g.home)}</div><div class="sps"><b>${esc(when)}</b><small>${esc(g.nets.join(' · '))}</small></div></div>`;
 }
 function spPanel(g) {
   const p = $('#spp'); if (!p) return;
   stopPreview();
   const live = g.state === 'in';
-  p.innerHTML = `<div class="spbig"><div class="spbg"><div style="background:linear-gradient(180deg,${teamCol(g.away.color)},#0c1018)">${g.away.logo ? `<img src="${esc(g.away.logo)}">` : ''}</div><div style="background:linear-gradient(180deg,${teamCol(g.home.color)},#0c1018)">${g.home.logo ? `<img src="${esc(g.home.logo)}">` : ''}</div></div><div class="lg" id="spv"></div>
-    <div class="spsc"><div>${[g.away, g.home].map(t => `<div class="spr">${esc(t.short || t.name)}${g.state !== 'pre' ? `<b>${esc(t.score || '0')}</b>` : ''}</div>`).join('')}</div><div class="spw">${live ? '<span class="live">LIVE</span>' : ''}<b>${esc(live ? g.detail : g.state === 'post' ? 'Final' : new Date(g.date).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }))}</b></div></div></div>
-    <div class="spinfo"><div><small>Game</small>${esc([g.league, g.away.name + (g.lk === 'boxing' ? ' vs ' : ' at ') + g.home.name].filter(Boolean).join(' · '))}</div><div><small>Watching on</small><span id="spch">${esc(g.nets.join(' · ') || '—')}</span></div><button class="btn primary" id="spwatch"><i class=ic-play></i>${live ? 'Watch live' : 'Game options'}</button></div>`;
+  p.innerHTML = `<div class="spbig sport-hero" style="--away:${sportArtColor(g.away.color)};--home:${sportArtColor(g.home.color)}">
+    <div class="sport-hero-copy"><div class="sport-eyebrow">${live ? '<span class="live">LIVE NOW</span>' : esc(sportHeading(g))}<span>${esc(g.league || '')}</span></div>
+    <h2>${[g.away, g.home].map((t,i) => `<span class="spr">${i ? '<span class="sport-vs">vs</span>' : ''}${esc(t.name || t.short)}${g.state !== 'pre' && g.lk !== 'boxing' ? `<b>${esc(t.score || '0')}</b>` : ''}</span>`).join('')}</h2>
+    <div class="spw"><b>${esc(live ? g.detail : g.state === 'post' ? 'Final' : sportTime(g))}</b><span id="spch">${esc([g.venue, ...g.nets].filter(Boolean).join(' · '))}</span></div>
+    <div class="sport-actions"><button class="btn primary" id="spwatch"><i class=ic-play></i>${live ? 'Watch live' : 'Game options'}</button>${live ? '<button class="btn" id="spoptions">Game options</button>' : ''}${live && !GUEST && !NATIVE && acct.playlist ? '<button class="btn" id="spmulti">+ Multi-view</button>' : ''}</div></div>
+    <div class="sport-hero-marks">${sportMark(g.away,true)}<span aria-hidden="true">vs</span>${sportMark(g.home,true)}</div>
+  </div>`;
   $('#spwatch').onclick = () => { stopPreview(); quickGame(g); };
-  // A live game plays muted in the big picture after a moment (Mac only; the phone keeps its data)
-  if (live && HOVER && !WEB) setTimeout(async () => {
-    if (!$('#spv') || renderSports.sel !== g.id) return;
-    try { await loadLive(); } catch (e) { return; }
-    const c = (await matchFeeds(g))[0]; if (!c || renderSports.sel !== g.id || !$('#spv')) return;
-    $('#spch').textContent = chShort(c.name); startPreview($('#spv').parentNode, c);
-  }, 1200);
+  if ($('#spoptions')) $('#spoptions').onclick = () => watchGame(g);
+  const multiButton = $('#spmulti');
+  if (multiButton) multiButton.onclick = async () => {
+    // Same existing playlist and exact-match requirement as Quick Watch; never start a guessed feed.
+    const request = ++gameRequest, epoch = pageEpoch, viewer = acct.profile;
+    multiButton.disabled = true;
+    try {
+      await loadLive(); const list = await matchFeeds(g);
+      if (request !== gameRequest || epoch !== pageEpoch || acct.profile !== viewer || !multiButton.isConnected || GUEST || g.state !== 'in') return;
+      if (!sameGameFeed(list[0])) return watchGame(g, null, list);
+      multiAdd(list[0].url, g.away.short + ' vs ' + g.home.short, chShort(list[0].name));
+    } catch (_) { if (multiButton.isConnected) toast('Could not find the game for Multi-view'); }
+    finally { multiButton.disabled = false; }
+  };
+  // No speculative stream/decoder starts while the user browses the matchups.
 }
 // ------------------------------------------------------------------ pinned channels on the Sports page (ESPN and NBA TV to start)
 const pinList = () => acct.sportPins || store.get('sportPins', ['name:ESPN', 'name:NBA TV']);
@@ -2010,7 +2028,6 @@ function pinPanel(x, el) {
     <div class="spinfo"><div><small>Channel</small>${esc(x.c ? x.c.name : 'Not in your playlist')}</div><div><small>Pinned</small>Click to watch · <i class=ic-x></i> to unpin</div>${x.c ? '<button class="btn primary" id="spwatch"><i class=ic-play></i>Watch</button>' : ''}</div>`;
   if (x.c) {
     $('#spwatch').onclick = () => { stopPreview(); play({ url: x.c.url, title: x.c.name, live: true }); };
-    if (HOVER && !WEB) setTimeout(() => { if ($('#spv') && el.classList.contains('sel')) startPreview($('#spv').parentNode, x.c); }, 900);
   }
 }
 function pinPicker(done) {
@@ -2103,12 +2120,12 @@ async function renderSports(pg) {
   const epoch = pageEpoch, draw = (renderSports.draw = (renderSports.draw || 0) + 1);
   const valid = () => current === 'sports' && epoch === pageEpoch && draw === renderSports.draw;
   if (acct.playlist) loadLive().catch(() => {});
-  pg.innerHTML = `<div class="sports"><h1>Sports</h1><div class="chips">${SPORT_TABS.map(([k, l]) => `<button data-k="${k}" class="${k === sportPick ? 'on' : ''}">${l}</button>`).join('')}</div>${sportPick === "boxing" ? '<button class="btn" id="boxsettings">Boxing schedule settings</button>' : ""}<div id="sg"><div class="spin"></div></div></div>`;
+  pg.innerHTML = `<div class="sports"><h1>Sports</h1><div class="chips">${SPORT_TABS.map(([k, l]) => `<button data-k="${k}" class="${k === sportPick ? 'on' : ''}">${l}</button>`).join('')}</div>${sportPick === "boxing" && !GUEST ? '<button class="btn" id="boxsettings">Boxing schedule settings</button>' : ""}<div id="sg"><div class="spin"></div></div></div>`;
   if ($('#boxsettings',pg)) $('#boxsettings',pg).onclick=()=>boxingFeedSettings(pg);
   pg.querySelectorAll('.chips button').forEach(b => b.onclick = () => { sportPick = b.dataset.k; store.set('sport', sportPick); renderSports(pg); });
   const scores=document.createElement('button'); scores.className='score-toggle'; const scoreKey='hideScores:'+acct.profile?.id;
   const showScores=hide=>{document.body.classList.toggle('noScores',hide);scores.textContent=hide?'Scores hidden':'Scores visible';scores.setAttribute('aria-pressed',String(hide));scores.setAttribute('aria-label',hide?'Show scores':'Hide scores');};
-  showScores(!!store.get(scoreKey,true));scores.onclick=()=>{const hide=!document.body.classList.contains('noScores');store.set(scoreKey,hide);showScores(hide);renderSports(pg);};
+  showScores(!!store.get(scoreKey,true));scores.onclick=()=>{const hide=!document.body.classList.contains('noScores');store.set(scoreKey,hide);showScores(hide);renderSports(pg).then(()=>$('.score-toggle',pg)?.focus({preventScroll:true}));};
   $('.chips',pg).appendChild(scores);
   const selectedSport = sportPick;
   const ls = leaguesForSport(selectedSport);
@@ -2133,10 +2150,10 @@ async function renderSports(pg) {
   const pins = pinList().map(p => ({ p, c: pinResolve(p) }));
   const pinHtml = GUEST ? "" : `<h3 class="spsec">Your Channels</h3>${pins.map((x, i) => `<div class="pinc" data-p="${i}" tabindex="0"><span class="pinlg" style="background:${pinCol(x.c ? x.c.name : x.p)}">${x.c && x.c.logo ? `<img src="${esc(x.c.logo)}" onerror="this.remove()">` : ''}<b>${esc(pinLabel(x.p, x.c))}</b></span><div class="pinnm"><b>${esc(pinLabel(x.p, x.c))}</b><small>${x.c ? esc(x.c.name) : live.loaded ? 'Not in your playlist' : 'Finding channel…'}</small></div><button class="pinx" title="Unpin"><i class=ic-x></i></button></div>`).join('')}<button class="pinadd">+ Pin a channel</button>`;
   const emptyBoxing = selectedSport === 'boxing' && !all.length ? '<div class="fof-state"><h2>No boxing matches found</h2><p>Refresh your TV guide or configure a boxing schedule feed.</p></div>' : '';
-  const groupHtml = (h, l) => l.length ? `<section class="sports-group"><h3 class="spsec">${h === 'Live Now' ? '<i></i>' : ''}${h}<small>${l.length} ${l.length === 1 ? 'game' : 'games'}</small></h3><div class="sports-grid">${l.map(g => { idx.push(g); return spCard(g, n++); }).join('')}</div></section>` : '';
-  const liveGames = groups[0][1];
-  const liveHtml = groupHtml('Live Now', liveGames);
-  const listHtml = emptyBoxing + groups.slice(1).filter(([h]) => h !== 'Final' || !store.get(scoreKey,true)).map(([h,l]) => groupHtml(h,l)).join('') + pinHtml;
+  const groupHtml = (h, l, compact = false) => l.length ? `<section class="sports-group"><h3 class="spsec">${(h === 'Live Now' || h === 'On now' || h === 'More live games') ? '<i></i>' : ''}${h}<small>${l.length} ${l.length === 1 ? 'game' : 'games'}</small></h3><div class="sports-grid">${l.map(g => { idx.push(g); return spCard(g, n++, compact); }).join('')}</div></section>` : '';
+  const liveGames = groups[0][1].slice().sort((a,b) => Number(followed(teamKey(b,b.home)) || followed(teamKey(b,b.away))) - Number(followed(teamKey(a,a.home)) || followed(teamKey(a,a.away))));
+  const liveHtml = groupHtml('On now', liveGames.slice(0,5), true);
+  const listHtml = emptyBoxing + groupHtml('More live games', liveGames.slice(5)) + groups.slice(1).filter(([h]) => h !== 'Final' || !store.get(scoreKey,true)).map(([h,l]) => groupHtml(h,l)).join('') + pinHtml;
   if (!listHtml && !liveHtml) { $('#sg').innerHTML = '<div class="fof-state"><h2>No games today</h2><p>Choose another league to see more upcoming games.</p></div>'; return; }
   // Split view (same as the TV): games on the left, the selected one large on the right
   const keep = renderSports.sel;
@@ -2146,7 +2163,11 @@ async function renderSports(pg) {
     const g = idx[i]; if (!g || !valid()) return;
     if (renderSports.sel === g.id && $('#spwatch', pg)) return;
     renderSports.sel = g.id;
-    $('#sg').querySelectorAll('.spc').forEach(el => el.classList.toggle('sel', +el.dataset.g === i));
+    $('#sg').querySelectorAll('.spc').forEach(el => {
+      const selected = +el.dataset.g === i;
+      el.classList.toggle('sel', selected);
+      if (el.classList.contains('sport-compact')) el.setAttribute('aria-pressed', String(selected));
+    });
     spPanel(g);
   };
   if (castTV && !castTV.dlna) $('#sg').querySelectorAll('.spc').forEach(el => {
@@ -2156,9 +2177,13 @@ async function renderSports(pg) {
     el.appendChild(b);
   });
   $('#sg').querySelectorAll('.spc').forEach(el => {
-    el.onclick = () => { stopPreview(); quickGame(idx[+el.dataset.g]); };   // hover (Mac) shows it on the right, a click watches
-    if (HOVER) el.onmouseenter = () => { clearTimeout(renderSports.h); renderSports.h = setTimeout(() => { if (valid() && el.isConnected) pick(+el.dataset.g); }, 350); };
-    el.onfocus = () => { if (valid()) pick(+el.dataset.g); };
+    const compact = el.classList.contains('sport-compact');
+    el.onclick = () => {
+      if (!valid()) return;
+      if (compact) { pick(+el.dataset.g); if (!HOVER) $('#spp')?.scrollIntoView({block:'nearest',behavior:'instant'}); return; }
+      stopPreview(); quickGame(idx[+el.dataset.g]);
+    };
+    if (compact) el.onfocus = () => { if (valid()) pick(+el.dataset.g); };
     el.onkeydown = ev => { if (ev.target === el && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); el.click(); } };
   });
   $('#sg').querySelectorAll('.pinc').forEach(el => {
@@ -2197,7 +2222,15 @@ async function renderSports(pg) {
       }
     });
   }, 3000);
-  clearTimeout(renderSports.t); renderSports.t = setTimeout(() => { if (current === 'sports') renderSports(pg); }, 60000);
+  clearTimeout(renderSports.t);
+  const refresh = () => {
+    if (!valid()) return;
+    if (document.hidden || pg.scrollTop > 120 || $('#sg')?.contains(document.activeElement)) {
+      renderSports.t = setTimeout(refresh, 15000); return;
+    }
+    renderSports(pg);
+  };
+  renderSports.t = setTimeout(refresh, 60000);
 }
 
 // Channels in the playlist that carry a game: the teams' own channels first, then the national network
