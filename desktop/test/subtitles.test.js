@@ -14,3 +14,41 @@ bytes[0]=1; assert.equal(ctx.openSubtitleHash(131072,bytes,bytes),'0000000000020
 assert.equal(ctx.openSubtitleHash(1,bytes,bytes),null);
 assert.ok(ctx.subtitleRank({m:'h'},'')>ctx.subtitleRank({subtitleFileName:'test release'},'test release'));
 assert.equal(ctx.parseSubtitleCues('WEBVTT\n\n00:01.000 --> 00:04.000\nHello')[0].start,1000);
+
+// Audio tracks are independent of subtitle presence. English commentary and
+// descriptive audio never count as the default dialogue track.
+const audioCtx={};vm.createContext(audioCtx);
+vm.runInContext(['audioLanguage','audioDescription','preferredAudioIndex','audioTrackTitle','audioPreferenceKey','preferredAudioLanguage','audioAdapter'].map(grab).join('\n'),audioCtx);
+const tracks=[{lang:'it',name:'Italian'},{lang:'en-US',name:'English Audio Description'},{lang:'eng',name:'English'},{lang:'en',name:'English Commentary'}];
+assert.equal(audioCtx.audioLanguage(tracks[0]),'it');
+assert.equal(audioCtx.audioLanguage({lang:'eng'}),'en');
+assert.equal(audioCtx.audioLanguage({label:'English (Stereo)'}),'en');
+assert.equal(audioCtx.audioLanguage({lang:'ita',label:'English'}),'it');
+assert.equal(audioCtx.audioLanguage({name:'Track 1'}),'');
+assert.equal(audioCtx.audioLanguage({name:'Not English'}),'');
+assert.equal(audioCtx.preferredAudioIndex(tracks,'en',0),2);
+assert.equal(audioCtx.preferredAudioIndex(tracks,'en',2),2);
+assert.equal(audioCtx.preferredAudioIndex(tracks,'it',2),0);
+assert.equal(audioCtx.preferredAudioIndex(tracks.slice(0,2),'en',0),-1);
+assert.equal(audioCtx.preferredAudioIndex([{lang:'en',characteristics:'public.accessibility.describes-video'}],'en',-1),-1);
+assert.equal(audioCtx.preferredAudioIndex([],'en',-1),-1);
+assert.match(audioCtx.audioTrackTitle({},0),/unknown/);
+audioCtx.acct={profile:{id:'profile-a'}};
+audioCtx.GUEST=null;
+audioCtx.store={get:(key,fallback)=>key==='audioLanguage:profile-a:tt1'?'it':fallback};
+assert.equal(audioCtx.preferredAudioLanguage({req:{id:'tt1',season:1,episode:1}}),'it');
+assert.equal(audioCtx.preferredAudioLanguage({req:{id:'tt1',season:1,episode:2}}),'it');
+assert.equal(audioCtx.preferredAudioLanguage({req:{id:'tt2'}}),'en');
+audioCtx.GUEST={token:'fixture'};
+assert.equal(audioCtx.preferredAudioLanguage({req:{id:'tt1'}}),'en');
+assert.equal(audioCtx.audioPreferenceKey({req:{id:'tt1'}}),null);
+audioCtx.GUEST=null;audioCtx.acct.profile={id:'profile-b'};
+assert.equal(audioCtx.preferredAudioLanguage({req:{id:'tt1'}}),'en');
+audioCtx.hls={audioTracks:tracks,audioTrack:0};
+audioCtx.V={audioTracks:[{language:'it',enabled:true},{language:'en',enabled:false}]};
+let a=audioCtx.audioAdapter();a.change(2);assert.equal(audioCtx.hls.audioTrack,2);
+audioCtx.hls={audioTracks:[]};assert.equal(audioCtx.audioAdapter(),null);
+audioCtx.hls=null;a=audioCtx.audioAdapter();assert.equal(a.selected,0);a.change(1);
+assert.equal(audioCtx.V.audioTracks[0].enabled,false);assert.equal(audioCtx.V.audioTracks[1].enabled,true);
+audioCtx.V={};assert.equal(audioCtx.audioAdapter(),null);
+console.log('Audio selection: language metadata, standard English, commentary exclusion, profile isolation, HLS and native adapters passed');

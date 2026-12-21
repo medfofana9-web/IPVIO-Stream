@@ -114,8 +114,12 @@ public class FofNativePlugin: CAPPlugin, CAPBridgedPlugin {
         guard let s = call.getString("url"), let url = URL(string: s) else { call.reject("bad url"); return }
         let start = call.getDouble("start") ?? 0
         let wantAirPlay = call.getBool("airplay") ?? false
+        let audioLanguage = call.getString("preferredAudioLanguage") ?? ""
         DispatchQueue.main.async {
             let player = AVPlayer(url: url)
+            if !audioLanguage.isEmpty {
+                player.setMediaSelectionCriteria(AVPlayerMediaSelectionCriteria(preferredLanguages: [audioLanguage], preferredMediaCharacteristics: []), forMediaCharacteristic: .audible)
+            }
             player.allowsExternalPlayback = true
             player.usesExternalPlaybackWhileExternalScreenIsActive = true
             let vc = AVPlayerViewController()
@@ -146,13 +150,14 @@ public class FofNativePlugin: CAPPlugin, CAPBridgedPlugin {
         DispatchQueue.main.async {
             var vcRef: VlcPlayerViewController?
             let vc = VlcPlayerViewController(url: url, title: call.getString("title") ?? "", subtitle: call.getString("sub") ?? "", start: call.getDouble("start") ?? 0) { pos, dur, ended, failed in
-                call.resolve(["position": pos, "duration": dur, "ended": ended, "failed": failed, "tv": vcRef?.toTv ?? false, "captions": vcRef?.captionsEnabled ?? true, "captionOffset": vcRef?.captionOffset ?? 0])
+                call.resolve(["position": pos, "duration": dur, "ended": ended, "failed": failed, "tv": vcRef?.toTv ?? false, "captions": vcRef?.captionsEnabled ?? true, "captionOffset": vcRef?.captionOffset ?? 0, "audioLanguage": vcRef?.chosenAudioLanguage ?? ""])
                 vcRef = nil
             }
             vcRef = vc
             self.activeVlc = vc
             self.activeCaptionId = call.getString("captionId") ?? ""
             vc.captionsEnabled = call.getBool("captions") ?? true
+            vc.preferredAudioLanguage = call.getString("preferredAudioLanguage") ?? "en"
             vc.captionOffset = min(60000, max(-60000, call.getDouble("captionOffset") ?? 0))
             vc.introImdb = call.getString("introImdb") ?? ""
             vc.introSeason = call.getInt("introSeason") ?? 0
@@ -262,6 +267,64 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
         }
         alert.addAction(UIAlertAction(title: "Done", style: .cancel)); present(alert, animated: true)
     }
+    // Track names come from VLC's actual media selection, never from captions or provider names.
+    var preferredAudioLanguage = "en"
+    var chosenAudioLanguage = ""
+    private var audioChoiceMade = false
+    private var lastAudioCatalog = ""
+    private weak var audioButton: UIButton?
+    private func languageOfAudio(_ name: String) -> String {
+        let lower = name.lowercased().replacingOccurrences(of: "^track\\s+\\d+\\s*[-:]\\s*\\[?", with: "", options: .regularExpression)
+        let names: [(String, String)] = [("english|eng|en", "en"), ("italian|italiano|ita|it", "it"),
+            ("spanish|español|spa|es", "es"), ("french|français|fra|fre|fr", "fr"),
+            ("german|deutsch|deu|ger|de", "de"), ("portuguese|por|pt", "pt"),
+            ("arabic|ara|ar", "ar"), ("japanese|jpn|ja", "ja"), ("korean|kor|ko", "ko"),
+            ("chinese|zho|zh", "zh"), ("hindi|hin|hi", "hi"), ("russian|rus|ru", "ru")]
+        for (pattern, code) in names {
+            if lower.range(of: "^(?:"+pattern+")($|[\\s(\\[·-])", options: .regularExpression) != nil { return code }
+        }
+        return ""
+    }
+    private func descriptiveAudio(_ name: String) -> Bool {
+        return name.range(of: "audio[ -]description|descriptive[ -]audio|commentary|\\bAD\\b", options: [.regularExpression, .caseInsensitive]) != nil
+    }
+    private func audioChoices() -> [(String, Int32)] {
+        let names = player.audioTrackNames as? [String] ?? []
+        let ids = player.audioTrackIndexes as? [NSNumber] ?? []
+        return zip(names, ids).map { ($0.0, $0.1.int32Value) }.filter { $0.1 >= 0 }
+    }
+    private func refreshAudio() {
+        guard !audioChoiceMade, !preferredAudioLanguage.isEmpty else { return }
+        let choices = audioChoices()
+        let fingerprint = choices.map { "\($0.1):\($0.0)" }.joined(separator: "|")
+        guard fingerprint != lastAudioCatalog else { return }
+        lastAudioCatalog = fingerprint
+        if let match = choices.first(where: {
+            languageOfAudio($0.0) == preferredAudioLanguage && !descriptiveAudio($0.0)
+        }) {
+            audioChoiceMade = true
+            if player.currentAudioTrackIndex != match.1 { player.currentAudioTrackIndex = match.1 }
+        }
+    }
+    @objc private func audioTapped() {
+        hideTimer?.invalidate()
+        let choices = audioChoices()
+        let alert = UIAlertController(title: "Audio", message: choices.isEmpty ? "Audio languages are not exposed by this stream." : "Available tracks", preferredStyle: .actionSheet)
+        for (name, id) in choices {
+            alert.addAction(UIAlertAction(title: (id == player.currentAudioTrackIndex ? "✓ " : "") + name, style: .default) { [weak self] _ in
+                guard let self = self else { return }
+                self.audioChoiceMade = true
+                self.player.currentAudioTrackIndex = id
+                self.chosenAudioLanguage = self.descriptiveAudio(name) ? "" : self.languageOfAudio(name)
+                self.scheduleHide()
+            })
+        }
+        alert.addAction(UIAlertAction(title: "Done", style: .cancel) { [weak self] _ in self?.scheduleHide() })
+        if let popover = alert.popoverPresentationController, let button = audioButton {
+            popover.sourceView = button; popover.sourceRect = button.bounds
+        }
+        present(alert, animated: true)
+    }
     private let url: URL, titleText: String, subtitleText: String, start: Double
     private let done: (Double, Double, Bool, Bool) -> Void
     var toTv = false
@@ -353,6 +416,7 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
         view.addSubview(controls)
         let close = makeButton("xmark", 19, #selector(closeTapped))
         close.accessibilityLabel = "Close"
+        let audio = makeButton("waveform", 20, #selector(audioTapped)); audioButton = audio; audio.accessibilityLabel = "Audio language"
         let title = UILabel(); title.text = titleText; title.textColor = .white; title.font = .systemFont(ofSize: 29, weight: .semibold)
         title.lineBreakMode = .byTruncatingTail; title.translatesAutoresizingMaskIntoConstraints = false
         let subtitle = UILabel(); subtitle.text = subtitleText; subtitle.textColor = UIColor.white.withAlphaComponent(0.74)
@@ -374,10 +438,11 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
             label.textColor = UIColor.white.withAlphaComponent(0.75); label.font = .monospacedDigitSystemFont(ofSize: 13, weight: .medium)
             label.translatesAutoresizingMaskIntoConstraints = false
         }
-        [close, title, subtitle, back, playButton, fwd, slider, timeLabel, remainingLabel, tv, cc].forEach { controls.addSubview($0) }
+        [close, audio, title, subtitle, back, playButton, fwd, slider, timeLabel, remainingLabel, tv, cc].forEach { controls.addSubview($0) }
         let g = controls.safeAreaLayoutGuide
         NSLayoutConstraint.activate([
             close.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 16), close.topAnchor.constraint(equalTo: g.topAnchor, constant: 12),
+            audio.trailingAnchor.constraint(equalTo: g.trailingAnchor, constant: -16), audio.centerYAnchor.constraint(equalTo: close.centerYAnchor),
             playButton.leadingAnchor.constraint(equalTo: g.leadingAnchor, constant: 20), playButton.bottomAnchor.constraint(equalTo: g.bottomAnchor, constant: -12),
             playButton.widthAnchor.constraint(equalToConstant: 60), playButton.heightAnchor.constraint(equalToConstant: 44),
             back.leadingAnchor.constraint(equalTo: playButton.trailingAnchor, constant: 10), back.centerYAnchor.constraint(equalTo: playButton.centerYAnchor),
@@ -393,7 +458,7 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
             subtitle.leadingAnchor.constraint(equalTo: slider.leadingAnchor), subtitle.trailingAnchor.constraint(equalTo: slider.trailingAnchor),
             title.bottomAnchor.constraint(equalTo: subtitle.topAnchor, constant: -3), subtitle.bottomAnchor.constraint(equalTo: slider.topAnchor, constant: -8)
         ])
-        for button in [close, back, fwd, cc, tv] {
+        for button in [close, audio, back, fwd, cc, tv] {
             NSLayoutConstraint.activate([button.widthAnchor.constraint(equalToConstant: 36), button.heightAnchor.constraint(equalToConstant: 44)])
         }
     }
@@ -411,6 +476,7 @@ final class VlcPlayerViewController: UIViewController, VLCMediaPlayerDelegate {
         else if started && !finished && now - lastAdvance > 18 && (player.isPlaying || player.state == .buffering) { close(failed: true); return }
         if !sliding && len > 0 { slider.value = Float(t) / Float(len) }
         timeLabel.text = fmt(t); remainingLabel.text = "−" + fmt(max(0, len - t))
+        refreshAudio()
         refreshCaptions()
         refreshIntro(t, len)
     }

@@ -783,20 +783,21 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         val prefs = TrackLogic.audioPrefs(AppSettings.audioLang, AppSettings.audioLang2, TrackMemory.get(ctx, cur.itemId)?.first)
         if (prefs.isEmpty()) return
         val groups = player.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
-        if (groups.size < 2) return
+        if (groups.sumOf { it.length } < 2) return
+        // A group can contain several alternative audio tracks. Search every supported
+        // variant rather than assuming one group per language or stopping at an unsupported one.
         for (lang in prefs) {
-            val g = groups.firstOrNull { gr -> (0 until gr.length).any { TrackLogic.guess(gr.getTrackFormat(it).language, gr.getTrackFormat(it).label) == lang } } ?: continue
-            val idx = (0 until g.length).first { TrackLogic.guess(g.getTrackFormat(it).language, g.getTrackFormat(it).label) == lang }
-            if (g.isSelected && g.isTrackSelected(idx)) return
-            if (g.isTrackSupported(idx)) {
-                if (audioFixTries >= 3) return
-                audioFixTries++
-                player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
-                    .setOverrideForType(androidx.media3.common.TrackSelectionOverride(g.mediaTrackGroup, idx)).build()
-                return
+            val candidates = groups.flatMap { g -> (0 until g.length).map { g to it } }.filter { (g, i) ->
+                val f = g.getTrackFormat(i)
+                g.isTrackSupported(i) && TrackLogic.guess(f.language, f.label) == lang
             }
-            // Wanted language exists, but cannot be played by the device with this output
-            if (audioFixTries < 3) { audioFixTries++; notice = "Tonspur „" + lang.uppercase() + "” cannot play through this output. Select another audio track." }
+            if (candidates.isEmpty()) continue
+            if (candidates.any { (g, i) -> g.isTrackSelected(i) }) return
+            if (audioFixTries >= 3) return
+            val (g, idx) = candidates.first()
+            audioFixTries++
+            player.trackSelectionParameters = player.trackSelectionParameters.buildUpon()
+                .setOverrideForType(androidx.media3.common.TrackSelectionOverride(g.mediaTrackGroup, idx)).build()
             return
         }
     }
