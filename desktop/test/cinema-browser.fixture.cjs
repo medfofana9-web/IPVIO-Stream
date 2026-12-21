@@ -60,9 +60,21 @@ async function routeFixture(route) {
       assert.equal(url.searchParams.get('with_watch_providers'),'8');
       assert.equal(url.searchParams.get('with_watch_monetization_types'),'flatrate');
       assert.equal(url.searchParams.get('include_adult'),'false');
+      assert.equal(url.searchParams.get('watch_region'),'US');
+      const sort=url.searchParams.get('sort_by'), genre=url.searchParams.get('with_genres');
+      if(sort==='vote_average.desc') assert.equal(url.searchParams.get('vote_count.gte'),'100');
+      if(sort.endsWith('_date.desc')) assert.equal(url.searchParams.get('vote_count.gte'),'15');
+      if(genre) assert(/^\d+$/.test(genre));
       const series=url.pathname.endsWith('/tv');
-      return route.fulfill({json:{results:[{id:42,adult:false,title:'Provider Film',name:'Provider Series',poster_path:'/fixture.jpg',release_date:'2026-01-01',first_air_date:'2026-01-01',vote_average:8.1},{id:43,adult:true,title:'Hidden Adult',name:'Hidden Adult'}]}});
+      const page=Number(url.searchParams.get('page'));
+      const results=Array.from({length:page===1?20:3},(_,i)=>({id:42+(page-1)*20+i,adult:false,title:'Provider Film '+(i+1),name:'Provider Series '+(i+1),poster_path:'/fixture.jpg',release_date:'2026-01-01',first_air_date:'2026-01-01',vote_average:8.1}));
+      results.push({id:900,adult:true,title:'Hidden Adult',name:'Hidden Adult'});
+      return route.fulfill({json:{results,total_pages:2}});
     }
+    if (/^\/3\/trending\/(movie|tv)\/week$/.test(url.pathname)) return route.fulfill({json:{results:[
+      {id:44,title:'Weekly Film',name:'Weekly Series'}, {id:42,title:'Provider Film 1',name:'Provider Series 1'},
+      {id:999,title:'Not on service',name:'Not on service'}, {id:900,adult:true,title:'Hidden Adult',name:'Hidden Adult'}
+    ]}});
     if (url.pathname === '/3/movie/42/external_ids') return route.fulfill({json:{imdb_id:movies[0].id}});
     if (url.pathname === '/3/tv/42/external_ids') return route.fulfill({json:{imdb_id:shows[0].id}});
     return route.fulfill({status:404,json:{}});
@@ -124,14 +136,36 @@ async function run(browser, spec) {
     await page.locator('#provider-token').fill('fixture-only-token-1234');
     await page.locator('#provider-connect button').click();
     await page.waitForSelector('.provider-poster');
-    assert.equal(await page.locator('.provider-poster').count(),1,'adult titles are excluded');
-    assert.match(await page.locator('.provider-poster').innerText(),/Provider Film/);
+    const top=page.locator('[data-shelf=popular] .provider-poster');
+    assert.equal(await top.count(),10,'ten ranked titles');
+    assert.equal(await page.locator('[data-shelf=popular] .provider-rank').count(),10);
+    assert.match(await top.first().innerText(),/Provider Film/);
+    assert.equal(await page.getByText('Hidden Adult',{exact:true}).count(),0,'adult titles are excluded');
+    await page.locator('[data-shelf=trending]').scrollIntoViewIfNeeded();
+    await page.locator('[data-shelf=trending] .provider-poster').first().waitFor();
+    assert.equal(await page.locator('[data-shelf=trending] .provider-poster').count(),2,'weekly trending restricted to the selected service');
+    assert.match(await page.locator('[data-shelf=trending] .provider-poster').first().innerText(),/Weekly Film/);
+    assert.equal(await page.getByText('Not on service',{exact:true}).count(),0);
+    await page.locator('[data-shelf=rated]').scrollIntoViewIfNeeded();
+    await page.locator('[data-shelf=rated] .provider-poster').first().waitFor();
+    await page.locator('[data-shelf=new] .provider-poster').first().waitFor();
+    assert.equal(await page.locator('[data-collection=genre-28]').count(),1);
+    await page.locator('[data-collection=genre-28]').click();
+    await page.locator('.provider-grid .provider-poster').first().waitFor();
+    assert.equal(await page.locator('.provider-grid .provider-poster').count(),20);
+    await page.locator('#provider-more').click();
+    await page.waitForFunction(()=>document.querySelectorAll('.provider-grid .provider-poster').length===23);
+    assert.equal(await page.getByText('Hidden Adult',{exact:true}).count(),0);
+    assert.equal(await page.locator('#provider-more').isVisible(),false);
+    await page.locator('#provider-back').click();
+    await top.first().waitFor();
     assert.equal(await page.evaluate(()=>JSON.stringify(localStorage).includes('fixture-only-token-1234')),false,'metadata token is not persisted');
     await page.locator('[data-kind=tv]').click();
     await page.waitForSelector('.provider-poster');
-    assert.match(await page.locator('.provider-poster').innerText(),/Provider Series/);
+    assert.match(await top.first().innerText(),/Provider Series/);
+    assert.equal(await page.locator('[data-collection=genre-10759]').count(),1);
     await page.screenshot({path:path.join(shots,spec.name+'-provider.png')});
-    await page.locator('.provider-poster').click();
+    await top.first().click();
     await page.waitForSelector('#dplay');
     assert.equal(await page.locator('#page').getAttribute('data-tab'),'detail','provider opens exact title detail, not playback');
     await page.locator('#back').click();

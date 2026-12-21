@@ -84,13 +84,27 @@ object TmdbExtra {
         Service(350, "Apple TV+"), Service(15, "Hulu"), Service(531, "Paramount+"), Service(386, "Peacock"), Service(43, "STARZ"))
 
     /** Browse only US subscription availability metadata, never a playback or account entitlement. */
-    suspend fun serviceTitles(service: Service, tv: Boolean): List<Item> {
-        if (!enabled() || service !in SERVICES) return emptyList()
+    fun serviceKey(service: Service, tv: Boolean, shelf: String) =
+        "provider:${service.id}:${if (tv) "tv" else "movie"}:$shelf"
+
+    suspend fun serviceTitles(service: Service, tv: Boolean, shelf: String = "popular"): List<Item> {
+        if (!enabled() || service !in SERVICES || KidsMode.on) return emptyList()
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
         val type = if (tv) "tv" else "movie"
-        return list("provider:${service.id}:$type") {
+        val path = ServiceDiscoveryLogic.path(service.id, tv, shelf, today)
+        if (path == null && shelf != "trending") return emptyList()
+        return list(serviceKey(service, tv, shelf)) {
             withContext(Dispatchers.IO) {
-                val path = "discover/$type?watch_region=US&with_watch_providers=${service.id}&with_watch_monetization_types=flatrate&include_adult=false&sort_by=popularity.desc"
-                toItems(results(http(url(path))).filterNot { it.optBoolean("adult", false) }, tv)
+                val raw = if (shelf == "trending") {
+                    // Keep TMDB weekly order, restricted to IDs verified in the selected US catalog.
+                    val available = (1..2).flatMap { page ->
+                        ServiceDiscoveryLogic.path(service.id, tv, "popular", today, page)
+                            ?.let { results(http(url(it))) }.orEmpty()
+                    }.filterNot { it.optBoolean("adult", false) }.map { it.optInt("id") }.toSet()
+                    results(http(url("trending/$type/week"))).filter { it.optInt("id") in available }
+                } else results(http(url(requireNotNull(path))))
+                if (KidsMode.on) emptyList()
+                else toItems(raw.filterNot { it.optBoolean("adult", false) }, tv)
             }
         }
     }
