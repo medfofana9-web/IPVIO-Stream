@@ -174,6 +174,11 @@ async function run(browser, spec) {
     assert.equal(await page.evaluate(()=>window.cinemaFixture.audioFixture()),1,'English dialogue preferred over Italian and descriptive audio');
     const audio=page.getByRole('combobox',{name:'Audio language'});
     assert(await audio.isVisible(),'Audio controls visible inside More');
+    const audioStyle=await audio.evaluate(el=>{const s=getComputedStyle(el);return {appearance:s.appearance||s.webkitAppearance,background:s.backgroundColor,ink:s.color,scheme:s.colorScheme};});
+    assert.equal(audioStyle.appearance,'none','audio language control avoids WebKit native light appearance');
+    assert.equal(audioStyle.background,'rgb(40, 41, 48)','audio language control has explicit dark background');
+    assert.equal(audioStyle.ink,'rgb(255, 255, 255)','audio language control has contrasting white text');
+    assert.equal(audioStyle.scheme,'dark','audio language native option popup uses dark color scheme');
     assert.equal(await audio.inputValue(),'1');
     assert((await page.locator('.audio-note').textContent()).includes('English audio selected'));
     await audio.selectOption('0');
