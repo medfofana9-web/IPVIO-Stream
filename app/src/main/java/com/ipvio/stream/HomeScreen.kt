@@ -681,6 +681,7 @@ fun HomeScreen(
                                 if (!HomeLayout.shown(blockId)) continue
                                 when (blockId) {
                                     "tiles" -> { if (!FofPrefs.cleanLook) item(key = "tiles") { QuickTiles(tiles) } }
+                                    "providers" -> { if (!KidsMode.on) item(key = "providers") { ProviderHubsRow(cardW, onOpen, onBrowse) } }
                                     "stremio" -> {
                                         // Kids profile: rows made for kids first (the other rows keep only their family titles)
                                         if (KidsMode.on) listOf(
@@ -979,6 +980,65 @@ private fun EmptyHint(text: String) {
 
 object PillMemory {
     var key: String? = null
+}
+
+/** Service selection is metadata-only: no source is contacted until a title is explicitly opened. */
+@Composable
+private fun ProviderHubsRow(cardW: Int, onOpen: (Item) -> Unit, onBrowse: (BrowseReq) -> Unit) {
+    var selected by remember(Profiles.active) { mutableStateOf<TmdbExtra.Service?>(null) }
+    var tv by remember(Profiles.active) { mutableStateOf(false) }
+    val active = selected
+    val order = listOf(8, 9, 350, 337, 1899, 15, 531, 386, 43)
+    val services = remember { order.mapNotNull { id -> TmdbExtra.SERVICES.find { it.id == id } } }
+    val colorMap = remember { mapOf(8 to Color(0xFFE85D67), 9 to Color(0xFF64C9E9), 350 to Color(0xFFE4E2EB), 337 to Color(0xFF87A8FA), 1899 to Color(0xFFB8A5F5), 15 to Color(0xFF79DCA5), 531 to Color(0xFF8FAEFB), 386 to Color(0xFFF0CF82), 43 to Color(0xFFD8E4EF)) }
+    Column {
+        Text(raw = true, text = "Streaming services", color = Tok.TextHi, fontSize = spx(25), fontWeight = FontWeight.Bold,
+            modifier = Modifier.padding(start = RowPadX, top = dpx(16), bottom = dpx(10)))
+        LazyRow(contentPadding = PaddingValues(horizontal = RowPadX, vertical = dpx(8)), horizontalArrangement = Arrangement.spacedBy(dpx(14))) {
+            items(services, key = { it.id }) { service ->
+                var focused by remember { mutableStateOf(false) }
+                val shape = RoundedCornerShape(dpx(14))
+                val bg = if (focused) Color(0xFF303038) else Color(0xFF1D1D23)
+                Box(Modifier.size(dpx(186), dpx(96)).clip(shape).background(bg)
+                    .border(if (focused) 2.dp else 1.dp, if (focused) Color.White else if (active == service) Color(0xFF9C9CA7) else Color(0x30FFFFFF), shape)
+                    .onFocusChanged { focused = it.isFocused }.restoreFocus("provider" + service.id)
+                    .clickable { if (selected == service) selected = null else { selected = service; tv = false } },
+                    contentAlignment = Alignment.Center) {
+                    Text(raw = true, text = service.name, color = colorMap[service.id] ?: Color.White, fontSize = spx(21),
+                        fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            }
+        }
+        if (active != null) {
+            val connected = TmdbExtra.enabled()
+            Row(Modifier.padding(start = RowPadX, top = dpx(14), bottom = dpx(6)), horizontalArrangement = Arrangement.spacedBy(dpx(12)), verticalAlignment = Alignment.CenterVertically) {
+                Text(raw = true, text = active.name, color = Tok.TextHi, fontSize = spx(25), fontWeight = FontWeight.Bold)
+                if (connected) {
+                    PillButton("Movies", light = !tv) { tv = false }
+                    PillButton("Series", light = tv) { tv = true }
+                }
+            }
+            Text(raw = true, text = if (connected) "US subscription catalog · TMDB / JustWatch · availability varies"
+                else "Connect your TMDB metadata key in Settings to browse this catalog.", color = Muted, fontSize = spx(15),
+                modifier = Modifier.padding(start = RowPadX, bottom = dpx(8)))
+            if (connected) {
+                val cacheKey = "provider:${active.id}:" + if (tv) "tv" else "movie"
+                // Recreate the state on service/category change so a stale row can't appear under the wrong service.
+                key(cacheKey) {
+                    val loaded by produceState<List<Item>?>(TmdbExtra.cached(cacheKey).ifEmpty { null }, cacheKey) {
+                        value = runCatching { TmdbExtra.serviceTitles(active, tv) }.getOrDefault(emptyList())
+                    }
+                    val titles = loaded
+                    if (titles == null) Text(raw = true, text = "Loading catalog…", color = Muted, fontSize = spx(16), modifier = Modifier.padding(start = RowPadX, bottom = dpx(16)))
+                    else if (titles.isEmpty()) Text(raw = true, text = "No titles available. Try another service or type.", color = Muted, fontSize = spx(16), modifier = Modifier.padding(start = RowPadX, bottom = dpx(16)))
+                    else {
+                        val title = active.name + if (tv) " · Series" else " · Movies"
+                        ItemsRow(title, titles, cardW, onOpen) { onBrowse(BrowseReq(title, titles, SORT_PLAYLIST)) }
+                    }
+                }
+            }
+        }
+    }
 }
 
 /** A row from TMDB (needs the TMDB key); left out while empty, so it never leaves a gap. */

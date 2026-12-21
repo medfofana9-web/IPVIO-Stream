@@ -54,6 +54,19 @@ async function routeFixture(route) {
     if (!fs.existsSync(local)) return route.fulfill({status:404,body:''});
     return route.fulfill({path:local});
   }
+  if (url.hostname === 'api.themoviedb.org') {
+    assert.equal(route.request().headers().authorization,'Bearer fixture-only-token-1234');
+    if (url.pathname === '/3/discover/movie' || url.pathname === '/3/discover/tv') {
+      assert.equal(url.searchParams.get('with_watch_providers'),'8');
+      assert.equal(url.searchParams.get('with_watch_monetization_types'),'flatrate');
+      assert.equal(url.searchParams.get('include_adult'),'false');
+      const series=url.pathname.endsWith('/tv');
+      return route.fulfill({json:{results:[{id:42,adult:false,title:'Provider Film',name:'Provider Series',poster_path:'/fixture.jpg',release_date:'2026-01-01',first_air_date:'2026-01-01',vote_average:8.1},{id:43,adult:true,title:'Hidden Adult',name:'Hidden Adult'}]}});
+    }
+    if (url.pathname === '/3/movie/42/external_ids') return route.fulfill({json:{imdb_id:movies[0].id}});
+    if (url.pathname === '/3/tv/42/external_ids') return route.fulfill({json:{imdb_id:shows[0].id}});
+    return route.fulfill({status:404,json:{}});
+  }
   if (url.pathname.includes('/catalog/')) {
     const list = url.pathname.includes('/series/') ? shows : movies;
     const match = decodeURIComponent(url.pathname).match(/search=([^/]+)\.json$/);
@@ -104,6 +117,29 @@ async function run(browser, spec) {
     assert.equal(mainActionStyle.background,'rgb(255, 255, 255)','primary Home control has a solid white background, not a hidden pseudo-element');
     assert.equal(mainActionStyle.ink,'rgb(8, 8, 9)','primary Home control has contrasting dark ink');
     await page.screenshot({path:path.join(shots,spec.name+'-home.png')});
+    const providers=page.locator('.fof-provider-tile');
+    assert.equal(await providers.count(),9,'all nine services are reachable');
+    await providers.first().click();
+    await page.waitForSelector('#provider-token');
+    await page.locator('#provider-token').fill('fixture-only-token-1234');
+    await page.locator('#provider-connect button').click();
+    await page.waitForSelector('.provider-poster');
+    assert.equal(await page.locator('.provider-poster').count(),1,'adult titles are excluded');
+    assert.match(await page.locator('.provider-poster').innerText(),/Provider Film/);
+    assert.equal(await page.evaluate(()=>JSON.stringify(localStorage).includes('fixture-only-token-1234')),false,'metadata token is not persisted');
+    await page.locator('[data-kind=tv]').click();
+    await page.waitForSelector('.provider-poster');
+    assert.match(await page.locator('.provider-poster').innerText(),/Provider Series/);
+    await page.screenshot({path:path.join(shots,spec.name+'-provider.png')});
+    await page.locator('.provider-poster').click();
+    await page.waitForSelector('#dplay');
+    assert.equal(await page.locator('#page').getAttribute('data-tab'),'detail','provider opens exact title detail, not playback');
+    await page.locator('#back').click();
+    await page.waitForSelector('.provider-poster');
+    await page.locator('#provider-disconnect').click();
+    await page.waitForSelector('#provider-token');
+    await page.locator('#provider-back').click();
+    await page.waitForSelector('.fof-provider-tile');
     if(spec.guest){
       assert(!visible.includes('live')&&!visible.includes('library')&&!visible.includes('mylist'), 'guest access blocked');
       assert(visible.includes('movies')&&visible.includes('shows'), 'guest allowed catalog is reachable');

@@ -497,7 +497,7 @@ async function getJson(url, ttl = 30 * 60 * 1000) {
   pendingJson.set(url, request);
   try { return await request; } finally { if (pendingJson.get(url) === request) pendingJson.delete(url); }
 }
-const catalog = (type, extra) => getJson(`${CM}/catalog/${type}/top${extra ? '/' + extra : ''}.json`).then(j => j.metas || []).catch(() => []);
+const catalog = (type, extra, id = 'top') => getJson(`${CM}/catalog/${type}/${id}${extra ? '/' + extra : ''}.json`).then(j => j.metas || []).catch(() => []);
 const metaOf = (type, id) => getJson(`${CM}/meta/${type}/${id}.json`).then(j => j.meta).catch(() => null);
 const posterOf = m => m.poster || (m.id && m.id.startsWith('tt') ? `https://images.metahub.space/poster/medium/${m.id}/img` : '');
 const bgOf = id => `https://images.metahub.space/background/large/${id}/img`;
@@ -585,6 +585,7 @@ let pageEpoch = 0, currentArgs = null;
 
 const GUEST_HIDE = ['live', 'mylist', 'library', 'downloads'];
 function renderShell(tab) {
+  clearProviderCatalog(); // Metadata credentials/results are session-only and never cross a profile switch.
   document.body.classList.toggle('noScores',!!store.get('hideScores:'+acct.profile?.id,true));
   const p = acct.profile;
   $('#app').innerHTML = `<div class="shell"><nav class="rail" aria-label="Main navigation"><span class="cinema-brand">FOF TV</span><div class="tabs">
@@ -614,7 +615,7 @@ function go(tab, arg) {
   clearTimeout(previewT); stopPreview();
   clearInterval(lmHeroWire.t);
   document.querySelectorAll('.rail a[data-k]').forEach(a => {
-    const active = a.dataset.k === tab || (a.dataset.k === 'library' && LIB_TABS.includes(tab));
+    const active = a.dataset.k === tab || (a.dataset.k === 'home' && tab === 'provider') || (a.dataset.k === 'library' && LIB_TABS.includes(tab));
     a.classList.toggle('on', active); a.setAttribute('aria-current', active ? 'page' : 'false');
   });
   const pg = $('#page'); pg.scrollTop = 0; pg.dataset.tab = tab;
@@ -627,6 +628,7 @@ function go(tab, arg) {
   else if (tab === 'mylist') return renderMyList(pg);
   else if (tab === 'search') return renderSearch(pg);
   else if (tab === 'downloads') return renderDownloads(pg);
+  else if (tab === 'provider') return renderProvider(pg, arg);
   else if (tab === 'detail') return renderDetail(pg, arg);
   else if (tab === 'library') return renderLibrary(pg);
   else if (tab === 'devices') return renderDevices(pg);
@@ -1059,6 +1061,114 @@ function drawWatchNow() {
   document.head.appendChild(st);
 })();
 
+// Provider collections use informational TMDB US subscription availability only.
+const HOME_PROVIDERS = Object.freeze([
+  {id:8,name:'Netflix',accent:'#e85d67'}, {id:9,name:'Prime Video',accent:'#64c9e9'},
+  {id:350,name:'Apple TV+',accent:'#e4e2eb'}, {id:337,name:'Disney+',accent:'#87a8fa'},
+  {id:1899,name:'HBO Max',accent:'#b8a5f5'}, {id:15,name:'Hulu',accent:'#79dca5'},
+  {id:531,name:'Paramount+',accent:'#8faefb'}, {id:386,name:'Peacock',accent:'#f0cf82'},
+  {id:43,name:'STARZ',accent:'#d8e4ef'}
+]);
+let providerCredential = null;
+const providerLists = new Map();
+const providerController = new Set();
+function clearProviderCatalog() {
+  providerCredential = null;
+  providerLists.clear();
+  for (const controller of providerController) controller.abort();
+  providerController.clear();
+}
+function providerTilesHtml() {
+  return rowHtml('Streaming services', HOME_PROVIDERS.map(service => `<button class="fof-provider-tile" data-id="provider:${service.id}" data-type="provider" data-provider="${service.id}" style="--service-accent:${service.accent}" aria-label="Browse ${esc(service.name)}"><span>${esc(service.name)}</span></button>`).join(''), null, 'provider-shelf');
+}
+function openProvider(service, button) {
+  if (!HOME_PROVIDERS.some(s => s.id === service)) return;
+  navStack.push({ tab:current,arg:currentArgs,scroll:$('#page')?.scrollTop || 0,focusId:button.dataset.id,focusType:'provider' });
+  go('provider',{service, kind:'movie'});
+}
+function wireProviderTiles(pg) {
+  pg.querySelectorAll('[data-provider]').forEach(b => b.onclick = () => openProvider(Number(b.dataset.provider), b));
+}
+function providerPath(service, kind) {
+  if (!HOME_PROVIDERS.some(s => s.id === service) || !['movie','tv'].includes(kind)) return null;
+  return 'discover/'+kind+'?watch_region=US&with_watch_providers='+service+'&with_watch_monetization_types=flatrate&include_adult=false&sort_by=popularity.desc&language=en-US&page=1';
+}
+function providerResultRows(data, kind) {
+  const seen = new Set();
+  return (Array.isArray(data?.results) ? data.results : []).filter(m => m && m.adult !== true && Number.isSafeInteger(m.id) && m.id > 0 && !seen.has(m.id) && seen.add(m.id)).map(m => ({
+    id:m.id, name:String((kind === 'tv' ? m.name : m.title) || '').trim().slice(0,180),
+    year:String((kind === 'tv' ? m.first_air_date : m.release_date) || '').slice(0,4),
+    poster:typeof m.poster_path === 'string' && /^\/[A-Za-z0-9_.-]+$/.test(m.poster_path) ? 'https://image.tmdb.org/t/p/w342'+m.poster_path : '',
+    rating:Number.isFinite(m.vote_average) && m.vote_average > 0 && m.vote_average <= 10 ? m.vote_average.toFixed(1) : ''
+  })).filter(m => m.name).slice(0,20);
+}
+async function providerMetadata(path, credential) {
+  // Fixed metadata host, no cookies, redirects, account config, URL credentials or persistent token.
+  if (!credential || credential !== providerCredential) throw new Error('not connected');
+  const controller = new AbortController(); providerController.add(controller);
+  const timer = setTimeout(()=>controller.abort(),10000);
+  try {
+    const response = await fetch('https://api.themoviedb.org/3/'+path,{headers:{Authorization:'Bearer '+credential},credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
+    if (!response.ok) throw new Error('metadata request failed');
+    const result = await response.json();
+    if (credential !== providerCredential) throw new Error('session changed');
+    return result;
+  } finally { clearTimeout(timer); providerController.delete(controller); }
+}
+async function providerResults(service, kind, credential) {
+  const path = providerPath(service,kind); if (!path) return [];
+  const cached = providerLists.get(path);
+  if (cached && Date.now()-cached.at < 30*60000) return cached.rows;
+  const rows = providerResultRows(await providerMetadata(path,credential),kind);
+  if (credential === providerCredential) providerLists.set(path,{at:Date.now(),rows});
+  return rows;
+}
+async function renderProvider(pg, args) {
+  const service = HOME_PROVIDERS.find(s => s.id === args?.service);
+  if (!service) return go('home');
+  const kind = args.kind === 'tv' ? 'tv' : 'movie', epoch = pageEpoch, profile = acct.profile?.id;
+  const valid = () => pg.isConnected && current === 'provider' && pageEpoch === epoch && acct.profile?.id === profile;
+  pg.innerHTML = `<section class="provider-page" style="--service-accent:${service.accent}"><header><button class="btn" id="provider-back" aria-label="Back to Home">‹ Home</button><h1>${esc(service.name)}</h1><p>Explore the US subscription catalog. Availability varies; browsing does not grant streaming access.</p></header><div class="provider-tabs" aria-label="Catalog type"><button data-kind="movie" aria-pressed="${kind==='movie'}">Movies</button><button data-kind="tv" aria-pressed="${kind==='tv'}">Series</button></div><div id="provider-results" aria-live="polite"></div><p class="provider-credit">Catalog metadata: TMDB · Availability data: JustWatch</p></section>`;
+  $('#provider-back',pg).onclick=()=>goBack();
+  pg.querySelectorAll('[data-kind]').forEach(b => b.onclick=()=>go('provider',{service:service.id,kind:b.dataset.kind}));
+  const box=$('#provider-results',pg);
+  const setup=message=>{
+    box.innerHTML=`<div class="provider-state"><h2>${message ? 'Catalog unavailable' : 'Connect catalog metadata'}</h2><p>${esc(message || 'Use your own TMDB API read access token to explore provider collections. It is used only this session and never saved or shared with other profiles.')}</p><form id="provider-connect"><label for="provider-token">TMDB API read access token</label><input id="provider-token" type="password" autocomplete="off" spellcheck="false" required maxlength="4096"><button class="btn primary" type="submit">Connect for this session</button></form></div>`;
+    $('#provider-connect',box).onsubmit = e=>{
+      e.preventDefault(); if (!valid()) return;
+      const input=$('#provider-token',box), credential=input.value.trim(); input.value='';
+      if(!/^[A-Za-z0-9._~+\/=-]{16,4096}$/.test(credential)){setup('Enter a valid TMDB API read access token.');return;}
+      clearProviderCatalog(); providerCredential=credential;
+      go('provider',{service:service.id,kind});
+    };
+  };
+  const credential=providerCredential;
+  if(!credential){setup();return;}
+  box.innerHTML='<p class="provider-loading" role="status">Loading catalog…</p>';
+  let rows;
+  try { rows=await providerResults(service.id,kind,credential); }
+  catch { if(valid() && providerCredential===credential){clearProviderCatalog();setup('Could not load the metadata. Check your token or connection and try again.');} return; }
+  if(!valid() || providerCredential!==credential)return;
+  box.innerHTML=rows.length ? `<div class="provider-grid">${rows.map(m=>`<button class="provider-poster card" data-id="tmdb:${m.id}" data-type="provider-title" aria-label="${esc(m.name)}"><span class="provider-art"><span>${esc(m.name)}</span>${m.poster ? `<img loading="lazy" decoding="async" src="${esc(m.poster)}" alt="" onerror="this.remove()">` : ''}</span><b>${esc(m.name)}</b><small>${esc(m.year)}${m.rating ? ' · ★ '+esc(m.rating) : ''}</small></button>`).join('')}</div><p id="provider-status" role="status"></p>` : '<div class="provider-state"><h2>No titles found</h2><p>Choose another service or catalog type.</p></div>';
+  box.insertAdjacentHTML('beforeend','<button class="provider-disconnect" id="provider-disconnect">Disconnect catalog metadata</button>');
+  $('#provider-disconnect',box).onclick=()=>{clearProviderCatalog();go('provider',{service:service.id,kind});};
+  let opening=false;
+  box.querySelectorAll('[data-type=provider-title]').forEach(b=>b.onclick=async ()=>{
+    if (opening || !valid()) return;
+    opening=true; b.setAttribute('aria-busy','true'); const status=$('#provider-status',box); status.textContent='Looking up title details…';
+    try {
+      const id=Number(b.dataset.id.slice(5)); if(!Number.isSafeInteger(id)||id<1)return;
+      const ext=await providerMetadata(kind+'/'+id+'/external_ids',credential);
+      if(!valid()||providerCredential!==credential)return;
+      const tt=typeof ext.imdb_id==='string' && /^tt\d+$/.test(ext.imdb_id) ? ext.imdb_id : '';
+      if(!tt){status.textContent='No verified title match is available.';return;}
+      // Only exact IMDb identifiers enter the existing detail and playback flow.
+      b.focus({preventScroll:true}); openTitle(kind==='tv'?'series':'movie',tt);
+    } catch { if(valid())status.textContent='Unable to look up this title. Try again.'; }
+    finally { opening=false; b.removeAttribute('aria-busy'); }
+  });
+}
+
 let homeEpoch=0;
 async function renderHome(pg) {
   const epoch=++homeEpoch,pid=acct.profile && acct.profile.id;
@@ -1080,14 +1190,14 @@ async function renderHome(pg) {
   if (!valid()) return;
   const isTt = m => m && m.id && m.id.startsWith('tt');
   if (rm) slides.push({ m: Object.assign({ type: rwType }, rm, { id: ttOf(rw.id) }), w: rw });
-  mv.filter(isTt).slice(0, 4).forEach((m, i) => slides.push({ m: Object.assign({ type: 'movie' }, m), label: `#${i + 1} in Movies today` }));
-  sr.filter(isTt).slice(0, 3).forEach((m, i) => slides.push({ m: Object.assign({ type: 'series' }, m), label: `#${i + 1} in TV Shows today` }));
+  mv.filter(isTt).slice(0, 4).forEach(m => slides.push({ m: Object.assign({ type: 'movie' }, m), label: 'Popular movie' }));
+  sr.filter(isTt).slice(0, 3).forEach(m => slides.push({ m: Object.assign({ type: 'series' }, m), label: 'Popular series' }));
   const seen = new Set(acct.watch.map(w=>ttOf(w.id)).filter(Boolean));
   const takeUnique=(l,n)=>l.filter(m=>m.id && !seen.has(m.id)).slice(0,n).filter(m=>{if(seen.has(m.id))return false;seen.add(m.id);return true;});
   const topM = mv.filter(isTt).slice(0, 10), topS = sr.filter(isTt).slice(0, 10);
-  const top = takeUnique([...mv.slice(0, 10), ...sr.slice(0, 10)].flatMap((m,i)=>i<10?[m,sr[i]].filter(Boolean):[]),10);
+  const ranked = [...new Set([...topM,...topS].map(m=>m.id))]; ranked.forEach(id=>seen.add(id));
   const genreRows = [['Action', 'movie', 'Action'], ['Laugh Out Loud', 'movie', 'Comedy'], ['Binge-worthy Crime', 'series', 'Crime'], ['Sci-Fi & Fantasy', 'movie', 'Sci-Fi'], ['Edge-of-Your-Seat Thrillers', 'movie', 'Thriller'], ['Family Movie Night', 'movie', 'Family'], ['Drama Series', 'series', 'Drama'], ['Animation', 'movie', 'Animation']];
-  pg.innerHTML = `${lmHeroHtml()}<div class="lm-body"><div class="lm-main">${continueRow()}<div class="lm-toprow${webLook ? ' t10b' : ''}">${rowHtml('Trending Today', top.map((m, k) => cardHtml(m, m.type, {})).join(''))}</div><div id="watchnow"></div><div id="livenow"></div><div id="newrow"></div><div id="mylistrow"></div><div id="picksrow"></div><div id="forurow"></div><div id="pickedrow"></div>
+  pg.innerHTML = `${lmHeroHtml()}<div class="lm-body"><div class="lm-main">${continueRow()}${providerTilesHtml()}<div class="lm-toprow t10b">${rowHtml('Top 10 Movies', topM.map((m,k)=>cardHtml(m,'movie',{rank:k+1})).join(''))}</div><div class="lm-toprow t10b">${rowHtml('Top 10 Series', topS.map((m,k)=>cardHtml(m,'series',{rank:k+1})).join(''))}</div><div id="watchnow"></div><div id="livenow"></div><div id="newrow"></div><div id="mylistrow"></div><div id="picksrow"></div><div id="forurow"></div><div id="pickedrow"></div><div id="cinema-curated"></div>
     ${rowHtml('Popular Movies', takeUnique(mv, 30).map(m => cardHtml(m, 'movie')).join(''), 'movie')}
     ${rowHtml('Popular TV Shows', takeUnique(sr, 30).map(m => cardHtml(m, 'series')).join(''), 'series')}
     <div id="genres"></div></div>${webLook ? '' : lmSideHtml()}</div><div style="height:60px"></div>`;
@@ -1099,10 +1209,20 @@ async function renderHome(pg) {
   if (GUEST) guestPicks().then(l => { if (valid() && l.length && $('#picksrow')) { $('#picksrow').innerHTML = rowHtml('Picked by Med', l.map(m => cardHtml(m, m.type)).join('')); wireRows($('#picksrow')); } });
   drawWatchNow();
   handoff(pg);
-  wireRows(pg); wireContinue(pg);
+  wireProviderTiles(pg); wireRows(pg); wireContinue(pg);
   pg.querySelectorAll('[data-more]').forEach(s => s.onclick = () => go(s.dataset.more === 'movie' ? 'movies' : 'shows'));
   // Live games come after the rows are on screen (several score requests; never in the way of the first picture)
   setTimeout(() => { if (valid()) liveNowRow($('#livenow', pg), valid); }, 400);
+  // Lower shelves load after first paint, not one request per service at startup.
+  const year=String(new Date().getFullYear());
+  (async()=>{
+    for (const [label,type,id,extra] of [['Movies this year','movie','year','genre='+year],['Series this year','series','year','genre='+year],['Critically Acclaimed','movie','imdbRating',''],['Highly Rated Series','series','imdbRating','']]) {
+      if(!valid())return;
+      const list=takeUnique((await catalog(type,extra,id)).filter(isTt),20);
+      if(!valid())return;
+      if(list.length){ const shelf=$('#cinema-curated',pg); if(!shelf)return; shelf.insertAdjacentHTML('beforeend',rowHtml(label,list.map(m=>cardHtml(m,type)).join(''))); wireRows(shelf.lastElementChild); }
+    }
+  })().catch(()=>{});
   const watched=acct.watch.filter(w=>ttOf(w.id)).slice(0,4);
   const genres=await Promise.all(watched.map(w=>metaOf(w.s||w.e?'series':'movie',ttOf(w.id))));
   if(!valid())return;
@@ -1154,7 +1274,12 @@ function lmHeroWire(pg, slides) {
     $('#lmk', root).textContent = s.w ? (s.w.s ? `Continue · S${s.w.s} E${s.w.e}` : 'Continue watching') : (s.label || (type === 'series' ? 'Series' : 'Movie'));
     const t = $('#lmt', root); t.textContent = '';
     const h = document.createElement('h1'); h.textContent = String(m.name || '').replace(/\s*S\d+\s*E\d+\s*$/i, '');
-    if (/^tt\d+$/.test(tt) && !webLook) { const lg = document.createElement('img'); lg.alt = h.textContent; lg.decoding = 'async'; lg.onerror = () => lg.replaceWith(h); lg.src = m.logo || logoOf(tt); t.appendChild(lg); } else t.appendChild(h);
+    t.appendChild(h);
+    if (/^tt\d+$/.test(tt)) {
+      const lg=document.createElement('img'); lg.alt=h.textContent; lg.className='cinema-title-logo'; lg.decoding='async';
+      lg.onload=()=>{if(root.isConnected && slides[i]===s && h.parentNode===t)h.replaceWith(lg);};
+      lg.src=m.logo || logoOf(tt);
+    }
     const r = parseFloat(m.imdbRating);
     $('#lmm', root).innerHTML = webLook ? heroMetaB(m, type) : [String(m.releaseInfo || m.year || '').slice(0, 4), type === 'series' ? 'Series' : 'Movie', r > 0 ? `${STAR} ${r.toFixed(1)}` : '', (m.genres || [])[0] ? esc(m.genres[0]) : '', m.runtime ? esc(m.runtime) : ''].filter(Boolean).map(x => `<span>${x}</span>`).join('');
     const pr = rs && rs.dur > 0 && !rs.next ? Math.min(100, Math.round(rs.pos * 100 / rs.dur)) : 0;
