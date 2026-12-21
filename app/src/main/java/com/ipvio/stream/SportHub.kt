@@ -496,6 +496,7 @@ private fun HubOverview(feed: SportFeed.State, hub: HubCtx, selectedSport: Strin
     // the list keep its place further down. Until you move into the list yourself, every update returns it to the top.
     var inList by remember { mutableStateOf(false) }
     val liveKeys = games.filter { it.state == 1 }.size
+    var featuredKey by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(liveKeys, games.size, ahead.soccer.size, ahead.nba.size, ahead.football.size) {
         if (!inList && (listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 0)) runCatching { listState.scrollToItem(0) }
     }
@@ -537,8 +538,10 @@ private fun HubOverview(feed: SportFeed.State, hub: HubCtx, selectedSport: Strin
                 item(key = key + "_" + r) {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dpx(14))) {
                         row.forEach { g ->
-                            if (LmLook.ON) WebLiveCard(g, Modifier.weight(1f), place = key, fill = true) { if (g.state == 1) hub.watch(g) else hub.open(g) }
-                            else MacGameCard(g, hub, Modifier.weight(1f), place = key)
+                            androidx.compose.runtime.key(g.key) {
+                                if (LmLook.ON) CinemaSportsGridCard(g, hub, Modifier.weight(1f), place = key)
+                                else MacGameCard(g, hub, Modifier.weight(1f), place = key)
+                            }
                         }
                         repeat(per - row.size) { Spacer(Modifier.weight(1f)) }
                     }
@@ -549,20 +552,22 @@ private fun HubOverview(feed: SportFeed.State, hub: HubCtx, selectedSport: Strin
         val top10 = games.filter { it.state != 2 && !it.solo && statusKind(it) != 6 }
             .sortedWith(compareBy({ if (it.state == 1) 0 else 1 }, { if (SportHubFavs.isFavGame(it)) 0 else 1 }, { popularity(it) })).take(10)
         // Stable, real event artwork: the actual team marks, never a fabricated match photo.
-        val feature = if (LmLook.ON) liveAll.firstOrNull() ?: comingUp.firstOrNull() else null
-        val side = if (feature != null) liveAll.filter { it.key != feature.key }.take(3) else emptyList()
+        val choices = if (LmLook.ON) (liveAll.take(5).ifEmpty { comingUp.take(1) }) else emptyList()
+        val feature = choices.firstOrNull { it.key == featuredKey } ?: choices.firstOrNull()
         if (feature != null) item(key = "cinemaSportsFeature") {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dpx(20))) {
-                CinemaSportsFeature(feature, hub, Modifier.weight(1.7f))
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dpx(10))) {
-                    Text(raw = true, text = "Live Now", color = Color.White, fontSize = spx(24), fontWeight = FontWeight.Bold)
-                    if (side.isEmpty()) Text(raw = true, text = if (liveAll.isEmpty()) "No live games right now" else "You're viewing the only live event", color = Muted, fontSize = spx(18))
-                    side.forEach { g -> key(g.key) { CinemaSportsCompact(g, hub) } }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(dpx(18))) {
+                CinemaSportsFeature(feature, hub, Modifier.weight(2.15f), liveAll.size >= 2)
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dpx(7))) {
+                    Text(raw = true, text = "On now", color = Color.White, fontSize = spx(24), fontWeight = FontWeight.Bold)
+                    if (liveAll.isEmpty()) Text(raw = true, text = "No live games right now", color = Muted, fontSize = spx(17))
+                    else choices.forEach { g ->
+                        key(g.key) { CinemaSportsCompact(g, g.key == feature.key) { featuredKey = g.key } }
+                    }
                 }
             }
         }
-        val featuredKeys = (side.map { it.key } + listOfNotNull(feature?.key)).toSet()
-        grid("live", if (feature != null) "More Live Games" else "Live Now", liveAll.filter { it.key !in featuredKeys })
+        val featuredKeys = choices.map { it.key }.toSet()
+        grid("live", if (feature != null) "More live games" else "Live Now", liveAll.filter { it.key !in featuredKeys })
         if (top10.size >= 3 && !LmLook.ON) item(key = "top10") { Box(Modifier.padding(top = dpx(8))) { GameTileRow("Top 10 Games Today", top10, hub, null) } }
         // My teams: only games not already in the Top 10 above (the same games side by side made the page repeat itself)
         val shown = if (top10.size >= 3 && !LmLook.ON) top10.map { it.key }.toSet() else emptySet()
@@ -577,44 +582,90 @@ private fun HubOverview(feed: SportFeed.State, hub: HubCtx, selectedSport: Strin
     }
 }
 
-/** Cinema spotlight: real team artwork and one explicit action, without a background video decoder. */
+/** Sports Arena: a stable feed-backed spotlight, no unverified photos or background video decoder. */
 @Composable
-private fun CinemaSportsFeature(g: SportData.Game, hub: HubCtx, modifier: Modifier) {
+private fun CinemaSportsFeature(g: SportData.Game, hub: HubCtx, modifier: Modifier, multiAvailable: Boolean) {
     val live = g.state == 1
     val shape = RoundedCornerShape(dpx(18))
     val a = teamColor(g.away.color) ?: Color(0xFF252735)
     val b = teamColor(g.home.color) ?: Color(0xFF252735)
-    Box(modifier.height(dpx(328)).clip(shape)
-        .background(Brush.horizontalGradient(listOf(Color(0xFF111114), a.copy(alpha = .48f), b.copy(alpha = .52f))))
-        .border(1.dp, Color(0x28FFFFFF), shape).padding(dpx(24))) {
-        Row(Modifier.align(Alignment.TopEnd), horizontalArrangement = Arrangement.spacedBy(dpx(12)), verticalAlignment = Alignment.CenterVertically) {
-            TeamLogo(g.away.logo, g.away.abbr, dpx(92))
-            Text(raw = true, text = "vs", color = Color(0xAAFFFFFF), fontSize = spx(16))
-            TeamLogo(g.home.logo, g.home.abbr, dpx(92))
+    Row(modifier.height(dpx(360)).clip(shape)
+        .background(Brush.horizontalGradient(listOf(Color(0xFF111114), a.copy(alpha = .32f), b.copy(alpha = .46f))))
+        .border(1.dp, Color(0x28FFFFFF), shape).padding(dpx(24)),
+        horizontalArrangement = Arrangement.spacedBy(dpx(16)), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1.25f), verticalArrangement = Arrangement.spacedBy(dpx(8))) {
+            Text(raw = true, text = (if (live) "● LIVE NOW" else "UP NEXT") + " · " + g.groupName,
+                color = if (live) Color(0xFFFF7771) else Color(0xB3FFFFFF), fontSize = spx(15), fontWeight = FontWeight.Bold,
+                maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (g.solo) Text(raw = true, text = g.title, color = Color.White, fontSize = spx(29), fontWeight = FontWeight.Bold,
+                maxLines = 3, overflow = TextOverflow.Ellipsis)
+            else {
+                Text(raw = true, text = g.away.name, color = Color.White, fontSize = spx(29), fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                Text(raw = true, text = "vs", color = Color(0xBBFFFFFF), fontSize = spx(15))
+                Text(raw = true, text = g.home.name, color = Color.White, fontSize = spx(29), fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            Text(raw = true, text = listOf(if (live) statusText(g) else dayTime(g.start), if (!SportPrefs.hideScores && live) scoreLine(g) else "").filter { it.isNotBlank() }.joinToString(" · "),
+                color = Color(0xCFFFFFFF), fontSize = spx(16), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            WebPill(if (live) "Watch live" else "Game details", if (live) AIcon.Play else AIcon.Info, true, Modifier.trackFocus(), h = 44) { if (live) hub.watch(g) else hub.open(g) }
+            if (live && multiAvailable) WebPill("Multi-view", AIcon.Grid, false, Modifier.trackFocus(), h = 40) { hub.goTab(1, SportData.sportOf(g)) }
         }
-        Column(Modifier.align(Alignment.BottomStart), verticalArrangement = Arrangement.spacedBy(dpx(10))) {
-            Text(raw = true, text = if (live) "● LIVE" else "UP NEXT", color = if (live) Color(0xFFFF625F) else Color(0xB3FFFFFF), fontSize = spx(17), fontWeight = FontWeight.Bold)
-            Text(raw = true, text = if (g.solo) g.title else g.away.name + " vs " + g.home.name, color = Color.White, fontSize = spx(34), fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
-            Text(raw = true, text = listOf(g.groupName, if (live) statusText(g) else dayTime(g.start), if (!SportPrefs.hideScores && live) scoreLine(g) else "").filter { it.isNotBlank() }.joinToString(" · "), color = Color(0xCFFFFFFF), fontSize = spx(17), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            WebPill(if (live) "Watch live" else "Game details", if (live) AIcon.Play else AIcon.Info, true, Modifier.trackFocus(), h = 48) { if (live) hub.watch(g) else hub.open(g) }
+        if (!g.solo) Row(Modifier.weight(1f), horizontalArrangement = Arrangement.spacedBy(dpx(9)), verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { TeamLogo(g.away.logo, g.away.abbr, dpx(82)) }
+            Text(raw = true, text = "vs", color = Color(0xAAFFFFFF), fontSize = spx(13))
+            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { TeamLogo(g.home.logo, g.home.abbr, dpx(82)) }
         }
     }
 }
 
 @Composable
-private fun CinemaSportsCompact(g: SportData.Game, hub: HubCtx) {
+private fun CinemaSportsCompact(g: SportData.Game, selected: Boolean, onSelect: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
-    val shape = RoundedCornerShape(dpx(12))
-    Row(Modifier.fillMaxWidth().height(dpx(87)).clip(shape)
-        .background(Color(0xFF17171A)).border(if (focused) 3.dp else 1.dp, if (focused) Color.White else Color(0x22FFFFFF), shape)
-        .trackFocus().onFocusChanged { focused = it.isFocused }.clickable { hub.watch(g) }.padding(horizontal = dpx(12)),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dpx(10))) {
-        TeamLogo(g.away.logo, g.away.abbr, dpx(38))
-        TeamLogo(g.home.logo, g.home.abbr, dpx(38))
-        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dpx(4))) {
-            Text(raw = true, text = g.away.name + " vs " + g.home.name, color = Color.White, fontSize = spx(17), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-            Text(raw = true, text = listOf("● LIVE", g.groupName, if (SportPrefs.hideScores) "" else scoreLine(g)).filter { it.isNotBlank() }.joinToString(" · "), color = Color(0xBFFFFFFF), fontSize = spx(13), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    val shape = RoundedCornerShape(dpx(11))
+    Row(Modifier.fillMaxWidth().height(dpx(62)).clip(shape)
+        .background(if (selected) Color(0xFF2B2B31) else Color(0xFF17171A))
+        .border(if (focused) 3.dp else 1.dp, if (focused || selected) Color.White else Color(0x22FFFFFF), shape)
+        .trackFocus().onFocusChanged { focused = it.isFocused; if (it.isFocused) onSelect() }.clickable(onClick = onSelect).padding(horizontal = dpx(10)),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dpx(8))) {
+        TeamLogo(g.away.logo, g.away.abbr, dpx(32))
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dpx(2))) {
+            Text(raw = true, text = if (g.solo) g.title else g.away.short + " vs " + g.home.short, color = Color.White,
+                fontSize = spx(15), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(raw = true, text = listOf("● LIVE", g.groupName, if (SportPrefs.hideScores) "" else scoreLine(g)).filter { it.isNotBlank() }.joinToString(" · "),
+                color = Color(0xCFFFFFFF), fontSize = spx(12), maxLines = 1, overflow = TextOverflow.Ellipsis)
         }
+        TeamLogo(g.home.logo, g.home.abbr, dpx(32))
+    }
+}
+
+/** Fixed-size matchup cards in the existing lazy grid; no extra video surfaces or source requests. */
+@Composable
+private fun CinemaSportsGridCard(g: SportData.Game, hub: HubCtx, modifier: Modifier, place: String) {
+    val shape = RoundedCornerShape(dpx(12))
+    val fkey = "$place:game:" + g.key
+    var focused by remember { mutableStateOf(false) }
+    val a = teamColor(g.away.color) ?: Color(0xFF24242A)
+    val b = teamColor(g.home.color) ?: Color(0xFF24242A)
+    Column(modifier.height(dpx(180)).clip(shape)
+        .background(Brush.horizontalGradient(listOf(a.copy(alpha = .32f), Color(0xFF141417), b.copy(alpha = .32f))))
+        .border(if (focused) 3.dp else 1.dp, if (focused) Color.White else Color(0x22FFFFFF), shape)
+        .onFocusChanged { focused = it.isFocused }.trackFocus().restoreFocus(fkey)
+        .clickable { SportSession.lastTile = fkey; if (g.state == 1) hub.watch(g) else hub.open(g) }.padding(dpx(12)),
+        verticalArrangement = Arrangement.spacedBy(dpx(7))) {
+        Text(raw = true, text = (if (g.state == 1) "● LIVE · " else "") + g.league, color = if (g.state == 1) Color(0xFFFF7771) else Color(0xBFFFFFFF),
+            fontSize = spx(13), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        if (g.solo) Text(raw = true, text = g.title, color = Color.White, fontSize = spx(17), fontWeight = FontWeight.Bold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        else Row(Modifier.fillMaxWidth().weight(1f), horizontalArrangement = Arrangement.spacedBy(dpx(8)), verticalAlignment = Alignment.CenterVertically) {
+            listOf(g.away, g.home).forEach { t ->
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(dpx(4))) {
+                    TeamLogo(t.logo, t.abbr, dpx(48))
+                    Text(raw = true, text = t.short.ifBlank { t.name }, color = Color.White, fontSize = spx(16), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    if (!SportPrefs.hideScores && g.state != 0 && !t.score.isNullOrBlank())
+                        Text(raw = true, text = t.score!!, color = Color.White, fontSize = spx(17), fontWeight = FontWeight.Bold)
+                }
+            }
+        }
+        Text(raw = true, text = if (g.state == 1) statusText(g) else if (g.state == 2) "Final" else dayTime(g.start), color = Color(0xBFFFFFFF),
+            fontSize = spx(13), maxLines = 1, overflow = TextOverflow.Ellipsis)
     }
 }
 

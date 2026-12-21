@@ -35,6 +35,17 @@ assert.match(sports,/if \(!valid\(\)\) return;\s*L.forEach/);
 assert.match(sports,/GUEST \? "" :/);
 assert.match(css,/body\.noScores #page \.spt b/);
 assert.match(css,/body\.noScores #page \.lml-t b/);
+const arena = src.slice(src.indexOf('const sportArtColor'),src.indexOf('// ------------------------------------------------------------------ pinned channels'));
+assert.match(arena,/sport-hero-marks/);
+assert.match(arena,/loading="\$\{eager \? 'eager' : 'lazy'\}"/);
+assert.doesNotMatch(arena,/startPreview\(/);
+assert.match(arena,/!GUEST && !NATIVE && acct.playlist/);
+assert.match(arena,/!sameGameFeed\(list\[0\]\)/);
+assert.match(arena,/request !== gameRequest \|\| epoch !== pageEpoch/);
+assert.match(sports,/liveGames\.slice\(0,5\)/);
+assert.match(sports,/groupHtml\('More live games', liveGames\.slice\(5\)\)/);
+assert.match(sports,/if \(compact\) \{ pick\(\+el.dataset.g\); if \(!HOVER\)/);
+assert.match(sports,/pg.scrollTop > 120/);
 console.log('Cinema Home and Sports regression checks passed');
 
 const providerCode=src.slice(src.indexOf('const HOME_PROVIDERS ='),src.indexOf('async function providerMetadata('));
