@@ -22,8 +22,11 @@ assert.equal((row.html.match(/class="prog"/g)||[]).length,2);
 assert.match(row.html,/tabindex="0"/);
 const home=src.slice(src.indexOf('async function renderHome('),src.indexOf('function lmHeroHtml('));
 assert.match(home,/Promise.all\(\[catalog\('movie'\), catalog\('series'\)\]\)/);
-assert.ok(home.indexOf('${continueRow()}') < home.indexOf("rowHtml('Trending Today'"));
-assert.ok(home.indexOf("rowHtml('Trending Today'") < home.indexOf('id="livenow"'));
+assert.ok(home.indexOf('${continueRow()}') < home.indexOf('${providerTilesHtml()}'));
+assert.ok(home.indexOf('${providerTilesHtml()}') < home.indexOf("rowHtml('Top 10 Movies'"));
+assert.ok(home.indexOf("rowHtml('Top 10 Movies'") < home.indexOf('id="livenow"'));
+assert.match(home,/cardHtml\(m,'movie',\{rank:k\+1\}\)/);
+assert.match(home,/wireProviderTiles\(pg\); wireRows\(pg\)/);
 assert.match(home,/wireRows\(\$\('#genres'\)\.lastElementChild\)/);
 const sports=src.slice(src.indexOf('async function renderSports('),src.indexOf('// Channels in the playlist that carry a game'));
 assert.match(sports,/cinema-sports-top/);
@@ -33,3 +36,26 @@ assert.match(sports,/GUEST \? "" :/);
 assert.match(css,/body\.noScores #page \.spt b/);
 assert.match(css,/body\.noScores #page \.lml-t b/);
 console.log('Cinema Home and Sports regression checks passed');
+
+const providerCode=src.slice(src.indexOf('const HOME_PROVIDERS ='),src.indexOf('async function providerMetadata('));
+const providerCtx={rowHtml:(title,inner)=>({title,inner}),esc:String};
+vm.runInNewContext(providerCode+'\nthis.path=providerPath;this.rows=providerResultRows;this.tiles=providerTilesHtml;',providerCtx);
+assert.equal(providerCtx.path(8,'movie'),'discover/movie?watch_region=US&with_watch_providers=8&with_watch_monetization_types=flatrate&include_adult=false&sort_by=popularity.desc&language=en-US&page=1');
+assert.equal(providerCtx.path(999,'movie'),null);
+assert.equal(providerCtx.path(8,'../../bad'),null);
+assert.equal((providerCtx.tiles().inner.match(/data-provider="/g)||[]).length,9);
+const rows=providerCtx.rows({results:[
+ {id:42,title:'Fixture title',adult:false,poster_path:'/abc.jpg',release_date:'2026-01-01',vote_average:8.2},
+ {id:42,title:'Duplicate'}, {id:9,title:'Adult',adult:true}, {id:'10',title:'Bad id'},
+ {id:43,title:'Unsafe artwork',poster_path:'//other.test/image.jpg'},
+ {id:44,title:'No valid rating',vote_average:99}
+]},'movie');
+assert.deepEqual(Array.from(rows,x=>x.id),[42,43,44]);
+assert.equal(rows[0].poster,'https://image.tmdb.org/t/p/w342/abc.jpg');
+assert.equal(rows[1].poster,'');
+assert.equal(rows[2].rating,'');
+assert.match(src,/clearProviderCatalog\(\); \/\/ Metadata credentials/);
+assert.match(src,/Authorization:'Bearer '\+credential/);
+assert.match(src,/redirect:'error'/);
+assert.doesNotMatch(src,/store\.set\([^\n]*(?:providerCredential|provider-token)/);
+console.log('Provider discovery schema, session isolation and catalog path regression checks passed');

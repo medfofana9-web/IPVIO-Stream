@@ -80,8 +80,20 @@ object TmdbExtra {
     @Volatile private var loaded = false
 
     data class Service(val id: Int, val name: String)
-    val SERVICES = listOf(Service(8, "Netflix"), Service(1899, "Max"), Service(337, "Disney+"), Service(9, "Prime Video"),
-        Service(350, "Apple TV+"), Service(15, "Hulu"))
+    val SERVICES = listOf(Service(8, "Netflix"), Service(1899, "HBO Max"), Service(337, "Disney+"), Service(9, "Prime Video"),
+        Service(350, "Apple TV+"), Service(15, "Hulu"), Service(531, "Paramount+"), Service(386, "Peacock"), Service(43, "STARZ"))
+
+    /** Browse only US subscription availability metadata, never a playback or account entitlement. */
+    suspend fun serviceTitles(service: Service, tv: Boolean): List<Item> {
+        if (!enabled() || service !in SERVICES) return emptyList()
+        val type = if (tv) "tv" else "movie"
+        return list("provider:${service.id}:$type") {
+            withContext(Dispatchers.IO) {
+                val path = "discover/$type?watch_region=US&with_watch_providers=${service.id}&with_watch_monetization_types=flatrate&include_adult=false&sort_by=popularity.desc"
+                toItems(results(http(url(path))).filterNot { it.optBoolean("adult", false) }, tv)
+            }
+        }
+    }
 
     data class Coll(val id: Int, val name: String)
     val COLLECTIONS = listOf(Coll(86311, "The Avengers"), Coll(10, "Star Wars"), Coll(1241, "Harry Potter"), Coll(9485, "Fast & Furious"),

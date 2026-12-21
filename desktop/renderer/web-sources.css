@@ -306,3 +306,38 @@ body.noScores #page .spt b,body.noScores #page .spr b,body.noScores #page .lml-t
   #page[data-tab=sports] .cinema-sports-top .spinfo>div{font-size:13px}
   #page[data-tab=sports] .sports .chips button{padding:8px 10px 12px!important}
 }
+
+/* Cinema Home: provider discovery, quiet service identities and bounded poster geometry. */
+#page[data-tab=home] .lmh.hb .cinema-title-logo{display:block;max-width:min(100%,540px);max-height:clamp(60px,12vh,136px);width:auto;height:auto;object-fit:contain;object-position:left center;margin:0}
+#page .provider-shelf .track{gap:12px;padding-top:8px;padding-bottom:12px;scrollbar-width:none}
+#page .fof-provider-tile{flex:none;position:relative;width:clamp(140px,13vw,196px);height:clamp(72px,7.2vw,102px);border:1px solid #ffffff24;border-radius:14px;background:linear-gradient(150deg,#24252a,#141419 80%);color:var(--service-accent);font:700 clamp(17px,1.55vw,23px)/1.1 Inter,system-ui,sans-serif;letter-spacing:-.035em;cursor:pointer;transition:background .15s,transform .15s;outline-offset:3px;white-space:nowrap}
+#page .fof-provider-tile:hover,#page .fof-provider-tile:focus-visible{border-color:#fff;background:#313139;outline:2px solid #fff;transform:translateY(-2px)}
+#page .provider-page{padding:clamp(28px,4vw,64px);min-height:100%;background:radial-gradient(ellipse at 15% 0%,#ffffff0b,transparent 55%)}
+#page .provider-page header{margin:6px 0 28px}
+#page .provider-page h1{color:var(--service-accent);font-size:clamp(34px,5vw,64px);letter-spacing:-.045em;margin:18px 0 8px}
+#page .provider-page header p,#page .provider-credit,#page .provider-state p{color:#b9b9c1;font-size:14px;line-height:1.5}
+#page .provider-tabs{display:flex;gap:8px;margin:12px 0 20px}
+#page .provider-tabs button,#page .provider-disconnect{color:#fff;background:#ffffff12;border:1px solid #ffffff16;border-radius:10px;padding:10px 18px;font:600 14px Inter,system-ui;cursor:pointer}
+#page .provider-tabs button[aria-pressed=true]{background:#fff;color:#101012}
+#page .provider-state{max-width:530px;border-radius:16px;background:#17171c;padding:24px;line-height:1.5}
+#page .provider-state h2{margin:0 0 6px;font-size:23px}
+#page #provider-connect{display:grid;gap:10px;margin-top:20px}
+#page #provider-connect label{font-size:13px;color:#c7c7ce}
+#page #provider-connect input{min-width:0;width:100%;padding:12px;background:#29292f;color:#fff;border:1px solid #ffffff30;border-radius:8px}
+#page #provider-connect .primary{background:#fff;color:#111!important}
+#page .provider-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(clamp(115px,14vw,190px),1fr));gap:22px 14px;align-items:start}
+#page .provider-poster.card{display:flex;flex-direction:column;gap:5px;text-align:left;width:100%;height:auto;aspect-ratio:auto;background:transparent;border:0;box-shadow:none;color:#fff;padding:0;overflow:visible;transform:none;cursor:pointer}
+#page .provider-poster .provider-art{position:relative;display:grid;place-items:center;width:100%;aspect-ratio:2/3;border-radius:10px;background:#24242c;overflow:hidden;text-align:center;padding:8px;font-size:14px}
+#page .provider-poster .provider-art img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+#page .provider-poster b,#page .provider-poster small{display:block;max-width:100%;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;font-size:14px}
+#page .provider-poster small{color:#b0b0bb;font-size:12px}
+#page .provider-poster:hover,#page .provider-poster:focus-visible{outline:2px solid #fff;outline-offset:4px;border-radius:10px}
+#page .provider-credit,#page .provider-disconnect{margin-top:24px}
+#page .provider-loading{padding:20px;color:#b9b9c1}
+@media(max-width:820px),(hover:none) and (pointer:coarse){
+ #page .fof-provider-tile{width:142px;height:76px}
+ #page .provider-page{padding:24px 16px 80px}
+ #page .provider-grid{grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:16px 10px}
+ #page .provider-state{padding:18px}
+ #page[data-tab=home] .lmh.hb .cinema-title-logo{max-height:94px;max-width:75%}
+}

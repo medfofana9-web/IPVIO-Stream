@@ -48,7 +48,10 @@ open class BlockLayout(private val prefName: String, val blocks: List<LayoutBloc
     private fun normalize(l: List<String>): List<String> {
         val out = ArrayList<String>()
         for (id in l) if (id != fixedId && block(id) != null && id !in out) out.add(id)
-        for (b in blocks) if (b.id != fixedId && b.id !in out) out.add(b.id)
+        for (b in blocks) if (b.id != fixedId && b.id !in out) {
+            if (b.id == "providers" && "resume" in out) out.add(out.indexOf("resume") + 1, b.id)
+            else out.add(b.id)
+        }
         if (fixedId != null) out.add(0, fixedId)
         return out
     }
@@ -83,6 +86,7 @@ open class BlockLayout(private val prefName: String, val blocks: List<LayoutBloc
 private val HOME_BLOCKS = listOf(
     LayoutBlock("hero", "Große Slideshow", "Großes Bild oben mit aktuellen Filmen und Serien", fixed = true),
     LayoutBlock("resume", "Weiterschauen", "Dort weitermachen, wo du aufgehört hast"),
+    LayoutBlock("providers", "Streaming services", "Browse movie and series availability metadata by service"),
     LayoutBlock("trend", "Top 10 heute", "Die beliebtesten Titel des Tages"),
     LayoutBlock("sportlive", "Live sports", "Games on now: one click plays the right channel"),
     LayoutBlock("newep", "New Episodes This Week", "Shows you watch that got new episodes"),
@@ -113,14 +117,14 @@ object FofHome {
         if (p.getBoolean("home_v6", false)) return
         HomeLayout.init(c)
         // Only migrate an untouched stock layout; retain custom row ordering and visibility.
-        val v5 = listOf("hero", "resume", "sportlive", "newep", "wl", "trend") + HOME_BLOCKS.drop(6).map { it.id }
+        val v5 = listOf("hero", "resume", "sportlive", "newep", "wl", "trend") + HOME_BLOCKS.filterNot { it.id == "providers" }.drop(6).map { it.id }
         val hiddenV5 = setOf("favch", "hist", "tiles", "chnow", "topm", "tops", "newm", "news")
-        if (HomeLayout.order == v5 && HomeLayout.hidden == hiddenV5) HomeLayout.reset(c)
+        if (HomeLayout.order.filterNot { it == "providers" } == v5 && HomeLayout.hidden == hiddenV5) HomeLayout.reset(c)
         p.edit().putBoolean("home_v6", true).apply()
         if (p.getBoolean("home_v5", false)) return
-        val prior = listOf("hero", "resume", "trend", "wl", "newep", "sportlive") + HOME_BLOCKS.drop(6).map { it.id }
+        val prior = listOf("hero", "resume", "trend", "wl", "newep", "sportlive") + HOME_BLOCKS.filterNot { it.id == "providers" }.drop(6).map { it.id }
         val hiddenBefore = setOf("sportlive", "favch", "hist", "tiles", "chnow", "topm", "tops", "newm", "news")
-        if (HomeLayout.order == prior && HomeLayout.hidden == hiddenBefore) HomeLayout.reset(c)
+        if (HomeLayout.order.filterNot { it == "providers" } == prior && HomeLayout.hidden == hiddenBefore) HomeLayout.reset(c)
         p.edit().putBoolean("home_v5", true).apply()
         p.edit().putBoolean("home_v1", true).putBoolean("home_v2", true).putBoolean("home_v3", true).putBoolean("home_v4", true).apply()
     }
