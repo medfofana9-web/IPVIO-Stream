@@ -143,6 +143,17 @@ async function run(browser, spec) {
     assert(await page.locator('.score-toggle').getAttribute('aria-pressed')==='true');
     assert.equal(await page.locator('.cinema-live .spt b:visible').count(),0,'live result scores hidden');
     assert.equal(await page.locator('.sppanel .spr b:visible').count(),0,'spotlight scores hidden');
+    assert.equal(await page.locator('.sport-hero .sport-hero-marks .sport-mark').count(),2,'real team mark slots');
+    assert.equal(await page.locator('.sport-hero video').count(),0,'no speculative sports decoder');
+    assert(await page.locator('.sport-hero').isVisible(),'featured game visible');
+    await page.locator('.cinema-live .sport-compact').nth(1).click();
+    assert((await page.locator('.sport-hero h2').innerText()).includes('Fixture Team 10'),'rail selection updates spotlight');
+    assert.equal(await page.locator('.cinema-live .sport-compact').nth(1).getAttribute('aria-pressed'),'true');
+    assert.equal(await page.locator('.sport-hero video').count(),0,'selection never starts a stream');
+    assert.equal(await page.locator('.cinema-sports-bottom .sport-match-card .sport-mark').count(),2);
+    const sportBounds = await page.locator('.sport-hero').evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth}));
+    assert(sportBounds.scroll <= sportBounds.width + 2,'sport spotlight fits its viewport');
+
     if(spec.guest) assert.equal(await page.locator('.pinadd').count(),0,'guest pinned IPTV access excluded');
     await page.screenshot({path:path.join(shots,spec.name+'-sports.png')});
     await page.locator('.score-toggle').click();
