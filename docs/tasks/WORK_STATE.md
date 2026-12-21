@@ -1,5 +1,13 @@
 # Work state
 
+## 21 Dec 2026 – daily auto-report run
+- #326 (1.3.422, Fire TV, 12.7 s "freeze" around `onRestart` after standby, main mostly waiting): `FreezeLogic.hidden` now
+  also counts a stall that began before `onStart`; `MessageQueue.next` on top counts as idle (`FreezeLogicTest`).
+  Medium-high; stays open until newer reports.
+- Closed: #333 (buffering line during the stall of #334), #334 and #325 (provider side), #324 → #152, #335 → #49,
+  #327-#329 → #196. Open with cause: #323 (sports pick 3.5 s, low-medium, waiting for 1.3.427+).
+- Branch auto-fix-reports (auto-fix holds old unreleased work). Ran: tools/check_compose_state.py; CI pr-quality passed.
+
 ## 20 Dec 2026 – daily auto-report run
 - #320 (1.3.422, onn 4K Plus, Lite on): Live TV tab drew 58 fps with no key, 19 % main thread; samples in
   `LiveNow.kt` (graphicsLayer lambda). Cause: `LiveBadge`'s endless pulse (also ticked with animations off). Now only
