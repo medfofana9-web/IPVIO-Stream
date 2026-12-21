@@ -48,7 +48,7 @@ assert.match(sports,/if \(compact\) \{ pick\(\+el.dataset.g\); if \(!HOVER\)/);
 assert.match(sports,/pg.scrollTop > 120/);
 console.log('Cinema Home and Sports regression checks passed');
 
-const providerCode=src.slice(src.indexOf('const HOME_PROVIDERS ='),src.indexOf('async function providerMetadata('));
+const providerCode=src.slice(src.indexOf('const HOME_PROVIDERS ='),src.indexOf('async function sharedProviderRequest('));
 const providerCtx={rowHtml:(title,inner)=>({title,inner}),esc:String};
 vm.runInNewContext(providerCode+'\nthis.path=providerPath;this.rows=providerResultRows;this.tiles=providerTilesHtml;',providerCtx);
 assert.equal(providerCtx.path(8,'movie'),'discover/movie?watch_region=US&with_watch_providers=8&with_watch_monetization_types=flatrate&include_adult=false&sort_by=popularity.desc&language=en-US&page=1');
@@ -103,3 +103,5 @@ vm.runInNewContext(providerCode+'\n'+resultCode+'\nproviderCredential="fixture";
   assert.equal((await resultCtx.load(8,'movie','fixture','popular',0)).length,0);
   console.log('Provider trend intersection, cache and stale-session checks passed');
 })().catch(e=>{console.error(e);process.exitCode=1;});
+// The existing CI test entrypoint also runs the broker's real request/authorization regression.
+require('./provider-broker.test.js');

@@ -1121,15 +1121,37 @@ function providerResultRows(data, kind) {
     rating:Number.isFinite(m.vote_average) && m.vote_average > 0 && m.vote_average <= 10 ? m.vote_average.toFixed(1) : ''
   })).filter(m => m.name).slice(0,20);
 }
+async function sharedProviderRequest(path, signal) {
+  // Metadata only: use the existing owner or guest session, never account secrets or playback settings.
+  const profile=acct.profile?.id,guest=GUEST,epoch=sessionEpoch;
+  if(!profile)throw Error('no active profile');
+  const auth=guest?ANON:await token();
+  if(signal?.aborted||acct.profile?.id!==profile||GUEST!==guest||sessionEpoch!==epoch)throw Error('session changed');
+  const response=await fetch(SB+'/functions/v1/fof-provider-metadata',{
+    method:'POST',headers:{apikey:ANON,Authorization:'Bearer '+auth,'Content-Type':'application/json'},
+    body:JSON.stringify(guest?{path,guestToken:guest.token}:{path,profileId:profile}),
+    credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal
+  });
+  if(!response.ok)throw Error('household catalog unavailable');
+  const data=await response.json();
+  if(signal?.aborted||acct.profile?.id!==profile||GUEST!==guest||sessionEpoch!==epoch)throw Error('session changed');
+  return data;
+}
 async function providerMetadata(path, credential) {
   // Fixed metadata host, no cookies, redirects, account config, URL credentials or persistent token.
   if (!credential || credential !== providerCredential) throw new Error('not connected');
   const controller = new AbortController(); providerController.add(controller);
   const timer = setTimeout(()=>controller.abort(),10000);
   try {
-    const response = await fetch('https://api.themoviedb.org/3/'+path,{headers:{Authorization:'Bearer '+credential},credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
-    if (!response.ok) throw new Error('metadata request failed');
-    const result = await response.json();
+    let result;
+    if(credential?.shared===true){
+      if(credential.profile!==acct.profile?.id)throw Error('session changed');
+      result=await sharedProviderRequest(path,controller.signal);
+    }else{
+      const response = await fetch('https://api.themoviedb.org/3/'+path,{headers:{Authorization:'Bearer '+credential},credentials:'omit',cache:'no-store',redirect:'error',referrerPolicy:'no-referrer',signal:controller.signal});
+      if (!response.ok) throw new Error('metadata request failed');
+      result = await response.json();
+    }
     if (credential !== providerCredential) throw new Error('session changed');
     return result;
   } finally { clearTimeout(timer); providerController.delete(controller); }
@@ -1182,7 +1204,7 @@ async function renderProvider(pg, args) {
   pg.querySelectorAll('[data-collection]').forEach(b=>b.onclick=()=>goCollection(b.dataset.collection,b));
   const box=$('#provider-results',pg);
   const setup=message=>{
-    box.innerHTML=`<div class="provider-state"><h2>${message?'Catalog unavailable':'Connect catalog metadata'}</h2><p>${esc(message||'Use your own TMDB API read access token to explore provider collections. It is used only this session and never saved or shared with other profiles.')}</p><form id="provider-connect"><label for="provider-token">TMDB API read access token</label><input id="provider-token" type="password" autocomplete="off" spellcheck="false" required maxlength="4096"><button class="btn primary" type="submit">Connect for this session</button></form></div>`;
+    box.innerHTML=`<div class="provider-state"><h2>${message?'Catalog unavailable':'Connect catalog metadata'}</h2><p>${esc(message||'Household catalog is not available. You can use your own TMDB API read access token for this session; it is never saved or shared with other profiles.')}</p><form id="provider-connect"><label for="provider-token">TMDB API read access token</label><input id="provider-token" type="password" autocomplete="off" spellcheck="false" required maxlength="4096"><button class="btn primary" type="submit">Connect for this session</button></form></div>`;
     $('#provider-connect',box).onsubmit=e=>{
       e.preventDefault();if(!valid())return;
       const input=$('#provider-token',box), credential=input.value.trim();input.value='';
@@ -1191,10 +1213,24 @@ async function renderProvider(pg, args) {
       go('provider',{service:service.id,kind,collection:chosen?.id});
     };
   };
+  if(!providerCredential){
+    box.innerHTML='<p class="provider-loading" role="status">Connecting to household catalog…</p>';
+    const controller=new AbortController();providerController.add(controller);
+    const timer=setTimeout(()=>controller.abort(),10000);
+    try {
+      const status=await sharedProviderRequest('status',controller.signal);
+      if(!valid())return;
+      if(status?.connected===true&&!providerCredential)providerCredential={shared:true,profile};
+    }catch{/* Existing personal session connection is still available. */}
+    finally{clearTimeout(timer);providerController.delete(controller);}
+    if(!valid())return;
+  }
   const credential=providerCredential;
   if(!credential){setup();return;}
   const active=()=>valid()&&providerCredential===credential;
-  const footer='<p id="provider-status" role="status"></p><button class="provider-disconnect" id="provider-disconnect">Disconnect catalog metadata</button>';
+  const footer='<p id="provider-status" role="status"></p>'+(credential.shared===true
+    ?'<p class="provider-credit">Connected to household catalog.</p>'
+    :'<button class="provider-disconnect" id="provider-disconnect">Disconnect catalog metadata</button>');
   let opening=false;
   const wireCards=root=>root.querySelectorAll('[data-type^="provider-title:"]').forEach(b=>b.onclick=async()=>{
     if(opening||!active())return;opening=true;b.setAttribute('aria-busy','true');
@@ -1209,7 +1245,7 @@ async function renderProvider(pg, args) {
     }catch{if(active())status.textContent='Unable to look up this title. Try again.';}
     finally{opening=false;b.removeAttribute('aria-busy');}
   });
-  const wireDisconnect=()=>$('#provider-disconnect',box).onclick=()=>{clearProviderCatalog();go('provider',{service:service.id,kind,collection:chosen?.id});};
+  const wireDisconnect=()=>{const b=$('#provider-disconnect',box);if(b)b.onclick=()=>{clearProviderCatalog();go('provider',{service:service.id,kind,collection:chosen?.id});};};
   if(chosen){
     box.innerHTML=`<h2 class="provider-browse-title">${esc(chosen.id==='popular'?'Browse catalog':chosen.title)}</h2><div class="provider-grid"></div><p class="provider-loading" role="status">Loading catalog…</p><button class="btn" id="provider-more" hidden>Load more</button>${footer}`;
     const grid=$('.provider-grid',box),loadBtn=$('#provider-more',box),notice=$('.provider-loading',box),seen=new Set();
