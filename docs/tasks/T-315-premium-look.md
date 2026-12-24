@@ -78,3 +78,8 @@ Sports: open a live game; switch the look back to Classic.
 - Not done in this step (each changes the layout more and gets its own step): picture running under the top bar, moving
   sheen, drifting hero picture. The last two would draw every frame while idle (`idle-draw` reports), so they stay out.
 - Checks: `tools/check_compose_state.py` passed locally. Compile, unit tests, playback and speed tests run in CI.
+
+### Phase C + D (title page, Sports)
+- `DetailScreen.kt` `EpisodeCard`, `SportShowcase.kt` `GameTileCard`, `SportHub.kt` `CinemaSportsGridCard`: premium focus
+  (scale, `premiumShadow`, `premiumSheen`, edge, zIndex). Title page buttons already use `WebPill` (full pills from step 1).
+  Only the look changes; matching, starting and D-pad moves are untouched.

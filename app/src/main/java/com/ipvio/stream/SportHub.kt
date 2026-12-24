@@ -1,5 +1,9 @@
 package com.ipvio.stream
 
+import com.ipvio.stream.Premium.premiumShadow
+import com.ipvio.stream.Premium.premiumSheen
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.layout.Box
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.draw.clipToBounds
@@ -668,9 +672,13 @@ private fun CinemaSportsGridCard(g: SportData.Game, hub: HubCtx, modifier: Modif
     var focused by remember { mutableStateOf(false) }
     val a = teamColor(g.away.color) ?: Color(0xFF24242A)
     val b = teamColor(g.home.color) ?: Color(0xFF24242A)
-    Column(modifier.height(dpx(180)).clip(shape)
+    // Premium (T-315): the focused card grows above its neighbours with a soft shadow, a still sheen and a thin edge
+    val pf = Premium.on && focused
+    val sc by androidx.compose.animation.core.animateFloatAsState(if (pf) Premium.cardScale() else 1f, FocusMotion, label = "sportgrid")
+    Column(modifier.then(if (pf) Modifier.zIndex(1f) else Modifier).height(dpx(180)).premiumShadow(pf, dpx(12))
+        .graphicsLayer { scaleX = sc; scaleY = sc }.clip(shape).premiumSheen(pf)
         .background(Brush.horizontalGradient(listOf(a.copy(alpha = .32f), Color(0xFF141417), b.copy(alpha = .32f))))
-        .border(if (focused) 3.dp else 1.dp, if (focused) Color.White else Color(0x22FFFFFF), shape)
+        .border(if (focused && !Premium.on) 3.dp else 1.dp, if (focused) (if (Premium.on) Premium.edge else Color.White) else Color(0x22FFFFFF), shape)
         .onFocusChanged { focused = it.isFocused }.trackFocus().restoreFocus(fkey)
         .clickable { SportSession.lastTile = fkey; if (g.state == 1) hub.watch(g) else hub.open(g) }.padding(dpx(12)),
         verticalArrangement = Arrangement.spacedBy(dpx(7))) {

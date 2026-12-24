@@ -5,6 +5,10 @@
   series. Before, OK only added a section below the row, out of view on the TV, so nothing seemed to happen (Med, 24 Dec).
   The tile shows "Loading…" while the list loads; without a TMDB key or with no titles, a line under the row says why.
 
+## Unreleased – Premium look, step 2 (T-315)
+- With "Premium look" on, the title page's episode cards and the Sports game cards (tiles and the grid) get the same focus
+  as Home: the card grows above its neighbours with a soft shadow, a still sheen and a thin edge. Nothing changes with it off.
+
 ## Unreleased – Premium look, step 1 (T-315)
 - New switch Settings → Appearance → Customize home → "Premium look" (off by default; also on the phone settings page). With it on: the selected
   card on Home grows about 10 % above its neighbours with a soft shadow, a still sheen and a thin light edge instead of the

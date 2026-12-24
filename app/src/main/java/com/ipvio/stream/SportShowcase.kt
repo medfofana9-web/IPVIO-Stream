@@ -1,5 +1,8 @@
 package com.ipvio.stream
 
+import com.ipvio.stream.Premium.premiumShadow
+import com.ipvio.stream.Premium.premiumSheen
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.foundation.background
@@ -87,7 +90,8 @@ internal fun GameTileCard(g: SportData.Game, modifier: Modifier = Modifier, plac
     // on its copy in another row (the page jumped between rows)
     val fkey = "$place:game:" + g.key
     var f by remember { mutableStateOf(false) }
-    val sc by animateFloatAsState(if (f) focusScale(1.055f) else 1f, FocusMotion, label = "gametile")
+    val sc by animateFloatAsState(if (f) (if (Premium.on) Premium.cardScale() else focusScale(1.055f)) else 1f, FocusMotion, label = "gametile")
+    val pf = Premium.on && f
     val shape = RoundedCornerShape(dpx(18))
     val live = g.state == 1
     // Wider cinematic matchup tile: bigger logos, scoreboard and readable league context.
@@ -95,13 +99,15 @@ internal fun GameTileCard(g: SportData.Game, modifier: Modifier = Modifier, plac
     Column(modifier.width(w), verticalArrangement = Arrangement.spacedBy(dpx(10))) {
         Box(
             // Flat card (no gradients): cleaner, and cheaper to draw on a TV
-            Modifier.size(w, h).graphicsLayer { scaleX = sc; scaleY = sc }.clip(shape)
+            // Premium (T-315): soft shadow, still sheen and a thin edge on the focused tile, drawn above its neighbours
+            Modifier.then(if (pf) Modifier.zIndex(1f) else Modifier).size(w, h).premiumShadow(pf, dpx(18)).graphicsLayer { scaleX = sc; scaleY = sc }.clip(shape).premiumSheen(pf)
                 // Light mode (budget boxes): one flat color under the team colors, no sheen, border only on focus
                 .then(if (Lite.on) Modifier.background(if (f) Color(0xFF2A2A2A) else Color(0xFF1A1A1A)) else Modifier.background(FofGlass.body(1, f)))
                 // Team colors: away on the left, home on the right, fading into the card (one gradient, cheap to draw)
                 .then(teamTint(g)?.let { Modifier.background(it) } ?: Modifier)
                 .then(if (Lite.on) Modifier else Modifier.background(FofGlass.sheen(1, f)))
-                .then(if (Lite.on) { if (f) Modifier.border(3.dp, Color.White, shape) else Modifier } else Modifier.border(if (f) 2.dp else 1.dp, if (f) FofGlass.rim() else FofGlass.edge(false), shape))
+                .then(if (pf) Modifier.border(Premium.edgeWidth, Premium.edge, shape)
+                    else if (Lite.on) { if (f) Modifier.border(3.dp, Color.White, shape) else Modifier } else Modifier.border(if (f) 2.dp else 1.dp, if (f) FofGlass.rim() else FofGlass.edge(false), shape))
                 .onFocusChanged { f = it.isFocused }
                 .trackFocus()
                 .restoreFocus(fkey)

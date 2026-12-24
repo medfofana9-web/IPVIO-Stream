@@ -1,5 +1,8 @@
 package com.ipvio.stream
 
+import com.ipvio.stream.Premium.premiumShadow
+import com.ipvio.stream.Premium.premiumSheen
+import androidx.compose.ui.zIndex
 import androidx.compose.ui.graphics.lerp
 import android.content.Context
 import android.content.Intent
@@ -1083,10 +1086,13 @@ private fun EpisodeCard(ep: Episode, em: EpMeta?, prog: ResumeLogic.EpPos?, w: a
     var f by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(dpx(10))
     // Same soft spring as every other focus lift on the TV; the white ring stays for clear remote focus
-    val lift by androidx.compose.animation.core.animateFloatAsState(if (f) focusScale(1.05f) else 1f, FocusMotion, label = "epcard")
+    val lift by androidx.compose.animation.core.animateFloatAsState(if (f) (if (Premium.on) Premium.cardScale() else focusScale(1.05f)) else 1f, FocusMotion, label = "epcard")
+    // Premium (T-315): above the neighbours with a soft shadow, a still sheen and a thin edge instead of the white ring
+    val pf = Premium.on && f
     Box(
-        modifier.size(w, h).graphicsLayer { scaleX = lift; scaleY = lift }.clip(shape).background(Color(0xFF17171B))
-            .border(if (f) 3.dp else 1.dp, if (f) Color.White else Color(0x1AFFFFFF), shape)
+        modifier.then(if (pf) Modifier.zIndex(1f) else Modifier).size(w, h).premiumShadow(pf, dpx(10))
+            .graphicsLayer { scaleX = lift; scaleY = lift }.clip(shape).premiumSheen(pf).background(Color(0xFF17171B))
+            .border(if (f && !Premium.on) 3.dp else 1.dp, if (f) (if (Premium.on) Premium.edge else Color.White) else Color(0x1AFFFFFF), shape)
             .onFocusChanged { f = it.isFocused; if (it.isFocused) onFocus() }
             .favKeys(onToggleSeen)
             .clickable(onClick = onClick)
