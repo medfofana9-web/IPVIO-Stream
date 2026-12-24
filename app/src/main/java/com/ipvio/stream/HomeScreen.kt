@@ -986,14 +986,32 @@ object PillMemory {
 }
 
 /** Service selection is metadata-only: no source is contacted until a title is explicitly opened. */
+/**
+ * Streaming services row: OK on a service opens its page (popular movies and series in one list) at once, like every other
+ * "Show all". Before 1.3.432 OK only opened a section below the row, out of view on the TV, so the service seemed not to
+ * open (Med, 24 Dec 2026). While the list loads the tile says so; with no TMDB key or no titles, a line under the row says why.
+ */
 @Composable
 private fun ProviderHubsRow(cardW: Int, onOpen: (Item) -> Unit, onBrowse: (BrowseReq) -> Unit) {
-    var selected by remember(Profiles.active) { mutableStateOf<TmdbExtra.Service?>(null) }
-    var tv by remember(Profiles.active) { mutableStateOf(false) }
-    val active = selected
+    val scope = rememberCoroutineScope()
+    var loading by remember { mutableStateOf<Int?>(null) }
+    var note by remember(Profiles.active) { mutableStateOf<String?>(null) }
     val order = listOf(8, 9, 350, 337, 1899, 15, 531, 386, 43)
     val services = remember { order.mapNotNull { id -> TmdbExtra.SERVICES.find { it.id == id } } }
     val colorMap = remember { mapOf(8 to Color(0xFFE85D67), 9 to Color(0xFF64C9E9), 350 to Color(0xFFE4E2EB), 337 to Color(0xFF87A8FA), 1899 to Color(0xFFB8A5F5), 15 to Color(0xFF79DCA5), 531 to Color(0xFF8FAEFB), 386 to Color(0xFFF0CF82), 43 to Color(0xFFD8E4EF)) }
+    fun open(service: TmdbExtra.Service) {
+        if (loading != null) return
+        if (!TmdbExtra.enabled()) { note = "Connect your TMDB metadata key in Settings to browse this catalog."; return }
+        note = null; loading = service.id
+        scope.launch {
+            val movies = runCatching { TmdbExtra.serviceTitles(service, false) }.getOrDefault(emptyList())
+            val series = runCatching { TmdbExtra.serviceTitles(service, true) }.getOrDefault(emptyList())
+            loading = null
+            val all = ProviderHubLogic.interleave(movies, series)
+            if (all.isEmpty()) note = "No titles from " + service.name + " right now. Try again later or pick another service."
+            else onBrowse(BrowseReq(service.name, all, SORT_PLAYLIST))
+        }
+    }
     Column {
         Text(raw = true, text = "Streaming services", color = Tok.TextHi, fontSize = spx(25), fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(start = RowPadX, top = dpx(16), bottom = dpx(10)))
@@ -1003,44 +1021,26 @@ private fun ProviderHubsRow(cardW: Int, onOpen: (Item) -> Unit, onBrowse: (Brows
                 val shape = RoundedCornerShape(dpx(14))
                 val bg = if (focused) Color(0xFF303038) else Color(0xFF1D1D23)
                 Box(Modifier.size(dpx(186), dpx(96)).clip(shape).background(bg)
-                    .border(if (focused) 2.dp else 1.dp, if (focused) Color.White else if (active == service) Color(0xFF9C9CA7) else Color(0x30FFFFFF), shape)
+                    .border(if (focused) 2.dp else 1.dp, if (focused) Color.White else Color(0x30FFFFFF), shape)
                     .onFocusChanged { focused = it.isFocused }.restoreFocus("provider" + service.id)
-                    .clickable { if (selected == service) selected = null else { selected = service; tv = false } },
+                    .clickable { open(service) },
                     contentAlignment = Alignment.Center) {
-                    Text(raw = true, text = service.name, color = colorMap[service.id] ?: Color.White, fontSize = spx(21),
+                    Text(raw = true, text = if (loading == service.id) "Loading…" else service.name, color = colorMap[service.id] ?: Color.White, fontSize = spx(21),
                         fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
         }
-        if (active != null) {
-            val connected = TmdbExtra.enabled()
-            Row(Modifier.padding(start = RowPadX, top = dpx(14), bottom = dpx(6)), horizontalArrangement = Arrangement.spacedBy(dpx(12)), verticalAlignment = Alignment.CenterVertically) {
-                Text(raw = true, text = active.name, color = Tok.TextHi, fontSize = spx(25), fontWeight = FontWeight.Bold)
-                if (connected) {
-                    PillButton("Movies", light = !tv) { tv = false }
-                    PillButton("Series", light = tv) { tv = true }
-                }
-            }
-            Text(raw = true, text = if (connected) "US subscription catalog · TMDB / JustWatch · availability varies"
-                else "Connect your TMDB metadata key in Settings to browse this catalog.", color = Muted, fontSize = spx(15),
-                modifier = Modifier.padding(start = RowPadX, bottom = dpx(8)))
-            if (connected) {
-                val cacheKey = "provider:${active.id}:" + if (tv) "tv" else "movie"
-                // Recreate the state on service/category change so a stale row can't appear under the wrong service.
-                key(cacheKey) {
-                    val loaded by produceState<List<Item>?>(TmdbExtra.cached(cacheKey).ifEmpty { null }, cacheKey) {
-                        value = runCatching { TmdbExtra.serviceTitles(active, tv) }.getOrDefault(emptyList())
-                    }
-                    val titles = loaded
-                    if (titles == null) Text(raw = true, text = "Loading catalog…", color = Muted, fontSize = spx(16), modifier = Modifier.padding(start = RowPadX, bottom = dpx(16)))
-                    else if (titles.isEmpty()) Text(raw = true, text = "No titles available. Try another service or type.", color = Muted, fontSize = spx(16), modifier = Modifier.padding(start = RowPadX, bottom = dpx(16)))
-                    else {
-                        val title = active.name + if (tv) " · Series" else " · Movies"
-                        ItemsRow(title, titles, cardW, onOpen) { onBrowse(BrowseReq(title, titles, SORT_PLAYLIST)) }
-                    }
-                }
-            }
-        }
+        note?.let { Text(raw = true, text = it, color = Muted, fontSize = spx(16), modifier = Modifier.padding(start = RowPadX, top = dpx(6), bottom = dpx(8))) }
+    }
+}
+
+/** Pure list logic of the streaming services row (tested in ProviderHubLogicTest). */
+internal object ProviderHubLogic {
+    /** Movies and series in turn (m1, s1, m2, s2 …), the rest of the longer list at the end, no title twice. */
+    fun <T> interleave(a: List<T>, b: List<T>): List<T> {
+        val out = LinkedHashSet<T>()
+        for (i in 0 until maxOf(a.size, b.size)) { a.getOrNull(i)?.let { out.add(it) }; b.getOrNull(i)?.let { out.add(it) } }
+        return out.toList()
     }
 }
 

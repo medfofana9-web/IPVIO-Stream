@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased – Streaming services open again
+- Home → Streaming services: OK on Netflix, Prime Video, Disney+ … now opens the service's page with its popular movies and
+  series. Before, OK only added a section below the row, out of view on the TV, so nothing seemed to happen (Med, 24 Dec).
+  The tile shows "Loading…" while the list loads; without a TMDB key or with no titles, a line under the row says why.
+
 ## Unreleased – Premium look, step 1 (T-315)
 - New switch Settings → Appearance → Customize home → "Premium look" (off by default; also on the phone settings page). With it on: the selected
   card on Home grows about 10 % above its neighbours with a soft shadow, a still sheen and a thin light edge instead of the
