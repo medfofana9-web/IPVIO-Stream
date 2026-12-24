@@ -87,3 +87,7 @@ Sports: open a live game; switch the look back to Classic.
 ### Phase F (website, Mac, iPhone)
 - `desktop/renderer/look.css` `body.premium` rules, switch in the profile menu (`app.js` `profileMenu`, stored as
   `premiumLook` in the renderer's local store). Desktop regression scripts (`node --test desktop/test/*.test.js`) passed.
+
+### Phase E (player plate)
+- `PlayerScreen.kt`: the VOD controls column gets a rounded plate when `Premium.on && !cur.live` (modifier only). No playback
+  behaviour changed, so no new scenario; `playback-test.yml` runs on the branch before main (test builds have the look on).

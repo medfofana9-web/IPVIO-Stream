@@ -2879,9 +2879,13 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
 
                 val setLabel: (String) -> Unit = { ctrlLabel = it }
 
+                // Premium (T-315): movie and episode controls on one plate (flat translucent fill and a thin edge, no blur)
+                val plate = Premium.on && !cur.live
                 Column(
                     Modifier.align(Alignment.BottomCenter).fillMaxWidth()
                         .padding(start = PT.MarginX, end = PT.MarginX, bottom = PT.MarginY)
+                        .then(if (plate) Modifier.clip(RoundedCornerShape(28.dp)).background(Color(0xB8141418))
+                            .border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(28.dp)).padding(horizontal = 32.dp, vertical = 24.dp) else Modifier)
                 ) {
                     if (cur.live) {
                         if (playingGame == null)
