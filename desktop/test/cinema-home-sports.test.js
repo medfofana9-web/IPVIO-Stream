@@ -44,7 +44,12 @@ assert.match(arena,/!sameGameFeed\(list\[0\]\)/);
 assert.match(arena,/request !== gameRequest \|\| epoch !== pageEpoch/);
 assert.match(sports,/liveGames\.slice\(0,5\)/);
 assert.match(sports,/groupHtml\('More live games', liveGames\.slice\(5\)\)/);
-assert.match(sports,/if \(compact\) \{ pick\(\+el.dataset.g\); if \(!HOVER\)/);
+// Both the native TV and shared renderer separate focus/preview from click/OK.
+assert.match(sports,/if \(compact\) pick\(\+el.dataset.g\);\s*stopPreview\(\); quickGame\(game\);/);
+assert.match(sports,/if \(compact\) el.onfocus = \(\) => \{ if \(valid\(\)\) pick\(\+el.dataset.g\); \};/);
+const tv = fs.readFileSync(__dirname + '/../../app/src/main/java/com/ipvio/stream/SportHub.kt', 'utf8');
+assert.match(tv,/CinemaSportsCompact\(g, g.key == feature.key,\s*onSelect = \{ featuredKey = g.key \},\s*onActivate = \{\s*featuredKey = g.key\s*if \(g.state == 1\) hub.watch\(g\) else hub.open\(g\)/);
+assert.match(tv,/if \(it.isFocused\) onSelect\(\) \}\s*\.clickable\(onClick = onActivate\)/);
 assert.match(sports,/pg.scrollTop > 120/);
 console.log('Cinema Home and Sports regression checks passed');
 
