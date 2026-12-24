@@ -83,3 +83,7 @@ Sports: open a live game; switch the look back to Classic.
 - `DetailScreen.kt` `EpisodeCard`, `SportShowcase.kt` `GameTileCard`, `SportHub.kt` `CinemaSportsGridCard`: premium focus
   (scale, `premiumShadow`, `premiumSheen`, edge, zIndex). Title page buttons already use `WebPill` (full pills from step 1).
   Only the look changes; matching, starting and D-pad moves are untouched.
+
+### Phase F (website, Mac, iPhone)
+- `desktop/renderer/look.css` `body.premium` rules, switch in the profile menu (`app.js` `profileMenu`, stored as
+  `premiumLook` in the renderer's local store). Desktop regression scripts (`node --test desktop/test/*.test.js`) passed.

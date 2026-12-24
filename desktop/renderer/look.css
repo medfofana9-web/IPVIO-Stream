@@ -246,3 +246,26 @@ html body { background: #000 !important; transition: none !important; }
 @media (prefers-reduced-motion: reduce) {
   .lmh-bg, .lmh-in.in, .lmc .pv, .card.wide, .card.lmlive, .sk::before { transition: none !important; animation: none !important; }
 }
+
+/* ---------- Premium look (T-315, same switch name as the TV app: profile menu → "Premium look").
+   The focused or hovered card grows above its neighbours with a soft shadow, a still sheen and a thin light edge instead of
+   the white outline; the menu tabs sit in one pill, the current tab white; hero buttons are full pills. No backdrop blur. */
+body.premium .lmc .pv, body.premium .card.wide, body.premium .card.lmlive { transition: transform .22s cubic-bezier(.2,.8,.2,1), box-shadow .22s; }
+body.premium .lmc:hover .pv, body.premium .lmc:focus-visible .pv,
+body.premium .card.wide:hover, body.premium .card.wide:focus-visible,
+body.premium .card.lmlive:hover, body.premium .card.lmlive:focus-visible {
+  transform: scale(1.1); outline: 1px solid rgba(255,255,255,.24); outline-offset: 0; z-index: 3;
+  box-shadow: 0 26px 48px rgba(0,0,0,.72), 0 8px 18px rgba(0,0,0,.45); }
+body.premium .lmc .pv::after, body.premium .card.wide::after { content: ""; position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0;
+  background: linear-gradient(135deg, rgba(255,255,255,.28) 0%, rgba(255,255,255,.08) 22%, rgba(255,255,255,0) 42%); transition: opacity .22s; }
+body.premium .lmc:hover .pv::after, body.premium .lmc:focus-visible .pv::after, body.premium .card.wide:hover::after, body.premium .card.wide:focus-visible::after { opacity: 1; }
+body.premium .btn { border-radius: 999px; }
+@media (min-width: 821px) and (hover: hover) and (pointer: fine) {
+  body.premium .shell .rail .tabs { flex: 0 1 auto !important; padding: 4px !important; border-radius: 999px !important; background: #1c1c20 !important; box-shadow: inset 0 0 0 1px rgba(255,255,255,.12) !important; }
+  body.premium .shell .rail .tabs a { border-radius: 999px !important; padding: 0 16px !important; }
+  body.premium .shell .rail .tabs a.on { color: #0b0b0d !important; background: #fff !important; }
+  body.premium .shell .rail .tabs a[data-k=search] { margin-left: 8px !important; }
+}
+@media (prefers-reduced-motion: reduce) {
+  body.premium .lmc .pv, body.premium .card.wide, body.premium .card.lmlive { transition: none; }
+}

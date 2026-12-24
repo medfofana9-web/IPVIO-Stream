@@ -587,6 +587,8 @@ const GUEST_HIDE = ['live', 'mylist', 'library', 'downloads'];
 function renderShell(tab) {
   clearProviderCatalog(); // Metadata credentials/results are session-only and never cross a profile switch.
   document.body.classList.toggle('noScores',!!store.get('hideScores:'+acct.profile?.id,true));
+  // Premium look (T-315): the same switch as on the TV, per device; off until the TVs confirm the speed
+  document.body.classList.toggle('premium',!!store.get('premiumLook',false));
   const p = acct.profile;
   $('#app').innerHTML = `<div class="shell"><nav class="rail" aria-label="Main navigation"><span class="cinema-brand">FOF TV</span><div class="tabs">
     ${NAV.filter(([k]) => !GUEST || !GUEST_HIDE.includes(k)).map(([k, l]) => `<a data-k="${k}" role="button" tabindex="0" aria-current="${k === tab ? 'page' : 'false'}" class="${k === tab ? 'on' : ''}" title="${l}">${ICONS[k]}<span>${l}</span></a>`).join('')}</div><div class="tend">
@@ -920,6 +922,7 @@ function profileMenu(switchProfile){
   add('Sign out',signOut);
   add(sharing()?'Turn on private viewing':'Share viewing status',()=>$('#shr').click());
   add('Guests',guestPassSheet);add('Playback health',()=>go('health'));
+  add(store.get('premiumLook',false)?'Premium look: on':'Premium look: off',()=>{const on=!store.get('premiumLook',false);store.set('premiumLook',on);document.body.classList.toggle('premium',on);});
   document.body.appendChild(bg);drawPin();requestAnimationFrame(()=>{bg.classList.add('on');bg.querySelector('.sx').focus();});
 }
 let presAt = 0;

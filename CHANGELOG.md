@@ -6,6 +6,9 @@
   The tile shows "Loading…" while the list loads; without a TMDB key or with no titles, a line under the row says why.
 
 ## Unreleased – Premium look, step 2 (T-315)
+- Website, Mac and iPhone (shared renderer): the same "Premium look" switch in the profile menu (off by default, per
+  device). With it on, cards grow with a soft shadow, a still sheen and a thin edge; the menu tabs sit in one pill with the
+  current tab white; buttons are full pills.
 - With "Premium look" on, the title page's episode cards and the Sports game cards (tiles and the grid) get the same focus
   as Home: the card grows above its neighbours with a soft shadow, a still sheen and a thin edge. Nothing changes with it off.
 
