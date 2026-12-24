@@ -12,7 +12,11 @@ const raw = fs.readFileSync(path.join(root, 'app.js'), 'utf8');
 const bootstrap = '\nstart();\n';
 assert.equal(raw.split(bootstrap).length, 2, 'fixture must replace exactly one production bootstrap');
 const app = raw.replace(bootstrap, '\n// real account bootstrap intentionally disabled in test\n') + `
+const sportActivations = [];
+// Isolate UI event routing; actual Quick Watch matching is covered by the playback tests.
+quickGame = async g => { sportActivations.push(g.id); };
 window.cinemaFixture = {
+  sportActivations,
   show(guest) {
     Object.assign(acct, {profile:{name:'Fixture',id:'fixture',slot:0}, mylist:[], watch:guest?[]:[{id:'stremio:tt9100000',title:'Fixture Series 1 S1 E1',s:1,e:1,pos:120000,dur:1200000}], addons:[], playlist:'', searches:[]});
     GUEST = guest ? {token:'offline-only'} : null;
@@ -182,10 +186,19 @@ async function run(browser, spec) {
     assert.equal(await page.locator('.sport-hero .sport-hero-marks .sport-mark').count(),2,'real team mark slots');
     assert.equal(await page.locator('.sport-hero video').count(),0,'no speculative sports decoder');
     assert(await page.locator('.sport-hero').isVisible(),'featured game visible');
-    await page.locator('.cinema-live .sport-compact').nth(1).click();
-    assert((await page.locator('.sport-hero h2').innerText()).includes('Fixture Team 10'),'rail selection updates spotlight');
-    assert.equal(await page.locator('.cinema-live .sport-compact').nth(1).getAttribute('aria-pressed'),'true');
-    assert.equal(await page.locator('.sport-hero video').count(),0,'selection never starts a stream');
+    const selectedGame = page.locator('.cinema-live .sport-compact').nth(1);
+    const selectedId = await selectedGame.getAttribute('data-game');
+    await selectedGame.focus();
+    assert((await page.locator('.sport-hero h2').innerText()).includes('Fixture Team 10'),'rail focus updates spotlight');
+    assert.equal(await selectedGame.getAttribute('aria-pressed'),'true');
+    assert.equal(await page.evaluate(()=>window.cinemaFixture.sportActivations.length),0,'focus does not start playback');
+    await selectedGame.press('Enter');
+    assert.deepEqual(await page.evaluate(()=>window.cinemaFixture.sportActivations.slice()),[selectedId],'remote OK/Enter opens the selected game');
+    const firstGame = page.locator('.cinema-live .sport-compact').first();
+    const firstId = await firstGame.getAttribute('data-game');
+    await firstGame.click();
+    assert.deepEqual(await page.evaluate(()=>window.cinemaFixture.sportActivations.slice()),[selectedId,firstId],'click opens that exact game');
+    assert.equal(await page.locator('.sport-hero video').count(),0,'browsing does not start a speculative decoder');
     assert.equal(await page.locator('.cinema-sports-bottom .sport-match-card .sport-mark').count(),2);
     const sportBounds = await page.locator('.sport-hero').evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth}));
     assert(sportBounds.scroll <= sportBounds.width + 2,'sport spotlight fits its viewport');

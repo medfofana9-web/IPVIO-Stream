@@ -2098,7 +2098,7 @@ function spCard(g, i, compact = false) {
   const live = g.state === 'in', post = g.state === 'post';
   const when = live ? g.detail : post ? 'Final' : sportTime(g);
   const row = t => `<div class="spt">${sportMark(t, compact)}<span class="tn">${esc(t.short || t.name)}<small>${esc(t.record || '')}</small></span>${g.lk !== 'boxing' && g.state !== 'pre' ? `<b>${esc(t.score || '0')}</b>` : ''}</div>`;
-  return `<div class="spc ${compact ? 'sport-compact' : 'sport-match-card'}" style="--away:${sportArtColor(g.away.color)};--home:${sportArtColor(g.home.color)}" data-g="${i}" data-game="${esc(g.id)}" tabindex="0" role="button" aria-label="${esc((compact ? 'Feature ' : 'Open ') + g.away.name + ' vs ' + g.home.name)}"><div class="spl">${live ? '<span class="live">LIVE</span>' : ''}<span>${esc(g.league || '')}</span></div><div class="spteams">${row(g.away)}${row(g.home)}</div><div class="sps"><b>${esc(when)}</b><small>${esc(g.nets.join(' · '))}</small></div></div>`;
+  return `<div class="spc ${compact ? 'sport-compact' : 'sport-match-card'}" style="--away:${sportArtColor(g.away.color)};--home:${sportArtColor(g.home.color)}" data-g="${i}" data-game="${esc(g.id)}" tabindex="0" role="button" aria-label="${esc((live ? 'Watch ' : 'Open ') + g.away.name + ' vs ' + g.home.name)}"><div class="spl">${live ? '<span class="live">LIVE</span>' : ''}<span>${esc(g.league || '')}</span></div><div class="spteams">${row(g.away)}${row(g.home)}</div><div class="sps"><b>${esc(when)}</b><small>${esc(g.nets.join(' · '))}</small></div></div>`;
 }
 function spPanel(g) {
   const p = $('#spp'); if (!p) return;
@@ -2305,8 +2305,10 @@ async function renderSports(pg) {
     const compact = el.classList.contains('sport-compact');
     el.onclick = () => {
       if (!valid()) return;
-      if (compact) { pick(+el.dataset.g); if (!HOVER) $('#spp')?.scrollIntoView({block:'nearest',behavior:'instant'}); return; }
-      stopPreview(); quickGame(idx[+el.dataset.g]);
+      const game = idx[+el.dataset.g];
+      if (!game) return;
+      if (compact) pick(+el.dataset.g);
+      stopPreview(); quickGame(game);
     };
     if (compact) el.onfocus = () => { if (valid()) pick(+el.dataset.g); };
     el.onkeydown = ev => { if (ev.target === el && (ev.key === 'Enter' || ev.key === ' ')) { ev.preventDefault(); el.click(); } };
