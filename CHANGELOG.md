@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased – Streaming service pages, Netflix-style
+- Home → Streaming services → Netflix, Prime Video, Disney+, Apple TV+, HBO Max, Hulu, Paramount+, Peacock, STARZ: each
+  opens its own page with rows: Trending Now, Top 10 Movies and Top 10 Series today (with the rank on each cover), New on
+  the service, Popular Movies, Popular Series, Critically Acclaimed, and genre rows (Action & Adventure, Comedies, Dramas,
+  Crime, Sci-Fi & Fantasy, Thrillers & Mysteries, Documentaries, Animation, Kids & Family). Same on the website, Mac and
+  iPhone. Rows load as they come into view and are left out when the catalog has nothing for them (TMDB / JustWatch, US).
+
 ## Unreleased – Streaming services open again
 - Home → Streaming services: OK on Netflix, Prime Video, Disney+ … now opens the service's page with its popular movies and
   series. Before, OK only added a section below the row, out of view on the TV, so nothing seemed to happen (Med, 24 Dec).

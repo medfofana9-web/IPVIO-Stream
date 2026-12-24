@@ -59,6 +59,16 @@ console.log('Cinema Home and Sports regression checks passed');
 const providerCode=src.slice(src.indexOf('const HOME_PROVIDERS ='),src.indexOf('async function providerMetadata('));
 const providerCtx={rowHtml:(title,inner)=>({title,inner}),esc:String};
 vm.runInNewContext(providerCode+'\nthis.path=providerPath;this.rows=providerResultRows;this.tiles=providerTilesHtml;',providerCtx);
+// Service pages: Netflix-style rows, the same as the TV (ServiceHubLogic.kt)
+vm.runInNewContext('this.shelves=providerShelves;this.shelfPath=providerShelfPath;this.mix=providerInterleave;',providerCtx);
+const shelves=providerCtx.shelves('Netflix','2026-12-24','2025-12-24');
+assert.equal(JSON.stringify(shelves.slice(0,3).map(s=>s.key)),JSON.stringify(['trending','top_movies','top_tv']));
+assert.equal(shelves[1].title,'Top 10 Movies on Netflix Today');
+assert.ok(shelves.find(s=>s.key==='new').movie.includes('primary_release_date.lte=2026-12-24'));
+assert.equal(providerCtx.shelfPath(8,'tv',shelves[0].tv).indexOf('discover/tv?watch_region=US&with_watch_providers=8&with_watch_monetization_types=flatrate'),0);
+assert.equal(providerCtx.shelfPath(8,'movie','sort_by=x;drop'),null);
+assert.equal(providerCtx.shelfPath(999,'movie','sort_by=popularity.desc'),null);
+assert.equal(providerCtx.mix([{id:1,kind:'movie'},{id:2,kind:'movie'}],[{id:1,kind:'tv'}]).map(m=>m.kind+m.id).join(','),'movie1,tv1,movie2');
 assert.equal(providerCtx.path(8,'movie'),'discover/movie?watch_region=US&with_watch_providers=8&with_watch_monetization_types=flatrate&include_adult=false&sort_by=popularity.desc&language=en-US&page=1');
 assert.equal(providerCtx.path(999,'movie'),null);
 assert.equal(providerCtx.path(8,'../../bad'),null);

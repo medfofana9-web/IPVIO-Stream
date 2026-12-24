@@ -407,6 +407,8 @@ private fun AppContent() {
     fun popTop() { returningFromPlayer = false; top = trail.removeLastOrNull() }
     var browse by remember { mutableStateOf<BrowseState?>(null) }
     var cats by remember { mutableStateOf<CatReq?>(null) }
+    // A streaming service's page (Home → Streaming services), Netflix-style rows
+    var hub by remember { mutableStateOf<TmdbExtra.Service?>(null) }
     var playing by remember { mutableStateOf<PlayReq?>(null) }
     var tab by remember { mutableStateOf(SettingsLogic.resolveStartTab(General.startTab, AppSettings.menuOrder.toList(), AppSettings.menuHidden.toList())) }
     val gridState = remember(browse) { LazyGridState() }
@@ -465,8 +467,8 @@ private fun AppContent() {
     // Back in the app after the Home key: to the home screen (a running playback and adding stay as they are)
     LaunchedEffect(AppNav.homeSignal) {
         if (AppNav.homeSignal > 0 && playing == null && !adding) {
-            val changed = top != null || browse != null || cats != null || tab != 0
-            top = null; trail.clear(); browse = null; cats = null
+            val changed = top != null || browse != null || cats != null || hub != null || tab != 0
+            top = null; trail.clear(); browse = null; cats = null; hub = null
             if (changed) AppNav.focusTab = 0
             if (tab != 0) { tab = 0; CatMemory.reset() }
         }
@@ -586,6 +588,7 @@ private fun AppContent() {
         trail.clear()
         browse = null
         cats = null
+        hub = null
         tab = id; CatMemory.reset()
         jumpTick++
     }
@@ -683,7 +686,7 @@ private fun AppContent() {
         SportSession.start(g, chans, liveAll)
         ZapContext.list = SportSession.zapList().ifEmpty { chans }; ZapContext.key = null
         val ch = SportSession.firstChannel() ?: chans.first()
-        top = null; trail.clear(); browse = null; cats = null; adding = false
+        top = null; trail.clear(); browse = null; cats = null; hub = null; adding = false
         start(ch, ch.title, ch.url)
         }
     }
@@ -701,7 +704,7 @@ private fun AppContent() {
         val ch = liveAll.firstOrNull { it.id == id } ?: return@LaunchedEffect
         AppNav.openChannel = null
         General.startupHandled = true
-        top = null; browse = null; cats = null; adding = false
+        top = null; browse = null; cats = null; hub = null; adding = false
         start(ch, ch.title, ch.url)
     }
     // Phone search: title the phone wants to start (movie, episode, channel), as soon as the playlist is loaded
@@ -724,7 +727,7 @@ private fun AppContent() {
         RemoteHub.playReq = null
         RemoteUi.show = false
         General.startupHandled = true
-        top = null; trail.clear(); browse = null; cats = null; adding = false
+        top = null; trail.clear(); browse = null; cats = null; hub = null; adding = false
         val partyPos = WatchParty.state?.takeIf { !it.host && WatchParty.owns(r.id, r.season, r.ep) }?.posMs
         when (it.kind) {
             Kind.LIVE -> { ZapContext.list = emptyList(); ZapContext.key = null; start(it, it.title, it.url) }
@@ -764,7 +767,7 @@ private fun AppContent() {
             // The performance test can be inside "Show all" / an episode
             // detail. A tab broadcast must test the requested destination,
             // not leave a Browse overlay obscuring Search.
-            top = null; trail.clear(); browse = null; cats = null; playing = null
+            top = null; trail.clear(); browse = null; cats = null; hub = null; playing = null
             goTab(t)
         }
     }
@@ -864,7 +867,7 @@ private fun AppContent() {
             b != null -> Box(Modifier.fillMaxSize().then(if (returningFromPlayer) Modifier else Modifier.screenEnter())) { BrowseScreen(
                 b, gridState, tab, onOpen = open,
                 onBack = { browse = null },
-                onGoTab = { if (it != MenuLogic.EPG) { browse = null; cats = null }; goTab(it) },
+                onGoTab = { if (it != MenuLogic.EPG) { browse = null; cats = null; hub = null }; goTab(it) },
                 // Started from the cinema view: put the title's detail page underneath so "Back" lands there (not in the cinema view again)
                 all = all, onPlay = { i, t, url, pos -> if (i.kind != Kind.LIVE) pushTop(i); start(i, t, url, pos) }, onPerson = { pushTop(it) }
             ) }
@@ -875,6 +878,9 @@ private fun AppContent() {
                 onBack = { cats = null },
                 onGoTab = { if (it != MenuLogic.EPG) cats = null; goTab(it) }
             ) }
+            hub != null -> hub?.let { h -> key(h.id) { Box(Modifier.fillMaxSize().then(if (returningFromPlayer) Modifier else Modifier.screenEnter())) {
+                ServiceHubScreen(h, onOpen = open, onBrowse = { browse = BrowseState(it) }, onBack = { hub = null })
+            } } }
             adding -> Box(Modifier.fillMaxSize().screenEnter()) { AddPlaylistScreen { adding = false } }
             // Boomer mode: very simple home screen with big channel tiles instead of the normal UI
             Boomer.enabled -> BoomerHome(
@@ -910,7 +916,8 @@ private fun AppContent() {
                 onResume = { e, i -> resumeSaved(e, i) },
                 onBrowse = { browse = BrowseState(it) },
                 onCategories = { cats = it },
-                onAdd = { adding = true }
+                onAdd = { adding = true },
+                onService = { hub = it }
             ) }
         }
         if (pendingResume != null) Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
@@ -940,7 +947,7 @@ private fun AppContent() {
             ReminderCard(r, Modifier.align(Alignment.TopCenter).padding(top = 24.dp), onClose = { remindNow = null }) {
                 remindNow = null
                 val ch = liveAll.firstOrNull { it.id == r.chId }
-                if (ch != null) { top = null; browse = null; cats = null; start(ch, ch.title, ch.url) }
+                if (ch != null) { top = null; browse = null; cats = null; hub = null; start(ch, ch.title, ch.url) }
             }
         }
     }

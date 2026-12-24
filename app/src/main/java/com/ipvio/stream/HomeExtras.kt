@@ -95,6 +95,28 @@ object TmdbExtra {
         }
     }
 
+    /**
+     * One row of a service's page ([ServiceHubLogic]): its movies, series or both in turn, kept 12 hours like every list.
+     * Browsing metadata only (US subscription availability), never a playback or account entitlement.
+     */
+    suspend fun shelf(service: Service, shelf: ServiceHubLogic.Shelf): List<Item> {
+        if (!enabled() || service !in SERVICES) return emptyList()
+        return list("svc:${service.id}:${shelf.key}") {
+            coroutineScope {
+                val n = ServiceHubLogic.size(shelf)
+                // Both kinds: half of each (every title costs one IMDb id lookup the first time)
+                val per = if (shelf.kinds == ServiceHubLogic.Kinds.BOTH) (n + 1) / 2 else n
+                val m = if (shelf.kinds != ServiceHubLogic.Kinds.TV) async(Dispatchers.IO) {
+                    toItems(results(http(url(ServiceHubLogic.path(service.id, false, shelf)))).filterNot { it.optBoolean("adult", false) }.take(per), false)
+                } else null
+                val t = if (shelf.kinds != ServiceHubLogic.Kinds.MOVIE) async(Dispatchers.IO) {
+                    toItems(results(http(url(ServiceHubLogic.path(service.id, true, shelf)))).filterNot { it.optBoolean("adult", false) }.take(per), true)
+                } else null
+                ProviderHubLogic.interleave(m?.await().orEmpty(), t?.await().orEmpty()).take(n)
+            }
+        }
+    }
+
     data class Coll(val id: Int, val name: String)
     val COLLECTIONS = listOf(Coll(86311, "The Avengers"), Coll(10, "Star Wars"), Coll(1241, "Harry Potter"), Coll(9485, "Fast & Furious"),
         Coll(404609, "John Wick"), Coll(87359, "Mission: Impossible"), Coll(119, "The Lord of the Rings"), Coll(328, "Jurassic Park"),

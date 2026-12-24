@@ -416,3 +416,9 @@ body.noScores #page .spt b,body.noScores #page .spr b,body.noScores #page .lml-t
  #page .provider-state{padding:18px}
  #page[data-tab=home] .lmh.hb .cinema-title-logo{max-height:94px;max-width:75%}
 }
+/* Service page rows, Netflix-style (Med, 24 Dec 2026) */
+#page .provider-row{margin:22px 0 6px}
+#page .provider-row h2{font-size:20px;font-weight:700;margin:0 0 12px}
+#page .provider-strip{display:flex;gap:14px;overflow-x:auto;overflow-y:visible;padding:6px 4px 14px;scroll-snap-type:x proximity}
+#page .provider-strip .provider-poster.card{flex:0 0 clamp(120px,12vw,180px);width:auto;scroll-snap-align:start}
+#page .provider-rank{position:absolute;left:8px;bottom:2px;z-index:2;font:900 54px/1 inherit;font-style:normal;letter-spacing:-3px;color:#fff;text-shadow:0 2px 12px rgba(0,0,0,.8)}

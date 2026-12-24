@@ -1096,6 +1096,29 @@ function providerPath(service, kind) {
   if (!HOME_PROVIDERS.some(s => s.id === service) || !['movie','tv'].includes(kind)) return null;
   return 'discover/'+kind+'?watch_region=US&with_watch_providers='+service+'&with_watch_monetization_types=flatrate&include_adult=false&sort_by=popularity.desc&language=en-US&page=1';
 }
+// Rows of a service's page, Netflix-style (Med, 24 Dec 2026). Same rows and queries as the TV (ServiceHubLogic.kt).
+const PROVIDER_GENRES=[['Action & Adventure',28,10759],['Comedies',35,35],['Dramas',18,18],['Crime',80,80],['Sci-Fi & Fantasy',878,10765],['Thrillers & Mysteries',53,9648],['Documentaries',99,99],['Animation',16,16],['Kids & Family',10751,10762]];
+function providerShelves(name, today, yearAgo) {
+  return [
+    {key:'trending',title:'Trending Now',movie:'sort_by=popularity.desc&primary_release_date.gte='+yearAgo+'&primary_release_date.lte='+today,tv:'sort_by=popularity.desc&first_air_date.gte='+yearAgo+'&first_air_date.lte='+today},
+    {key:'top_movies',title:'Top 10 Movies on '+name+' Today',movie:'sort_by=popularity.desc',top:true},
+    {key:'top_tv',title:'Top 10 Series on '+name+' Today',tv:'sort_by=popularity.desc',top:true},
+    {key:'new',title:'New on '+name,movie:'sort_by=primary_release_date.desc&primary_release_date.lte='+today+'&vote_count.gte=10',tv:'sort_by=first_air_date.desc&first_air_date.lte='+today+'&vote_count.gte=10'},
+    {key:'popular_movies',title:'Popular Movies',movie:'sort_by=popularity.desc&page=2'},
+    {key:'popular_tv',title:'Popular Series',tv:'sort_by=popularity.desc&page=2'},
+    {key:'acclaimed',title:'Critically Acclaimed',movie:'sort_by=vote_average.desc&vote_count.gte=1000',tv:'sort_by=vote_average.desc&vote_count.gte=500'},
+    ...PROVIDER_GENRES.map(([title,m,t])=>({key:'g'+m,title,movie:'sort_by=popularity.desc&with_genres='+m,tv:'sort_by=popularity.desc&with_genres='+t}))
+  ];
+}
+function providerShelfPath(service, kind, params) {
+  if (!HOME_PROVIDERS.some(s => s.id === service) || !['movie','tv'].includes(kind) || !/^[A-Za-z0-9_.=&-]+$/.test(params||'')) return null;
+  return 'discover/'+kind+'?watch_region=US&with_watch_providers='+service+'&with_watch_monetization_types=flatrate&include_adult=false&language=en-US&'+params;
+}
+function providerInterleave(a, b) {
+  const out=[],seen=new Set();
+  for (let i=0;i<Math.max(a.length,b.length);i++) for (const m of [a[i],b[i]]) if (m && !seen.has(m.kind+m.id)) { seen.add(m.kind+m.id); out.push(m); }
+  return out;
+}
 function providerResultRows(data, kind) {
   const seen = new Set();
   return (Array.isArray(data?.results) ? data.results : []).filter(m => m && m.adult !== true && Number.isSafeInteger(m.id) && m.id > 0 && !seen.has(m.id) && seen.add(m.id)).map(m => ({
@@ -1126,14 +1149,26 @@ async function providerResults(service, kind, credential) {
   if (credential === providerCredential) providerLists.set(path,{at:Date.now(),rows});
   return rows;
 }
+async function providerShelfRows(service, shelf, credential) {
+  const n=shelf.top?10:20, both=shelf.movie&&shelf.tv, per=both?Math.ceil(n/2):n;
+  const one=async kind=>{
+    const path=providerShelfPath(service,kind,shelf[kind]); if(!path)return [];
+    const cached=providerLists.get(path);
+    if (cached && Date.now()-cached.at < 30*60000) return cached.rows;
+    const rows=providerResultRows(await providerMetadata(path,credential),kind).map(m=>({...m,kind}));
+    if (credential === providerCredential) providerLists.set(path,{at:Date.now(),rows});
+    return rows;
+  };
+  const [m,t]=await Promise.all([shelf.movie?one('movie'):[],shelf.tv?one('tv'):[]]);
+  return providerInterleave(m.slice(0,per),t.slice(0,per)).slice(0,n);
+}
 async function renderProvider(pg, args) {
   const service = HOME_PROVIDERS.find(s => s.id === args?.service);
   if (!service) return go('home');
   const kind = args.kind === 'tv' ? 'tv' : 'movie', epoch = pageEpoch, profile = acct.profile?.id;
   const valid = () => pg.isConnected && current === 'provider' && pageEpoch === epoch && acct.profile?.id === profile;
-  pg.innerHTML = `<section class="provider-page" style="--service-accent:${service.accent}"><header><button class="btn" id="provider-back" aria-label="Back to Home">‹ Home</button><h1>${esc(service.name)}</h1><p>Explore the US subscription catalog. Availability varies; browsing does not grant streaming access.</p></header><div class="provider-tabs" aria-label="Catalog type"><button data-kind="movie" aria-pressed="${kind==='movie'}">Movies</button><button data-kind="tv" aria-pressed="${kind==='tv'}">Series</button></div><div id="provider-results" aria-live="polite"></div><p class="provider-credit">Catalog metadata: TMDB · Availability data: JustWatch</p></section>`;
+  pg.innerHTML = `<section class="provider-page" style="--service-accent:${service.accent}"><header><button class="btn" id="provider-back" aria-label="Back to Home">‹ Home</button><h1>${esc(service.name)}</h1><p>Explore the US subscription catalog. Availability varies; browsing does not grant streaming access.</p></header><div id="provider-results" aria-live="polite"></div><p class="provider-credit">Catalog metadata: TMDB · Availability data: JustWatch</p></section>`;
   $('#provider-back',pg).onclick=()=>goBack();
-  pg.querySelectorAll('[data-kind]').forEach(b => b.onclick=()=>go('provider',{service:service.id,kind:b.dataset.kind}));
   const box=$('#provider-results',pg);
   const setup=message=>{
     box.innerHTML=`<div class="provider-state"><h2>${message ? 'Catalog unavailable' : 'Connect catalog metadata'}</h2><p>${esc(message || 'Use your own TMDB API read access token to explore provider collections. It is used only this session and never saved or shared with other profiles.')}</p><form id="provider-connect"><label for="provider-token">TMDB API read access token</label><input id="provider-token" type="password" autocomplete="off" spellcheck="false" required maxlength="4096"><button class="btn primary" type="submit">Connect for this session</button></form></div>`;
@@ -1147,26 +1182,36 @@ async function renderProvider(pg, args) {
   };
   const credential=providerCredential;
   if(!credential){setup();return;}
-  box.innerHTML='<p class="provider-loading" role="status">Loading catalog…</p>';
-  let rows;
-  try { rows=await providerResults(service.id,kind,credential); }
-  catch { if(valid() && providerCredential===credential){clearProviderCatalog();setup('Could not load the metadata. Check your token or connection and try again.');} return; }
-  if(!valid() || providerCredential!==credential)return;
-  box.innerHTML=rows.length ? `<div class="provider-grid">${rows.map(m=>`<button class="provider-poster card" data-id="tmdb:${m.id}" data-type="provider-title" aria-label="${esc(m.name)}"><span class="provider-art"><span>${esc(m.name)}</span>${m.poster ? `<img loading="lazy" decoding="async" src="${esc(m.poster)}" alt="" onerror="this.remove()">` : ''}</span><b>${esc(m.name)}</b><small>${esc(m.year)}${m.rating ? ' · ★ '+esc(m.rating) : ''}</small></button>`).join('')}</div><p id="provider-status" role="status"></p>` : '<div class="provider-state"><h2>No titles found</h2><p>Choose another service or catalog type.</p></div>';
-  box.insertAdjacentHTML('beforeend','<button class="provider-disconnect" id="provider-disconnect">Disconnect catalog metadata</button>');
+  // Netflix-style rows: each row loads on its own and is left out when the catalog has nothing for it
+  const day=new Date(), iso=d=>d.toISOString().slice(0,10), ago=new Date(day); ago.setFullYear(day.getFullYear()-1);
+  const shelves=providerShelves(service.name,iso(day),iso(ago));
+  const poster=(m,i,top)=>`<button class="provider-poster card${top?' ranked':''}" data-id="tmdb:${m.id}" data-kind="${m.kind}" data-type="provider-title" aria-label="${top?(i+1)+'. ':''}${esc(m.name)}"><span class="provider-art"><span>${esc(m.name)}</span>${m.poster ? `<img loading="lazy" decoding="async" src="${esc(m.poster)}" alt="" onerror="this.remove()">` : ''}${top?`<i class="provider-rank" aria-hidden="true">${i+1}</i>`:''}</span><b>${esc(m.name)}</b><small>${esc(m.year)}${m.rating ? ' · ★ '+esc(m.rating) : ''}</small></button>`;
+  box.innerHTML=shelves.map(sh=>`<section class="provider-row" data-shelf="${sh.key}"><h2>${esc(sh.title)}</h2><div class="provider-strip"><p class="provider-loading" role="status">Loading…</p></div></section>`).join('')+'<p id="provider-status" role="status"></p><button class="provider-disconnect" id="provider-disconnect">Disconnect catalog metadata</button>';
   $('#provider-disconnect',box).onclick=()=>{clearProviderCatalog();go('provider',{service:service.id,kind});};
+  let failed=0;
+  await Promise.all(shelves.map(async sh=>{
+    const sec=box.querySelector(`[data-shelf="${sh.key}"]`); let rows=[];
+    try { rows=await providerShelfRows(service.id,sh,credential); } catch { failed++; }
+    if(!valid() || providerCredential!==credential || !sec)return;
+    if(!rows.length){sec.remove();return;}
+    $('.provider-strip',sec).innerHTML=rows.map((m,i)=>poster(m,i,sh.top)).join('');
+  }));
+  if(!valid() || providerCredential!==credential)return;
+  if(failed===shelves.length){clearProviderCatalog();setup('Could not load the metadata. Check your token or connection and try again.');return;}
+  if(!box.querySelector('.provider-row'))box.insertAdjacentHTML('afterbegin','<div class="provider-state"><h2>No titles found</h2><p>Choose another service.</p></div>');
   let opening=false;
   box.querySelectorAll('[data-type=provider-title]').forEach(b=>b.onclick=async ()=>{
     if (opening || !valid()) return;
     opening=true; b.setAttribute('aria-busy','true'); const status=$('#provider-status',box); status.textContent='Looking up title details…';
     try {
       const id=Number(b.dataset.id.slice(5)); if(!Number.isSafeInteger(id)||id<1)return;
-      const ext=await providerMetadata(kind+'/'+id+'/external_ids',credential);
+      const pk=b.dataset.kind==='tv'?'tv':'movie';
+      const ext=await providerMetadata(pk+'/'+id+'/external_ids',credential);
       if(!valid()||providerCredential!==credential)return;
       const tt=typeof ext.imdb_id==='string' && /^tt\d+$/.test(ext.imdb_id) ? ext.imdb_id : '';
       if(!tt){status.textContent='No verified title match is available.';return;}
       // Only exact IMDb identifiers enter the existing detail and playback flow.
-      b.focus({preventScroll:true}); openTitle(kind==='tv'?'series':'movie',tt);
+      b.focus({preventScroll:true}); openTitle(pk==='tv'?'series':'movie',tt);
     } catch { if(valid())status.textContent='Unable to look up this title. Try again.'; }
     finally { opening=false; b.removeAttribute('aria-busy'); }
   });

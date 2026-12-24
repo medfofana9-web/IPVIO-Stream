@@ -181,7 +181,9 @@ fun HomeScreen(
     tab: Int, onTab: (Int) -> Unit, states: List<LazyListState>,
     onOpen: (Item) -> Unit, onPlayNow: (Item) -> Unit,
     onResume: (Entry, Item) -> Unit, onBrowse: (BrowseReq) -> Unit,
-    onCategories: (CatReq) -> Unit, onAdd: () -> Unit
+    onCategories: (CatReq) -> Unit, onAdd: () -> Unit,
+    /** A streaming service's page (Netflix-style rows, [ServiceHubScreen]). */
+    onService: (TmdbExtra.Service) -> Unit = {}
 ) {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -684,7 +686,7 @@ fun HomeScreen(
                                 if (!HomeLayout.shown(blockId)) continue
                                 when (blockId) {
                                     "tiles" -> { if (!FofPrefs.cleanLook) item(key = "tiles") { QuickTiles(tiles) } }
-                                    "providers" -> { if (!KidsMode.on) item(key = "providers") { ProviderHubsRow(cardW, onOpen, onBrowse) } }
+                                    "providers" -> { if (!KidsMode.on) item(key = "providers") { ProviderHubsRow(onService) } }
                                     "stremio" -> {
                                         // Kids profile: rows made for kids first (the other rows keep only their family titles)
                                         if (KidsMode.on) listOf(
@@ -987,31 +989,15 @@ object PillMemory {
 
 /** Service selection is metadata-only: no source is contacted until a title is explicitly opened. */
 /**
- * Streaming services row: OK on a service opens its page (popular movies and series in one list) at once, like every other
- * "Show all". Before 1.3.432 OK only opened a section below the row, out of view on the TV, so the service seemed not to
- * open (Med, 24 Dec 2026). While the list loads the tile says so; with no TMDB key or no titles, a line under the row says why.
+ * Streaming services row: OK on a service opens its own page with Netflix-style rows ([ServiceHubScreen]). Before 1.3.432 OK
+ * only opened a section below the row, out of view on the TV, so the service seemed not to open (Med, 24 Dec 2026). Without a
+ * TMDB key a line under the row says so.
  */
 @Composable
-private fun ProviderHubsRow(cardW: Int, onOpen: (Item) -> Unit, onBrowse: (BrowseReq) -> Unit) {
-    val scope = rememberCoroutineScope()
-    var loading by remember { mutableStateOf<Int?>(null) }
+private fun ProviderHubsRow(onService: (TmdbExtra.Service) -> Unit) {
     var note by remember(Profiles.active) { mutableStateOf<String?>(null) }
     val order = listOf(8, 9, 350, 337, 1899, 15, 531, 386, 43)
     val services = remember { order.mapNotNull { id -> TmdbExtra.SERVICES.find { it.id == id } } }
-    val colorMap = remember { mapOf(8 to Color(0xFFE85D67), 9 to Color(0xFF64C9E9), 350 to Color(0xFFE4E2EB), 337 to Color(0xFF87A8FA), 1899 to Color(0xFFB8A5F5), 15 to Color(0xFF79DCA5), 531 to Color(0xFF8FAEFB), 386 to Color(0xFFF0CF82), 43 to Color(0xFFD8E4EF)) }
-    fun open(service: TmdbExtra.Service) {
-        if (loading != null) return
-        if (!TmdbExtra.enabled()) { note = "Connect your TMDB metadata key in Settings to browse this catalog."; return }
-        note = null; loading = service.id
-        scope.launch {
-            val movies = runCatching { TmdbExtra.serviceTitles(service, false) }.getOrDefault(emptyList())
-            val series = runCatching { TmdbExtra.serviceTitles(service, true) }.getOrDefault(emptyList())
-            loading = null
-            val all = ProviderHubLogic.interleave(movies, series)
-            if (all.isEmpty()) note = "No titles from " + service.name + " right now. Try again later or pick another service."
-            else onBrowse(BrowseReq(service.name, all, SORT_PLAYLIST))
-        }
-    }
     Column {
         Text(raw = true, text = "Streaming services", color = Tok.TextHi, fontSize = spx(25), fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(start = RowPadX, top = dpx(16), bottom = dpx(10)))
@@ -1023,9 +1009,12 @@ private fun ProviderHubsRow(cardW: Int, onOpen: (Item) -> Unit, onBrowse: (Brows
                 Box(Modifier.size(dpx(186), dpx(96)).clip(shape).background(bg)
                     .border(if (focused) 2.dp else 1.dp, if (focused) Color.White else Color(0x30FFFFFF), shape)
                     .onFocusChanged { focused = it.isFocused }.restoreFocus("provider" + service.id)
-                    .clickable { open(service) },
+                    .clickable {
+                        if (TmdbExtra.enabled()) { note = null; LastFocus.pending = "provider" + service.id; onService(service) }
+                        else note = "Connect your TMDB metadata key in Settings to browse this catalog."
+                    },
                     contentAlignment = Alignment.Center) {
-                    Text(raw = true, text = if (loading == service.id) "Loading…" else service.name, color = colorMap[service.id] ?: Color.White, fontSize = spx(21),
+                    Text(raw = true, text = service.name, color = SERVICE_COLORS[service.id] ?: Color.White, fontSize = spx(21),
                         fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             }
