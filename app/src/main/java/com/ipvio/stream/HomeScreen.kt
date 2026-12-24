@@ -1,5 +1,7 @@
 package com.ipvio.stream
 
+import com.ipvio.stream.Premium.premiumShadow
+import com.ipvio.stream.Premium.premiumSheen
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.RepeatMode
@@ -600,7 +602,8 @@ fun HomeScreen(
                     (contentW - base.gap * 3) / 4, base.posterGap) else base
             }
             // Design: big picture 420 px high (start), 345 px (movies/series)
-            val heroH = dpx(if (tab == 0 && LmLook.ON) 440 else if (tab == 0) 570 else 470)
+            // Premium (T-315): the picture fills the screen down to the first row (one picture, same layers as before)
+            val heroH = dpx(if (tab == 0 && Premium.on) 660 else if (tab == 0 && LmLook.ON) 440 else if (tab == 0) 570 else 470)
             // Settings always opens, also without a playlist (updates, account, playlist setup)
             val noPlaylistScreen = tab != MenuLogic.SETTINGS
             when {
@@ -1136,7 +1139,8 @@ private fun ResumeRow(list: List<Pair<Entry, Item>>, cardW: Int, onResume: (Entr
         LazyRow(
             Modifier.rowEntryGroup(entry),
             state = rs,
-            contentPadding = PaddingValues(start = RowPadX, end = RowPadX, top = dpx(12), bottom = dpx(10)),
+            // Premium: room below the cards for the focused card's shadow
+            contentPadding = PaddingValues(start = RowPadX, end = RowPadX, top = dpx(if (Premium.on) 16 else 12), bottom = dpx(if (Premium.on) 30 else 10)),
             horizontalArrangement = Arrangement.spacedBy(g.gap)
         ) {
             // The identity of a Continue Watching card is its title and
@@ -1190,7 +1194,7 @@ private fun ResumeCard(item: Item, se: Pair<Int, Int>?, badge: String?, sub: Str
     }
     var f by remember { mutableStateOf(false) }
     val clean = FofPrefs.cleanLook
-    val sc by animateFloatAsState(if (f) focusScale(if (clean) 1.04f else 1.06f) else 1f, FocusMotion, label = "res")
+    val sc by animateFloatAsState(if (f) (if (Premium.on) Premium.cardScale() else focusScale(if (clean) 1.04f else 1.06f)) else 1f, FocusMotion, label = "res")
     val shape = RoundedCornerShape(DS.RadiusM)
     val still = ep?.still
     // Grey tiles fix: try every picture in turn (episode still, scene, poster, logo, then Cinemeta's pictures by IMDb id)
@@ -1205,9 +1209,11 @@ private fun ResumeCard(item: Item, se: Pair<Int, Int>?, badge: String?, sub: Str
     // Automatic problem report: Continue Watching card with no picture at all
     LaunchedEffect(ci, cands.size, m) { if (m != null && ci >= cands.size) AutoReport.issue(ctx, "picture", "Continue Watching: '" + item.title + "' (" + item.id.take(40) + ")") }
     Box(
-        modifier.graphicsLayer { scaleX = sc; scaleY = sc }.billboardFocus(item) { f = it }.clickable(onClick = onClick)
-            .aspectRatio(16f / 9f).clip(shape).background(Color(0xFF16161A))
-            .border(if (f) 3.dp else 1.dp, if (f) Color.White else Color(0x14FFFFFF), shape)
+        // Premium (T-315): above the neighbors with a soft shadow, a still sheen and a thin edge instead of the white frame
+        modifier.then(if (Premium.on && f) Modifier.zIndex(1f) else Modifier).premiumShadow(Premium.on && f, DS.RadiusM)
+            .graphicsLayer { scaleX = sc; scaleY = sc }.billboardFocus(item) { f = it }.clickable(onClick = onClick)
+            .aspectRatio(16f / 9f).clip(shape).premiumSheen(Premium.on && f).background(Color(0xFF16161A))
+            .border(if (f && !Premium.on) 3.dp else 1.dp, if (f) (if (Premium.on) Premium.edge else Color.White) else Color(0x14FFFFFF), shape)
     ) {
         if (img == null) ArtPlaceholder(item, Modifier.fillMaxSize(), showTitle = false)
         else {
@@ -1333,7 +1339,7 @@ private fun Hero(
             items(links.size) { i -> CategoryTab(links[i].label, false, translate = true) { links[i].onClick() } }
         }
         Column(
-            if (web) Modifier.align(Alignment.BottomStart).padding(start = if (home) RowPadX else dpx(80), bottom = dpx(40)).widthIn(max = dpx(720))
+            if (web) Modifier.align(Alignment.BottomStart).padding(start = if (home) RowPadX else dpx(80), bottom = dpx(if (home && Premium.on) 64 else 40)).widthIn(max = dpx(if (home && Premium.on) 900 else 720))
             else Modifier.align(Alignment.BottomStart).padding(start = dpx(80), bottom = dpx(42)).widthIn(max = dpx(760)),
             verticalArrangement = Arrangement.spacedBy(dpx(10)),
             horizontalAlignment = Alignment.Start

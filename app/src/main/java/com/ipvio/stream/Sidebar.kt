@@ -259,7 +259,15 @@ fun Sidebar(tab: Int, onTab: (Int) -> Unit, modifier: Modifier, activeFocus: Foc
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(dpx(5))
             ) {
-                visible.forEach { id ->
+                // Premium (T-315): the tabs sit together in one quiet pill (flat fill and a thin edge, no blur)
+                if (Premium.on) Row(
+                    Modifier.clip(RoundedCornerShape(50)).background(Color(0xFF1C1C20)).border(1.dp, Color(0x1FFFFFFF), RoundedCornerShape(50)).padding(dpx(4)),
+                    verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dpx(2))
+                ) {
+                    visible.forEach { id ->
+                        PillTab(MENU_LABELS[id], id == tab, if (id == tab) Modifier.focusRequester(activeFocus) else Modifier) { onPick(id) }
+                    }
+                } else visible.forEach { id ->
                     PillTab(MENU_LABELS[id], id == tab, if (id == tab) Modifier.focusRequester(activeFocus) else Modifier) { onPick(id) }
                 }
                 if (profileFocus != null && onProfile != null) SidebarProfile(false, profileFocus, onProfile, horizontal = true)
@@ -393,18 +401,20 @@ private fun SideItem(id: Int, label: String, active: Boolean, expanded: Boolean,
 private fun PillTab(label: String, active: Boolean, modifier: Modifier, onClick: () -> Unit) {
     var fRaw by remember { mutableStateOf(false) }
     val f = fRaw && !ViewLive.active
-    val shape = RoundedCornerShape(dpx(8))
+    val p = Premium.on
+    val shape = if (p) RoundedCornerShape(50) else RoundedCornerShape(dpx(8))
     Box(
-        modifier.height(dpx(52)).clip(shape)
-            .background(if (f) DS.FocusFill else Color.Transparent)
+        // Premium: the selected tab is a white pill; the current tab without focus a light pill (no underline)
+        modifier.height(dpx(if (p) 46 else 52)).clip(shape)
+            .background(if (f) (if (p) Color.White else DS.FocusFill) else if (p && active) Color(0x2EFFFFFF) else Color.Transparent)
             .onFocusChanged { fRaw = it.isFocused }
             .clickable(onClick = onClick)
-            .padding(horizontal = dpx(12)),
+            .padding(horizontal = dpx(if (p) 20 else 12)),
         contentAlignment = Alignment.Center
     ) {
-        Text(label, color = if (f) DS.FocusInk else if (active) Color.White else Color(0xFFC5C5C9),
+        Text(label, color = if (f) (if (p) Color(0xFF0B0B0D) else DS.FocusInk) else if (active) Color.White else Color(0xFFC5C5C9),
             fontSize = spx(19), fontWeight = if (active || f) FontWeight.SemiBold else FontWeight.Medium, maxLines = 1)
-        if (active && !f) Box(Modifier.align(Alignment.BottomCenter).width(dpx(26)).height(2.dp).background(Color.White))
+        if (active && !f && !p) Box(Modifier.align(Alignment.BottomCenter).width(dpx(26)).height(2.dp).background(Color.White))
     }
 }
 

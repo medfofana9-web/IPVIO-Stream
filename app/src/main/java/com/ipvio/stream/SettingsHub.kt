@@ -813,6 +813,8 @@ private fun DesignPage(ctx: Context) {
 
     // Space stays on the right for the preview
     Column(Modifier.padding(end = DesignPreview.WIDTH + 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+    // T-315: the new look is a switch until the TVs' reports confirm it is as fast as the current one
+    ToggleRow("Premium look", "Larger picture on Home; the selected card grows with a soft shadow and a sheen.", FofPrefs.premium) { FofPrefs.setFlag(ctx, "premium_look", it) }
     SectionTitle("Fertige Designs")
     Look.DESIGNS.chunked(3).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

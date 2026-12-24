@@ -1,5 +1,7 @@
 package com.ipvio.stream
 
+import com.ipvio.stream.Premium.premiumShadow
+import com.ipvio.stream.Premium.premiumSheen
 import kotlinx.coroutines.flow.first
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.animation.animateColorAsState
@@ -889,9 +891,9 @@ fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, 
     )
     val w = if (wide) baseW + (h * (16f / 9f) - baseW) * p else baseW
     val s by animateFloatAsState(
-        if (fx && (!open || !wide)) focusScale(
+        if (fx && (!open || !wide)) (if (Premium.on) Premium.cardScale() else focusScale(
             if (wide) 1.05f else if (clean) 1.06f else if (lowRam && !expand) 1.045f else 1.12f
-        ) else 1f,
+        )) else 1f,
         if (Look.motion == 0) snap() else if (lowRam || clean) tween(110)
         else androidx.compose.animation.core.spring(), label = "ps")
     // 17b: in the selected row the other cards step back
@@ -907,11 +909,13 @@ fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, 
     val visual: @Composable (Modifier) -> Unit = { mod ->
     Box(
         // Clean look: scale and rounded clip in one drawing layer (two layers per card on every frame before)
-        (if (clean) mod.graphicsLayer { scaleX = s; scaleY = s; this.shape = shape; clip = true }
+        // Premium (T-315): soft shadow under the focused card (drawn before its layer), still sheen and thin edge on it
+        (if (clean && Premium.on) mod.premiumShadow(fx, dpx(10)).graphicsLayer { scaleX = s; scaleY = s; this.shape = shape; clip = true }.premiumSheen(fx)
+        else if (clean) mod.graphicsLayer { scaleX = s; scaleY = s; this.shape = shape; clip = true }
         else mod.graphicsLayer { scaleX = s; scaleY = s }.focusGlow(f, shape).clip(shape))
             // Clean look: a flat surface under the poster (the gradient was painted on every frame and then covered by the image)
             .then(if (clean && LmLook.ON && posterIn) Modifier else if (clean) Modifier.background(Surf2) else Modifier.background(remember(item, Surf2) { Brush.linearGradient(listOf(colorFor(item).copy(alpha = .75f), Surf2)) }))
-            .border(if (clean && f) 3.dp else 1.dp, if (f) (if (clean) Color.White else Color(0x40FFFFFF)) else CardLine, shape)
+            .border(if (clean && f && !Premium.on) 3.dp else 1.dp, if (f) (if (Premium.on) Premium.edge else if (clean) Color.White else Color(0x40FFFFFF)) else CardLine, shape)
     ) {
         // Poster at the bottom, the scene image fades in above it with the progress (no crossfade switch)
         val img: String? = when {
@@ -982,7 +986,8 @@ fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, 
         .then(if (item.kind == Kind.MOVIE || item.kind == Kind.SERIES) Modifier.quickActions(item, onClick) else Modifier)
         .clickable(onClick = onClick)
     // Netflix: covers only, no title or year under them (also less text to lay out while scrolling)
-    if (clean) Box(modifier.width(w).height(h).then(focusMod)) { visual(Modifier.fillMaxSize()) }
+    // Premium: the grown card and its shadow are drawn above the neighbors
+    if (clean) Box(modifier.width(w).height(h).then(if (Premium.on && fx) Modifier.zIndex(1f) else Modifier).then(focusMod)) { visual(Modifier.fillMaxSize()) }
     else if (overlay == 0) Box(modifier.width(w).height(h).then(focusMod)) { visual(Modifier.fillMaxSize()) }
     else {
         // In the layout the card always takes only its own space (nothing shifts) and expands over it: middle to both
@@ -1289,14 +1294,16 @@ fun WebMetaLine(item: Item, m: Meta?) {
 fun WebPill(text: String, icon: AIcon?, primary: Boolean, modifier: Modifier = Modifier, h: Int = 52, onClick: () -> Unit) {
     var f by remember { mutableStateOf(false) }
     val s by animateFloatAsState(if (f) focusScale(1.035f) else 1f, FocusMotion, label = "webpill")
-    val shape = RoundedCornerShape(dpx(9))
+    // Premium (T-315): full pill shape like the Apple TV app
+    val rad = if (Premium.on) dpx(h) / 2 else dpx(9)
+    val shape = RoundedCornerShape(rad)
     val ink = if (f || primary) Color(0xFF111111) else Color.White
     val ringPad = with(androidx.compose.ui.platform.LocalDensity.current) { 4.dp.toPx() }
     Row(
         modifier.graphicsLayer { scaleX = s; scaleY = s }
             .drawBehind {
                 if (f) drawRoundRect(Color(0x99FFFFFF), topLeft = Offset(-ringPad, -ringPad), size = Size(size.width + ringPad * 2, size.height + ringPad * 2),
-                    cornerRadius = CornerRadius(dpx(9).toPx() + ringPad), style = Stroke(ringPad * 0.6f))
+                    cornerRadius = CornerRadius(rad.toPx() + ringPad), style = Stroke(ringPad * 0.6f))
             }
             .height(dpx(h)).widthIn(min = dpx(120))
             .background(if (f || primary) Color.White else Color(0xB3222224), shape)
@@ -1316,8 +1323,10 @@ fun WebPill(text: String, icon: AIcon?, primary: Boolean, modifier: Modifier = M
 /** Option B hero title (Med, 17 Dec 2026): clean bold type, left-aligned, lines balanced so no lonely word wraps. */
 @Composable
 fun HeroTextTitle(title: String) {
-    Text(raw = true, text = title, color = Color.White, fontSize = spx(64), lineHeight = spx(66), fontWeight = FontWeight.ExtraBold,
-        letterSpacing = (-1.6).sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = dpx(560)),
+    // Premium (T-315): larger, tighter type on a wider line
+    val p = Premium.on
+    Text(raw = true, text = title, color = Color.White, fontSize = spx(if (p) 86 else 64), lineHeight = spx(if (p) 86 else 66), fontWeight = FontWeight.ExtraBold,
+        letterSpacing = (if (p) -2.8 else -1.6).sp, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.widthIn(max = dpx(if (p) 860 else 560)),
         style = androidx.compose.ui.text.TextStyle(lineBreak = androidx.compose.ui.text.style.LineBreak.Heading))
 }
 

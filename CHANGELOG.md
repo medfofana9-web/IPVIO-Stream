@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased – Premium look, step 1 (T-315)
+- New switch Settings → Design → "Premium look" (off by default; also on the phone settings page). With it on: the selected
+  card on Home grows about 10 % above its neighbours with a soft shadow, a still sheen and a thin light edge instead of the
+  white frame; the big picture on Home is taller with a larger title; the hero buttons are full pills; the menu tabs sit
+  together in one pill, the selected tab white.
+- Speed rules: no blur, no elevation shadows, no endless animation; only the focused card draws the extra layers.
+  Test builds start with the switch on, so the CI speed test compares the new look with the current one's earlier runs.
+- Nothing changes with the switch off. No stored data changes (new key `premium_look` in the existing flags file).
+
 ## Unreleased – TV reports of 20-21 Dec
 - Problem reports: a TV waking from standby no longer reports a "freeze" while it was only waiting for the screen to come
   back (TV report #326, Fire TV, 12.7 s around coming back to the app). Real freezes while the app is in use are still
