@@ -561,7 +561,14 @@ private fun HubOverview(feed: SportFeed.State, hub: HubCtx, selectedSport: Strin
                     Text(raw = true, text = "On now", color = Color.White, fontSize = spx(24), fontWeight = FontWeight.Bold)
                     if (liveAll.isEmpty()) Text(raw = true, text = "No live games right now", color = Muted, fontSize = spx(17))
                     else choices.forEach { g ->
-                        key(g.key) { CinemaSportsCompact(g, g.key == feature.key) { featuredKey = g.key } }
+                        key(g.key) {
+                            CinemaSportsCompact(g, g.key == feature.key,
+                                onSelect = { featuredKey = g.key },
+                                onActivate = {
+                                    featuredKey = g.key
+                                    if (g.state == 1) hub.watch(g) else hub.open(g)
+                                })
+                        }
                     }
                 }
             }
@@ -618,13 +625,15 @@ private fun CinemaSportsFeature(g: SportData.Game, hub: HubCtx, modifier: Modifi
 }
 
 @Composable
-private fun CinemaSportsCompact(g: SportData.Game, selected: Boolean, onSelect: () -> Unit) {
+private fun CinemaSportsCompact(g: SportData.Game, selected: Boolean, onSelect: () -> Unit, onActivate: () -> Unit) {
     var focused by remember { mutableStateOf(false) }
     val shape = RoundedCornerShape(dpx(11))
     Row(Modifier.fillMaxWidth().height(dpx(62)).clip(shape)
         .background(if (selected) Color(0xFF2B2B31) else Color(0xFF17171A))
         .border(if (focused) 3.dp else 1.dp, if (focused || selected) Color.White else Color(0x22FFFFFF), shape)
-        .trackFocus().onFocusChanged { focused = it.isFocused; if (it.isFocused) onSelect() }.clickable(onClick = onSelect).padding(horizontal = dpx(10)),
+        // Remote focus previews the matchup; OK activates the game through HubCtx.watch.
+        .trackFocus().onFocusChanged { focused = it.isFocused; if (it.isFocused) onSelect() }
+        .clickable(onClick = onActivate).padding(horizontal = dpx(10)),
         verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dpx(8))) {
         TeamLogo(g.away.logo, g.away.abbr, dpx(32))
         Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(dpx(2))) {
