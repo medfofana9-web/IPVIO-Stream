@@ -194,7 +194,11 @@ internal fun SettingsPageBody(page: Int, ctx: Context, onAdd: () -> Unit, reload
         13 -> StoragePage(ctx)
         14 -> DiagPage(ctx, reload)
         16 -> BoomerPage(ctx) { setPage(-1) }
-        17 -> { HomeLayoutPage(ctx); SectionTitle("Menü"); MenuPage(ctx); SectionTitle("Ansicht"); ViewPage(ctx) }
+        17 -> {
+            // T-315: the Design page has no entry in the settings menu, so the premium switch is here (Appearance)
+            ToggleRow("Premium look", "Larger picture on Home; the selected card grows with a soft shadow and a sheen.", FofPrefs.premium) { FofPrefs.setFlag(ctx, "premium_look", it) }
+            HomeLayoutPage(ctx); SectionTitle("Menü"); MenuPage(ctx); SectionTitle("Ansicht"); ViewPage(ctx)
+        }
         15 -> ListImportPage(ctx)
         18 -> StremioPage(ctx)
         19 -> FofSportsPage(ctx)
@@ -813,8 +817,6 @@ private fun DesignPage(ctx: Context) {
 
     // Space stays on the right for the preview
     Column(Modifier.padding(end = DesignPreview.WIDTH + 24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-    // T-315: the new look is a switch until the TVs' reports confirm it is as fast as the current one
-    ToggleRow("Premium look", "Larger picture on Home; the selected card grows with a soft shadow and a sheen.", FofPrefs.premium) { FofPrefs.setFlag(ctx, "premium_look", it) }
     SectionTitle("Fertige Designs")
     Look.DESIGNS.chunked(3).forEach { row ->
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {

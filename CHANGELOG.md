@@ -1,7 +1,7 @@
 # Changelog
 
 ## Unreleased – Premium look, step 1 (T-315)
-- New switch Settings → Design → "Premium look" (off by default; also on the phone settings page). With it on: the selected
+- New switch Settings → Appearance → Customize home → "Premium look" (off by default; also on the phone settings page). With it on: the selected
   card on Home grows about 10 % above its neighbours with a soft shadow, a still sheen and a thin light edge instead of the
   white frame; the big picture on Home is taller with a larger title; the hero buttons are full pills; the menu tabs sit
   together in one pill, the selected tab white.

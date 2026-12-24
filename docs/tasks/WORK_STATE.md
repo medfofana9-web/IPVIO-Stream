@@ -1,5 +1,15 @@
 # Work state
 
+## 24 Dec 2026 – T-315 premium look, step 1 (Home), released as 1.3.430 (early channel)
+- Med approved the preview ("Design canvas: FOF TV premium redesign preview") and the plan in `docs/tasks/T-315-premium-look.md`.
+- Released behind the switch "Premium look" (key `premium_look` in `fof_flags`, off; on in `-test` builds). 1.3.431 moves the
+  switch to Appearance → Customize home (page 17): the Design page (3) has no entry in the settings menu.
+- CI on 4d9e9af: perf-test Home 42 ms median, 194/637 slow (30 %) with the new look vs 46 ms / 36 % (main, 24 Dec);
+  playback-test and pr-quality passed.
+- Next: Med switches it on and the early-channel reports (`perf: tab0`, `idle-draw`) are compared with 1.3.428/1.3.429; then
+  phase C (title page), D (Sports), E (player plate), F (website/Mac/iPhone), G (default on).
+- Daily auto-report work of 24 Dec: no code change; #346 merged into #152, #232 and #110 closed, cause comments on #345, #91.
+
 ## 21 Dec 2026 – daily auto-report run
 - #326 (1.3.422, Fire TV, 12.7 s "freeze" around `onRestart` after standby, main mostly waiting): `FreezeLogic.hidden` now
   also counts a stall that began before `onStart`; `MessageQueue.next` on top counts as idle (`FreezeLogicTest`).
