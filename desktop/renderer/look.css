@@ -247,7 +247,7 @@ html body { background: #000 !important; transition: none !important; }
   .lmh-bg, .lmh-in.in, .lmc .pv, .card.wide, .card.lmlive, .sk::before { transition: none !important; animation: none !important; }
 }
 
-/* ---------- Premium look (T-315, same switch name as the TV app: profile menu → "Premium look").
+/* ---------- Premium look (T-315, same switch name as the TV app: profile menu → "Premium look", on by default).
    The focused or hovered card grows above its neighbours with a soft shadow, a still sheen and a thin light edge instead of
    the white outline; the menu tabs sit in one pill, the current tab white; hero buttons are full pills. No backdrop blur. */
 body.premium .lmc .pv, body.premium .card.wide, body.premium .card.lmlive { transition: transform .22s cubic-bezier(.2,.8,.2,1), box-shadow .22s; }

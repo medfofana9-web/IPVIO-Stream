@@ -96,3 +96,8 @@ Sports: open a live game; switch the look back to Classic.
 - `HomeParts.kt` `RowPosterCard`: with `Premium.on` (clean look, not `plain`) the existing wide preview (`PreviewInfo`) opens
   after 1 s, always to the right (the selected card sits in the first slot), no per-card `onGloballyPositioned`, snap on Lite.
 - Renderer: `focusPreviewOpen` / `focusPreviewWire` in `app.js`, `.fpv` in `look.css`, data from the card (`data-pvd`, `data-pvg`).
+
+### Phase G (default on), 25 Dec 2026
+- Med: "premium look on regardless ... it should be the norm". `FofPrefs.premium` defaults to true (`premium_look`), the
+  renderer's `premiumLook` too. An explicit "off" stays off. CI perf runs had measured the look on since step 1
+  (34-44 ms median vs 46 ms baseline).

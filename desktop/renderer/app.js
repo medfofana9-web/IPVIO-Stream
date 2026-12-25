@@ -612,8 +612,8 @@ function focusPreviewWire() {
 function renderShell(tab) {
   clearProviderCatalog(); // Metadata credentials/results are session-only and never cross a profile switch.
   document.body.classList.toggle('noScores',!!store.get('hideScores:'+acct.profile?.id,true));
-  // Premium look (T-315): the same switch as on the TV, per device; off until the TVs confirm the speed
-  document.body.classList.toggle('premium',!!store.get('premiumLook',false));
+  // Premium look (T-315): the same switch as on the TV, per device; on by default (Med, 25 Dec 2026)
+  document.body.classList.toggle('premium',!!store.get('premiumLook',true));
   focusPreviewWire();
   const p = acct.profile;
   $('#app').innerHTML = `<div class="shell"><nav class="rail" aria-label="Main navigation"><span class="cinema-brand">FOF TV</span><div class="tabs">
@@ -949,7 +949,7 @@ function profileMenu(switchProfile){
   add('Sign out',signOut);
   add(sharing()?'Turn on private viewing':'Share viewing status',()=>$('#shr').click());
   add('Guests',guestPassSheet);add('Playback health',()=>go('health'));
-  add(store.get('premiumLook',false)?'Premium look: on':'Premium look: off',()=>{const on=!store.get('premiumLook',false);store.set('premiumLook',on);document.body.classList.toggle('premium',on);});
+  add(store.get('premiumLook',true)?'Premium look: on':'Premium look: off',()=>{const on=!store.get('premiumLook',true);store.set('premiumLook',on);document.body.classList.toggle('premium',on);});
   document.body.appendChild(bg);drawPin();requestAnimationFrame(()=>{bg.classList.add('on');bg.querySelector('.sx').focus();});
 }
 let presAt = 0;

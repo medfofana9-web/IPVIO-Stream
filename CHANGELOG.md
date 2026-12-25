@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased – Premium look is the norm
+- The premium look is now on for everyone on the TV, website, Mac and iPhone, without switching it on (Med, 25 Dec). The
+  switch stays (TV: Settings → Appearance → Customize home; website/Mac: profile menu) for anyone who wants the old look;
+  someone who already switched it off keeps it off.
+
 ## Unreleased – Poster preview on rest (Premium look, option B)
 - With "Premium look" on, resting on a poster for a second opens it into a wide preview over its neighbours: the title's
   picture, title, rating, year, seasons or length, quality, genres and three lines of story. Moving on closes it. On Lite

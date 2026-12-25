@@ -27,8 +27,8 @@ object FofPrefs {
     var cleanLook by mutableStateOf(true)
         private set
 
-    /** Premium look (T-315): Apple TV-style focus and a larger picture on Home. Off until the TVs' reports confirm the speed. */
-    var premium by mutableStateOf(false)
+    /** Premium look (T-315): Apple TV-style focus, poster previews and a larger picture on Home. On by default. */
+    var premium by mutableStateOf(true)
         private set
 
     fun setFlag(c: Context, key: String, on: Boolean) {
@@ -55,9 +55,8 @@ object FofPrefs {
         // scrolling Home). The fast focus comes back once on every profile; the Netflix styling itself stays.
         if (!p.getBoolean("fast_v2", false)) p.edit().putBoolean("clean_look", true).putBoolean("netflix_v1", true).putBoolean("fast_v2", true).apply()
         cleanLook = p.getBoolean("clean_look", true)
-        // Test builds (CI speed and playback tests) start with the premium look, so perf-test.yml compares it with the
-        // current look's earlier runs before it reaches any TV (T-315). Release builds keep it off until switched on.
-        premium = p.getBoolean("premium_look", BuildConfig.VERSION_NAME.endsWith("-test"))
+        // Premium look is the norm (Med, 25 Dec 2026, T-315 phase G): on unless someone switched it off on this profile
+        premium = p.getBoolean("premium_look", true)
         spoilerText = p.getBoolean("spoiler_text", false)
         // Play starts the best confirmed source by itself (once per profile; "Ask me every time" stays available)
         if (!p.getBoolean("one_click_v2", false)) p.edit().putBoolean("one_click", true).putBoolean("one_click_v2", true).apply()
