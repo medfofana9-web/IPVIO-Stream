@@ -651,3 +651,7 @@ U-1: move the Media3-dependent code out of `PlayerLogic.kt` (see `docs/REFACTORI
 - P2 sports: quick menu, multiview from a game. OPEN: score overlay toggle, RedZone mode (needs event data).
 - P3 Watch Together: rooms, codes, sync, reactions, text chat. OPEN: voice (not planned yet).
 - Perf: emulator baseline 520/1088 slow frames (d18ee8f) → 202/537 on 1.3.107 run. OPEN: measure on a real Fire TV.
+
+## 2026-12-25 – T-316 sources ready before the start
+- Done: see `docs/tasks/T-316-pregame-sources.md`. TV, website, Mac, iPhone.
+- Open: check on a real TV with the provider's channels.

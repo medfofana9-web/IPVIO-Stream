@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased – Games can be watched before they start (T-316)
+- Sports: from two hours before the listed start the big game shows "Watch pregame" (then "Watch live") with its sources
+  ready, and OK on its card plays it, so the warmups can be watched. Before, the app waited until ESPN called the game live,
+  often ten minutes after the listed time (Med, 25 Dec: Spurs at Knicks, listed 12:00). Same on the website, Mac and iPhone.
+- A game no longer leaves "Coming Up" five minutes after its listed start while the score feed still says "scheduled".
+- Website, Mac, iPhone: before the start, channels are matched by the TV guide entry at the start (network and team
+  channels were left out); the big game turns live by itself while the page is open.
+- A channel without a picture before the start is no longer remembered as broken.
+- TV: the featured game stays fully visible when its button is selected (its upper half was behind the tabs).
+
 ## Unreleased – Premium look, step 4 (T-315)
 - Home: the big picture now starts at the very top of the screen and the menu floats over it on a soft dark fade, like the
   Apple TV app (it sat on its own dark band before). The rows start where they did.

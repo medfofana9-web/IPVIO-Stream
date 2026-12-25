@@ -108,6 +108,8 @@ object SportSession {
         channels.forEach { gameOfCh[it.id] = key }
     }
     fun rejected(id: String) = id in failed
+    /** The channel was started for a game that has not begun: a failure now says nothing about the feed at the start. */
+    fun beforeStart(id: String?): Boolean = owns(id) && game(id)?.let { Pregame.notBegun(it) } == true
     fun stop() { initialGame = null; discoverJob?.cancel(); returnKey = null; order = emptyList(); cands.clear(); pick.clear(); gameOfCh.clear(); failed.clear(); autoTries.clear() }
 
     /** Starts a session for [g] with its [first] channels; other live games are added in the background. */
@@ -239,7 +241,9 @@ object SportSession {
     private fun pickAfter(k: String, chId: String): Item? {
         val failedUrl = cands[k]?.firstOrNull { it.id == chId }?.url
         val g = SportFeed.latest[k] ?: return null
-        if (g.state != 1) return null
+        if (g.state != 1 && !Pregame.open(g)) return null
+        // Before the start a channel is judged by its guide at the start, not by what it shows now
+        val at = if (g.state == 1) System.currentTimeMillis() / 1000 else maxOf(g.start, System.currentTimeMillis() / 1000)
         val health = SportHealth.snapshot(app)
         val now = System.currentTimeMillis()
         // Preserve the matcher's order within each tier, even for late arrivals.
@@ -250,7 +254,7 @@ object SportSession {
             if (ch.id in failed || ch.id == chId || ch.url == failedUrl || DeadLinks.isDead(ch.url)) false
             else {
                 val fresh = SportFresh.apply(listOf(ch)).firstOrNull() ?: ch
-                val guide = runCatching { SportGuard.entryAt(Xmltv.forChannel(fresh.tvgId), System.currentTimeMillis() / 1000) }.getOrNull()
+                val guide = runCatching { SportGuard.entryAt(Xmltv.forChannel(fresh.tvgId), at) }.getOrNull()
                 val title = fresh.title
                 val verdict = SportGuard.check(title, guide) { SportWatch.showMatches(g, it) }
                 !SportGuard.wrongLeague(title, g.league) &&

@@ -2165,6 +2165,9 @@ const teamCol = c => c ? '#' + String(c).replace('#', '') : '#2a3142';
 // Matchup artwork is derived exclusively from feed team identities, not unverified venue photos.
 const sportArtColor = c => /^[0-9a-f]{6}$/i.test(String(c || '').replace(/^#/, '')) ? teamCol(c) : '#2a3142';
 const sportTime = g => new Date(g.date).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' });
+// Warmups (T-316): ESPN calls a game live only at tip-off, often ten minutes after the listed time. From two hours before the
+// start until an hour after it a game still marked scheduled plays like a live one (same rule as Pregame.kt on the TV).
+const pregameOpen = (g, now = Date.now()) => { const t = Date.parse(g.date); return g.state === 'pre' && !/postpon|delay|cancel|abandon/i.test(g.detail || '') && now >= t - 7200000 && now <= t + 3600000; };
 const sportHeading = g => g.state === 'in' ? 'Live now' : g.state === 'post' ? 'Final' : 'Upcoming';
 function sportMark(t, eager = false) {
   return `<span class="sport-mark"><span aria-hidden="true">${esc(t.abbr || (t.short || '').slice(0,3))}</span>${t.logo ? `<img alt="" loading="${eager ? 'eager' : 'lazy'}" decoding="async" src="${esc(t.logo)}" onerror="this.remove()">` : ''}</span>`;
@@ -2178,12 +2181,12 @@ function spCard(g, i, compact = false) {
 function spPanel(g) {
   const p = $('#spp'); if (!p) return;
   stopPreview();
-  const live = g.state === 'in';
+  const live = g.state === 'in', pre = !GUEST && pregameOpen(g);
   p.innerHTML = `<div class="spbig sport-hero" style="--away:${sportArtColor(g.away.color)};--home:${sportArtColor(g.home.color)}">
     <div class="sport-hero-copy"><div class="sport-eyebrow">${live ? '<span class="live">LIVE NOW</span>' : esc(sportHeading(g))}<span>${esc(g.league || '')}</span></div>
     <h2>${[g.away, g.home].map((t,i) => `<span class="spr">${i ? '<span class="sport-vs">vs</span>' : ''}${esc(t.name || t.short)}${g.state !== 'pre' && g.lk !== 'boxing' ? `<b>${esc(t.score || '0')}</b>` : ''}</span>`).join('')}</h2>
     <div class="spw"><b>${esc(live ? g.detail : g.state === 'post' ? 'Final' : sportTime(g))}</b><span id="spch">${esc([g.venue, ...g.nets].filter(Boolean).join(' · '))}</span></div>
-    <div class="sport-actions"><button class="btn primary" id="spwatch"><i class=ic-play></i>${live ? 'Watch live' : 'Game options'}</button>${live ? '<button class="btn" id="spoptions">Game options</button>' : ''}${live && !GUEST && !NATIVE && acct.playlist ? '<button class="btn" id="spmulti">+ Multi-view</button>' : ''}</div></div>
+    <div class="sport-actions"><button class="btn primary" id="spwatch"><i class=ic-play></i>${live || (pre && Date.now() >= Date.parse(g.date)) ? 'Watch live' : pre ? 'Watch pregame' : 'Game options'}</button>${live || pre ? '<button class="btn" id="spoptions">Game options</button>' : ''}${live && !GUEST && !NATIVE && acct.playlist ? '<button class="btn" id="spmulti">+ Multi-view</button>' : ''}</div></div>
     <div class="sport-hero-marks">${sportMark(g.away,true)}<span aria-hidden="true">vs</span>${sportMark(g.home,true)}</div>
   </div>`;
   $('#spwatch').onclick = () => { stopPreview(); quickGame(g); };
@@ -2403,7 +2406,7 @@ async function renderSports(pg) {
   renderSports.idx = idx; clearInterval(renderSports.live);
   renderSports.live = setInterval(async () => {
     if (current !== 'sports' || !$('#sg')) { clearInterval(renderSports.live); return; }
-    const L = renderSports.idx || [], paths = [...new Set(L.filter(g => g.state === 'in').map(g => g.path))];
+    const L = renderSports.idx || [], paths = [...new Set(L.filter(g => g.state === 'in' || (pregameOpen(g) && Date.parse(g.date) < Date.now() + 300000)).map(g => g.path))];
     if (!paths.length || document.hidden || !valid() || renderSports.refreshing) return;
     renderSports.refreshing = true;
     let fresh = {};
@@ -2412,11 +2415,14 @@ async function renderSports(pg) {
     finally { renderSports.refreshing = false; }
     if (!valid()) return;
     L.forEach((g, i) => {
-      const f = fresh[g.id]; if (!f) return;
+      const f = fresh[g.id]; if (!f || f.state === 'pre') return;
+      const began = g.state === 'pre';
       Object.assign(g.home, { score: f.home.score }); Object.assign(g.away, { score: f.away.score }); g.detail = f.detail; g.state = f.state;
       if (store.get('castGame', '') === g.id && $('#tvr-sc')) $('#tvr-sc').textContent = `${f.away.score || 0} – ${f.home.score || 0}`, $('#tvr-dt') && ($('#tvr-dt').textContent = f.state === 'post' ? 'Final' : f.detail);
       const el = $('#sg') && $('#sg').querySelector(`.spc[data-g="${i}"]`); if (!el) return;
       const bs = el.querySelectorAll('.spt b'); if (bs[0]) bs[0].textContent = f.away.score || '0'; if (bs[1]) bs[1].textContent = f.home.score || '0';
+      // The game just began: the big panel gets its live buttons and score, keeping the focus where it was
+      if (began && renderSports.sel === g.id && $('#spp')) { const at = document.activeElement?.id, had = $('#spp').contains(document.activeElement); spPanel(g); if (had) ($('#' + at) || $('#spwatch'))?.focus({ preventScroll: true }); }
       const w = el.querySelector('.sps b'); if (w) w.textContent = f.state === 'post' ? 'Final' : f.detail;
       if (renderSports.sel === g.id && $('#spp')) {
         const ps = $('#spp').querySelectorAll('.spr b'); if (ps[0]) ps[0].textContent = f.away.score || '0'; if (ps[1]) ps[1].textContent = f.home.score || '0';
@@ -2494,6 +2500,8 @@ function sportHistory(now) {
 }
 function observeGame(c, value, now = Date.now()) {
   if (!c || !c.live || !c.game || !c.url || (typeof navigator !== 'undefined' && navigator.onLine === false)) return;
+  // No picture before the start says nothing about the feed at the start: many event channels open only then
+  if (value < 0 && c.game.state === 'pre' && now < Date.parse(c.game.date) + 900000) return;
   const rows = sportHistory(now), key = sportFeedKey(c.game, c.url), old = rows[key];
   rows[key] = { at: now, quality: Math.max(-12, Math.min(12, Math.trunc((old?.quality || 0) * 2 / 3) + value)),
     until: value === -6 ? now + 600000 : value > 0 ? 0 : old?.until || 0 };
@@ -2593,9 +2601,12 @@ function guideVerdict(g,title){
 async function matchFeeds(g){
   const candidates=gameChannels(g).filter(c=>!c.cooling&&c.url);
   const checks=await Promise.all(candidates.slice(0,10).map(async c=>{
-    if(g.state!=='in'||!c.sid||!live.xt)return c.exact?c:null;
+    const pre=pregameOpen(g);
+    if((g.state!=='in'&&!pre)||!c.sid||!live.xt)return c.exact?c:null;
     const guide=await Promise.race([epgOf(c).catch(()=>null),new Promise(r=>setTimeout(()=>r(null),c.exact?600:1050))]);
-    const verdict=guideVerdict(g,guide?.now?.title);
+    // Before the start: the guide entry that covers the start counts, not the show that is on now
+    const at=Date.parse(g.date)/1000+60, entry=pre?[guide?.now,guide?.next].find(e=>e&&e.start<=at&&e.end>at):guide?.now;
+    const verdict=guideVerdict(g,entry?.title);
     if(verdict<0||(!c.exact&&!verdict))return null;
     return {...c,exact:true,guideMatch:verdict===1};
   }));
@@ -2603,7 +2614,7 @@ async function matchFeeds(g){
 }
 let gameRequest=0;
 async function quickGame(g) {
-  if(g.state!=='in')return watchGame(g);
+  if(g.state!=='in'&&(GUEST||!pregameOpen(g)))return watchGame(g);
   const request=++gameRequest,screen=current,viewer=acct.profile;
   const valid=()=>request===gameRequest&&screen===current&&acct.profile===viewer;
   if(GUEST){const l=await sportsBiteFor(g).catch(()=>[]);if(!valid())return;return l.length?guestGame(g,l,0):watchGame(g);}
