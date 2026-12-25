@@ -599,7 +599,7 @@ fun HomeScreen(
             if (kw != null && !KeepWatching.shown) KeepWatchingCard(kw.first, kw.second, Modifier.zIndex(2f).align(Alignment.BottomEnd)) { onResume(kw.first, kw.second) }
         }
         // Premium (T-315): on Home the big picture starts at the top of the screen, under the floating top bar
-        val underBar = tab == 0 && Premium.on && !KidsMode.on
+        val underBar = false
         BoxWithConstraints(Modifier.fillMaxSize().sidebarPad(underBar)) {
             // Card widths and height of the big picture from the available space (as in the design: everything at a glance)
             val grid = remember(maxWidth, Design.k, General.cardSize, tab, LmLook.ON) {
