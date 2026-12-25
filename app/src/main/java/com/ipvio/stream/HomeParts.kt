@@ -849,7 +849,10 @@ fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, 
     // Clean look (Nuvio style): calm focus (small scale, white frame), no dimming, no preview; title and year under the poster
     val clean = FofPrefs.cleanLook || Lite.on
     MainSampler.firstCard()
-    val overlay = if (clean) 0 else overlay0
+    // Premium (T-315, Med 24 Dec 2026, option B): resting on a poster opens it into a wide preview with its picture and
+    // info, over its neighbours (the row never re-lays-out). Opens after 1 s of rest, never while moving through a row.
+    val prem = Premium.on && clean && !plain
+    val overlay = if (prem) 3 else if (clean) 0 else overlay0
     val st = rememberMetaState(item)
     val m = st.meta
     var f by remember { mutableStateOf(false) }
@@ -861,8 +864,8 @@ fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, 
     val viewW = androidx.compose.ui.platform.LocalView.current
     // Even with animation "Off" the preview expands (then without motion, see snap below)
     // Preview style (View > Preview on highlight): info on the poster (default) or wide scene image
-    val wide = General.previewStyle == 1
-    val canOpen = expand && !Lite.on && !clean && (if (wide) m?.backdrop != null else m != null)
+    val wide = prem || General.previewStyle == 1
+    val canOpen = if (prem) m?.backdrop != null && !ViewLive.active else expand && !Lite.on && !clean && (if (wide) m?.backdrop != null else m != null)
     // View settings live preview: one card shows its highlighted state so the preview style can be judged on a real title
     val demo = ViewLive.active && ViewLive.tab == 0 && ViewLive.demoId == item.id
     val fx = f || demo
@@ -877,8 +880,9 @@ fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, 
     LaunchedEffect(fx, canOpen) {
         if (fx && canOpen) {
             // Expand only after a longer dwell (look at the cover in peace); nothing happens while paging through
-            kotlinx.coroutines.delay(if (wide) 1500 else 1300)
-            if (overlay == 3) mode = if (pos[0] < 0.36f) 1 else if (pos[0] > 0.64f) 2 else 3
+            kotlinx.coroutines.delay(if (prem) 1000 else if (wide) 1500 else 1300)
+            // Premium: the selected card sits in the row's first slot (CenterGlide), so it always opens to the right
+            if (overlay == 3) mode = if (prem) 1 else if (pos[0] < 0.36f) 1 else if (pos[0] > 0.64f) 2 else 3
             open = true
         } else open = false
     }
@@ -886,7 +890,8 @@ fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, 
     // A single progress value 0..1 controls width, scene image and text: even and without stutter
     val p by animateFloatAsState(
         if (open) 1f else 0f,
-        if (Look.motion == 0) snap() else tween(if (Look.motion == 1) 420 else 650, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        // Premium on Lite: opens at once (the widening re-measures the card on every frame of the animation)
+        if (Look.motion == 0 || (prem && Lite.on)) snap() else tween(if (prem || Look.motion == 1) 420 else 650, easing = androidx.compose.animation.core.FastOutSlowInEasing),
         label = "pp"
     )
     val w = if (wide) baseW + (h * (16f / 9f) - baseW) * p else baseW
@@ -987,7 +992,7 @@ fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, 
         .clickable(onClick = onClick)
     // Netflix: covers only, no title or year under them (also less text to lay out while scrolling)
     // Premium: the grown card and its shadow are drawn above the neighbors
-    if (clean) Box(modifier.width(w).height(h).then(if (Premium.on && fx) Modifier.zIndex(1f) else Modifier).then(focusMod)) { visual(Modifier.fillMaxSize()) }
+    if (clean && !prem) Box(modifier.width(w).height(h).then(if (Premium.on && fx) Modifier.zIndex(1f) else Modifier).then(focusMod)) { visual(Modifier.fillMaxSize()) }
     else if (overlay == 0) Box(modifier.width(w).height(h).then(focusMod)) { visual(Modifier.fillMaxSize()) }
     else {
         // In the layout the card always takes only its own space (nothing shifts) and expands over it: middle to both
@@ -995,7 +1000,8 @@ fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, 
         val eff = if (overlay == 3) mode else overlay
         Box(
             modifier.width(baseW).height(h).zIndex(if (fx || p > 0.01f) 1f else 0f)
-                .onGloballyPositioned { c -> pos[0] = (c.positionInRoot().x + c.size.width / 2f) / viewW.width.coerceAtLeast(1) }
+                // Not for premium: it ran for every card on every scroll frame, and premium does not need the position
+                .then(if (prem) Modifier else Modifier.onGloballyPositioned { c -> pos[0] = (c.positionInRoot().x + c.size.width / 2f) / viewW.width.coerceAtLeast(1) })
                 .then(focusMod)
         ) {
             Box(Modifier.wrapContentSize(align = if (eff == 2) Alignment.CenterEnd else if (eff == 1) Alignment.CenterStart else Alignment.Center, unbounded = true)) {

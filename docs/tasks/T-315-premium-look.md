@@ -91,3 +91,8 @@ Sports: open a live game; switch the look back to Classic.
 ### Phase E (player plate)
 - `PlayerScreen.kt`: the VOD controls column gets a rounded plate when `Premium.on && !cur.live` (modifier only). No playback
   behaviour changed, so no new scenario; `playback-test.yml` runs on the branch before main (test builds have the look on).
+
+### Poster preview on rest (option B, Med 24 Dec 2026)
+- `HomeParts.kt` `RowPosterCard`: with `Premium.on` (clean look, not `plain`) the existing wide preview (`PreviewInfo`) opens
+  after 1 s, always to the right (the selected card sits in the first slot), no per-card `onGloballyPositioned`, snap on Lite.
+- Renderer: `focusPreviewOpen` / `focusPreviewWire` in `app.js`, `.fpv` in `look.css`, data from the card (`data-pvd`, `data-pvg`).

@@ -584,11 +584,37 @@ const navStack = [];
 let pageEpoch = 0, currentArgs = null;
 
 const GUEST_HIDE = ['live', 'mylist', 'library', 'downloads'];
+// Premium look, option B (Med, 24 Dec 2026): resting on a poster for a second opens a wide preview beside it with the
+// title's picture and info (same as the TV). Mouse or keyboard focus; moving on, scrolling or a key closes it.
+let fpvT = null, fpvWired = false;
+function focusPreviewClose() { clearTimeout(fpvT); fpvT = null; document.getElementById('fpv')?.remove(); }
+function focusPreviewOpen(card) {
+  focusPreviewClose();
+  if (!document.body.classList.contains('premium') || !card.isConnected) return;
+  const tt = ttOf(card.dataset.id), r = card.getBoundingClientRect();
+  if (!tt || r.width < 40) return;
+  const w = Math.round(r.height * 16 / 9), right = r.right + 12 + w <= innerWidth - 8;
+  const el = document.createElement('div'); el.id = 'fpv'; el.className = 'fpv'; el.setAttribute('aria-hidden', 'true');
+  el.style.left = (right ? r.right + 12 : Math.max(8, r.left - 12 - w)) + 'px'; el.style.top = r.top + 'px'; el.style.width = w + 'px'; el.style.height = r.height + 'px';
+  const meta = $('.lmt small', card)?.textContent || '', rt = $('.lmrt', card)?.textContent || '';
+  el.innerHTML = `<img src="${esc(bgOf(tt))}" alt="" onerror="this.remove()"><div class="fpv-t"><b>${esc(card.title)}</b><small>${esc([meta, rt ? '★ ' + rt : '', card.dataset.pvg].filter(Boolean).join('  ·  '))}</small>${card.dataset.pvd ? `<p>${esc(card.dataset.pvd)}</p>` : ''}<span>Click to open</span></div>`;
+  document.body.appendChild(el);
+  requestAnimationFrame(() => el.classList.add('on'));
+}
+function focusPreviewWire() {
+  if (fpvWired) return; fpvWired = true;
+  const arm = e => { const c = e.target.closest?.('.card.lmc'); if (!c) return; clearTimeout(fpvT); fpvT = setTimeout(() => focusPreviewOpen(c), 1000); };
+  const disarm = e => { const c = e.target.closest?.('.card.lmc'); if (c && !c.contains(e.relatedTarget)) focusPreviewClose(); };
+  document.addEventListener('mouseover', arm); document.addEventListener('focusin', arm);
+  document.addEventListener('mouseout', disarm); document.addEventListener('focusout', disarm);
+  document.addEventListener('scroll', focusPreviewClose, true); document.addEventListener('keydown', focusPreviewClose, true);
+}
 function renderShell(tab) {
   clearProviderCatalog(); // Metadata credentials/results are session-only and never cross a profile switch.
   document.body.classList.toggle('noScores',!!store.get('hideScores:'+acct.profile?.id,true));
   // Premium look (T-315): the same switch as on the TV, per device; off until the TVs confirm the speed
   document.body.classList.toggle('premium',!!store.get('premiumLook',false));
+  focusPreviewWire();
   const p = acct.profile;
   $('#app').innerHTML = `<div class="shell"><nav class="rail" aria-label="Main navigation"><span class="cinema-brand">FOF TV</span><div class="tabs">
     ${NAV.filter(([k]) => !GUEST || !GUEST_HIDE.includes(k)).map(([k, l]) => `<a data-k="${k}" role="button" tabindex="0" aria-current="${k === tab ? 'page' : 'false'}" class="${k === tab ? 'on' : ''}" title="${l}">${ICONS[k]}<span>${l}</span></a>`).join('')}</div><div class="tend">
@@ -752,7 +778,8 @@ function cardHtml(m, type, opts = {}) {
   if (!opts.poster && !opts.wide) {
     const t = (type || m.type) === 'series' ? 'series' : 'movie', img0 = posterOf(m), r = parseFloat(m.imdbRating);
     const y = String(m.releaseInfo || m.year || '').slice(0, 4), saved = acct.mylist.includes('stremio:' + m.id);
-    return `<div class="card lmc${opts.rank ? ' rk' : ''}" data-type="${t}" data-id="${esc(m.id)}" title="${esc(m.name)}" tabindex="0">${opts.rank ? `<span class="lmrank" aria-hidden="true">${opts.rank}</span>` : ''}<div class="pv"><div class="ph">${esc(m.name)}</div>${img0 ? `<img loading="lazy" decoding="async" src="${esc(img0)}" onerror="this.remove()">` : ''}<span class="lmchip">${t === 'series' ? 'SERIES' : 'FILM'}</span><button class="lmadd${saved ? ' on' : ''}" aria-label="${saved ? 'In My List' : 'Save to My List'}"><i class=${saved ? 'ic-check' : 'ic-plus'}></i></button>${r > 0 ? `<span class="lmrt">${STAR}${r.toFixed(1)}</span>` : ''}</div><div class="lmt"><b>${esc(m.name)}</b><small>${y ? esc(y) + ' · ' : ''}${t === 'series' ? 'Series' : 'Movie'}</small></div></div>`;
+    const pvd = esc(String(m.description || '').slice(0, 280)), pvg = esc((Array.isArray(m.genres) ? m.genres : []).slice(0, 3).join(' · '));
+    return `<div class="card lmc${opts.rank ? ' rk' : ''}" data-type="${t}" data-id="${esc(m.id)}" data-pvd="${pvd}" data-pvg="${pvg}" title="${esc(m.name)}" tabindex="0">${opts.rank ? `<span class="lmrank" aria-hidden="true">${opts.rank}</span>` : ''}<div class="pv"><div class="ph">${esc(m.name)}</div>${img0 ? `<img loading="lazy" decoding="async" src="${esc(img0)}" onerror="this.remove()">` : ''}<span class="lmchip">${t === 'series' ? 'SERIES' : 'FILM'}</span><button class="lmadd${saved ? ' on' : ''}" aria-label="${saved ? 'In My List' : 'Save to My List'}"><i class=${saved ? 'ic-check' : 'ic-plus'}></i></button>${r > 0 ? `<span class="lmrt">${STAR}${r.toFixed(1)}</span>` : ''}</div><div class="lmt"><b>${esc(m.name)}</b><small>${y ? esc(y) + ' · ' : ''}${t === 'series' ? 'Series' : 'Movie'}</small></div></div>`;
   }
   if (!opts.poster) {
     const bg = m.background || (tt ? bgOf(tt) : posterOf(m));

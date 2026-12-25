@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased – Poster preview on rest (Premium look, option B)
+- With "Premium look" on, resting on a poster for a second opens it into a wide preview over its neighbours: the title's
+  picture, title, rating, year, seasons or length, quality, genres and three lines of story. Moving on closes it. On Lite
+  it opens at once instead of widening (no animation); Top 10 covers keep their plain look. Website and Mac: the same
+  preview beside a hovered or focused poster (not on touch screens).
+
 ## Unreleased – TMDB on every TV without setup
 - Release builds carry the TMDB key from the repository secret `TMDB_KEY`, so title details, ratings and the streaming
   service pages work on every TV without entering a key. A key typed on a TV still wins. No change until the secret is set.
