@@ -43,6 +43,8 @@ internal object SportHealth {
     @Synchronized fun note(c: Context, id: String, value: Int) {
         if (!SportSession.owns(id)) return
         val game = SportSession.game(id) ?: return
+        // A feed with no picture before the start is not a bad feed: many event channels open only at the start (T-316)
+        if (value < 0 && Pregame.notBegun(game)) return
         load(c)
         val now = System.currentTimeMillis()
         val k = key(game.league, id)

@@ -82,7 +82,7 @@ val LocalRowFocus = compositionLocalOf { false }
  * Very large elements (the big picture at the top) are only brought into view as far as necessary, as before.
  */
 @OptIn(ExperimentalFoundationApi::class)
-class PivotSpec(private val pivot: Float, private val list: () -> androidx.compose.foundation.lazy.LazyListState) : BringIntoViewSpec {
+class PivotSpec(private val pivot: Float, private val keepFirst: Boolean = false, private val list: () -> androidx.compose.foundation.lazy.LazyListState) : BringIntoViewSpec {
     @Suppress("OVERRIDE_DEPRECATION")
     // A spring, not a tween: each Down press only moves the target and the list keeps its speed. A 300 ms tween started
     // again from standstill on every press (accelerate, brake, accelerate …), which made held or quick presses look uneven.
@@ -91,6 +91,15 @@ class PivotSpec(private val pivot: Float, private val list: () -> androidx.compo
         if (Look.motion == 0) tween(1) else androidx.compose.animation.core.spring(dampingRatio = 1f, stiffness = 520f)
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         if (size >= containerSize * 0.45f) return SmoothSpec.calculateScrollDistance(offset, size, containerSize)
+        // [keepFirst]: a button inside the first element (the featured game) shows that element from its top edge; the pivot
+        // scrolled its upper half, with the first team's name, behind the tabs
+        if (keepFirst) {
+            val s = list(); val top = s.layoutInfo.visibleItemsInfo.firstOrNull()
+            if (top != null && top.index == 0 && offset + size <= top.offset + top.size) {
+                val back = -s.firstVisibleItemScrollOffset.toFloat()
+                return if (back > -2f) 0f else back
+            }
+        }
         val d = offset - containerSize * pivot
         // 17c: At the start/end of the list it cannot go further – then ask for nothing more (otherwise the list keeps trying endlessly,
         // which keeps the Fire TV busy permanently). Ignore small remainders.

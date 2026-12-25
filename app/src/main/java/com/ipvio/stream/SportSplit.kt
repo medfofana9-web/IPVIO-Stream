@@ -130,7 +130,7 @@ internal fun SportSplit(games0: List<SportData.Game>, hub: HubCtx) {
             if (playing != null) delay(250)
             try {
                 when {
-                    g.state != 1 -> hub.open(g)
+                    !Pregame.playable(g) -> hub.open(g)
                     chooseSource -> hub.nav.open(HubPage.Watch(g))
                     else -> {
                         HubMemory.returnGame = g.key

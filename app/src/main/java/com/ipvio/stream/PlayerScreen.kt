@@ -466,7 +466,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         if (!SportSession.owns(cur.itemId) || !DeviceCaps.online(ctx)) return false
         if (SportSession.markFailure(cur.itemId)) {
             SportHealth.note(ctx, cur.itemId, -6)
-            FeedScore.failed(ctx, cur.itemId)
+            if (!SportSession.beforeStart(cur.itemId)) FeedScore.failed(ctx, cur.itemId)
         }
         val n = SportSession.next(cur.itemId) ?: return false
         sportT[0] = System.currentTimeMillis()
@@ -1281,7 +1281,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
             private fun giveUp(e: PlaybackException, status: Int, decoder: Boolean, sourceDown: Boolean) {
                 // A source that played this evening and then dropped is not a dead link (it may be back tomorrow)
                 val counts = !(sourceDown && readyOnce) && DeadLinkLogic.counts(status, decoder, DeviceCaps.online(ctx))
-                if (cur.archive == null && counts) DeadLinks.fail(ctx, cur.url, DeadLinkLogic.permanent(status))
+                if (cur.archive == null && counts && !SportSession.beforeStart(cur.itemId)) DeadLinks.fail(ctx, cur.url, DeadLinkLogic.permanent(status))
                 // The next copy gets its own quick tries
                 if (sourceDown) { netTries = 0; netWaitStart[0] = 0L }
                 if (cur.live && cur.archive == null && SportSession.owns(cur.itemId)) {

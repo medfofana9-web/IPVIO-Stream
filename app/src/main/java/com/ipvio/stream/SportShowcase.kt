@@ -81,7 +81,7 @@ private fun deep(c: Color, f: Float = 0.62f) = Color(c.red * f, c.green * f, c.b
 
 @Composable
 internal fun GameTile(g: SportData.Game, hub: HubCtx, modifier: Modifier = Modifier, place: String = "tile") =
-    GameTileCard(g, modifier, place) { if (g.state == 1) hub.watch(g) else hub.open(g) }
+    GameTileCard(g, modifier, place) { hub.press(g) }
 
 /** The matchup tile itself (also used by the Live sports row on the home screen). */
 @Composable
@@ -199,7 +199,7 @@ internal fun MacGameCard(g: SportData.Game, hub: HubCtx, modifier: Modifier = Mo
             .onFocusChanged { f = it.isFocused }
             .trackFocus()
             .restoreFocus(fkey)
-            .clickable { SportSession.lastTile = fkey; if (live) hub.watch(g) else hub.open(g) }
+            .clickable { SportSession.lastTile = fkey; hub.press(g) }
             .padding(horizontal = dpx(18), vertical = dpx(16))
     ) {
         Row(Modifier.fillMaxWidth().height(dpx(24)), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(dpx(10))) {

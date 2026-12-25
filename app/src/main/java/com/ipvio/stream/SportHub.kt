@@ -179,6 +179,8 @@ class HubCtx(val nav: HubNav, val live: List<Item>, private val onPlay: (Item, L
         play(ch, SportSession.zapList().ifEmpty { c })
     }
     fun open(g: SportData.Game) = nav.open(HubPage.Match(g))
+    /** OK on a game: play it when it is live or about to start ([Pregame]), otherwise its page. */
+    fun press(g: SportData.Game) { if (Pregame.playable(g)) watch(g) else open(g) }
 }
 
 /** Opens [p] (a game, team or league page) the next time the sports area is shown, e.g. from the search. */
@@ -288,7 +290,7 @@ fun SportHub(live: List<Item>, onPlay: (Item, List<Item>) -> Unit) {
     }
     val now = System.currentTimeMillis() / 1000
     val warmGames = feed.games.asSequence()
-        .filter { it.state == 1 || (it.state == 0 && it.start in now..(now + 10 * 60)) }
+        .filter { it.state == 1 || (Pregame.open(it, now) && it.start <= now + 30 * 60) }
         .distinctBy { it.key }
         .sortedWith(compareByDescending<SportData.Game> { SportFavs.isFavGame(it) }.thenByDescending { it.state }.thenBy { it.start })
         .take(4).toList()
@@ -426,7 +428,7 @@ private fun featured(games: List<SportData.Game>, hasCh: (SportData.Game) -> Boo
         live.firstOrNull { SportHubFavs.isFavGame(it) } ?: live.minByOrNull { popularity(it) }
             ?: up.firstOrNull { SportHubFavs.isFavGame(it) } ?: up.minByOrNull { popularity(it) * 100_000L + (it.start / 60) % 100_000L }
     val live = games.filter { it.state == 1 && !it.solo }
-    val up = games.filter { it.state == 0 && statusKind(it) == 0 && !it.solo }.sortedBy { it.start }
+    val up = games.filter { Pregame.upcoming(it) && !it.solo }.sortedBy { it.start }
     return pick(live.filter(hasCh), up.filter(hasCh))
         ?: pick(live, up)
         ?: games.filter { it.state == 1 }.firstOrNull()
@@ -453,7 +455,7 @@ private fun buildOverview(raw: List<SportData.Game>, hub: HubCtx, matchChannels:
     fun ch(g: SportData.Game): Boolean = matchChannels && hasCh.getOrPut(g.key) { hub.chans(g).isNotEmpty() }
     val liveG = games.filter { it.state == 1 }.sortedWith(compareBy({ if (SportHubFavs.isFavGame(it)) 0 else 1 }, { popularity(it) }))
     val liveMine = liveG.filter { ch(it) }
-    val upcoming = games.filter { it.state == 0 && statusKind(it) == 0 }.sortedBy { it.start }
+    val upcoming = games.filter { Pregame.upcoming(it) }.sortedBy { it.start }
     upcoming.take(30).forEach { ch(it) }
     val finals = games.filter { it.state == 2 }.sortedByDescending { it.start }
     val top = featured(games) { ch(it) }
@@ -506,7 +508,7 @@ private fun HubOverview(feed: SportFeed.State, hub: HubCtx, selectedSport: Strin
     }
     // Rows of different heights (wide tiles, grid cards): the focused row always settles at the same height, so Up and Down
     // move the page one row at a time instead of the minimal-scroll jumps
-    val pivot = remember(listState) { PivotSpec(0.18f) { listState } }
+    val pivot = remember(listState) { PivotSpec(0.18f, keepFirst = true) { listState } }
     androidx.compose.runtime.CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides pivot) {
     LazyColumn(state = listState, modifier = Modifier.onFocusChanged { inList = it.hasFocus }, contentPadding = PaddingValues(horizontal = DS.PageX, vertical = dpx(8)), verticalArrangement = Arrangement.spacedBy(dpx(14))) {
         when {
@@ -577,7 +579,7 @@ private fun HubOverview(feed: SportFeed.State, hub: HubCtx, selectedSport: Strin
                                 onSelect = { featuredKey = g.key },
                                 onActivate = {
                                     featuredKey = g.key
-                                    if (g.state == 1) hub.watch(g) else hub.open(g)
+                                    hub.press(g)
                                 })
                         }
                     }
@@ -625,10 +627,14 @@ private fun CinemaSportsFeature(g: SportData.Game, hub: HubCtx, modifier: Modifi
             }
             Text(raw = true, text = listOf(if (live) statusText(g) else dayTime(g.start), if (!SportPrefs.hideScores && live) scoreLine(g) else "").filter { it.isNotBlank() }.joinToString(" · "),
                 color = Color(0xCFFFFFFF), fontSize = spx(16), maxLines = 1, overflow = TextOverflow.Ellipsis)
-            WebPill(if (live) "Watch live" else "Game details", if (live) AIcon.Play else AIcon.Info, true,
+            // Warmups (T-316): from two hours before the start the main button plays, the game page is one step below
+            val pre = Pregame.open(g)
+            WebPill(if (live || pre) Pregame.label(live, g.start, System.currentTimeMillis() / 1000) else "Game details", if (live || pre) AIcon.Play else AIcon.Info, true,
                 Modifier.trackFocus(watchReq).focusProperties { if (railReq != null) right = railReq }, h = 44) {
-                if (live) hub.watch(g) else hub.open(g)
+                hub.press(g)
             }
+            if (pre) WebPill("Game details", AIcon.Info, false,
+                Modifier.trackFocus().focusProperties { if (railReq != null) right = railReq }, h = 40) { hub.open(g) }
             if (live && multiAvailable) WebPill("Multi-view", AIcon.Grid, false,
                 Modifier.trackFocus().focusProperties { if (railReq != null) right = railReq }, h = 40) { hub.goTab(1, SportData.sportOf(g)) }
         }
@@ -680,7 +686,7 @@ private fun CinemaSportsGridCard(g: SportData.Game, hub: HubCtx, modifier: Modif
         .background(Brush.horizontalGradient(listOf(a.copy(alpha = .32f), Color(0xFF141417), b.copy(alpha = .32f))))
         .border(if (focused && !Premium.on) 3.dp else 1.dp, if (focused) (if (Premium.on) Premium.edge else Color.White) else Color(0x22FFFFFF), shape)
         .onFocusChanged { focused = it.isFocused }.trackFocus().restoreFocus(fkey)
-        .clickable { SportSession.lastTile = fkey; if (g.state == 1) hub.watch(g) else hub.open(g) }.padding(dpx(12)),
+        .clickable { SportSession.lastTile = fkey; hub.press(g) }.padding(dpx(12)),
         verticalArrangement = Arrangement.spacedBy(dpx(7))) {
         Text(raw = true, text = (if (g.state == 1) "● LIVE · " else "") + g.league, color = if (g.state == 1) Color(0xFFFF7771) else Color(0xBFFFFFFF),
             fontSize = spx(13), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -748,7 +754,7 @@ private fun HubLive(feed: SportFeed.State, hub: HubCtx, sport: String?, sportReq
                             if (liveG.isEmpty()) "Sobald ein Spiel deiner Ligen beginnt, erscheint es hier." else "Ändere die Filter oder schau in den Spielplan.",
                             "Spielplan öffnen") { hub.goTab(2, sport) }
                     }
-                    val next = games.filter { it.state == 0 && statusKind(it) == 0 && sportMatch(it, sport) }.sortedBy { it.start }.take(10)
+                    val next = games.filter { Pregame.upcoming(it) && sportMatch(it, sport) }.sortedBy { it.start }.take(10)
                     if (next.isNotEmpty()) {
                         item(key = "nt") { HubSectionTitle("Als Nächstes") }
                         items(next, key = { "n" + it.key }) { g -> val ch = hub.chans(g).firstOrNull(); MatchRow(g, ch != null, timeFirst = true, chanName = ch?.let { SportNet.stripPrefix(it.title) }) { hub.open(g) } }

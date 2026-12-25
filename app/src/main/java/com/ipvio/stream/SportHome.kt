@@ -93,7 +93,7 @@ fun LiveSportsRow(live: List<Item>, onOpen: (Item) -> Unit, onSports: () -> Unit
             teamGames = all.filter { SportFavs.isFavGame(it) && it.state != 1 }.sortedWith(compareBy<SportData.Game> { if (it.state == 0) 0 else 1 }.thenBy { it.start })
             val now = System.currentTimeMillis() / 1000
             value = all.filter { g ->
-                g.state == 1 || (g.state == 0 && SportFavs.isFavGame(g) && g.start - now in 0..3600)
+                g.state == 1 || (g.state == 0 && SportFavs.isFavGame(g) && Pregame.open(g, now) && g.start - now <= 3600)
             }.sortedWith(compareByDescending<SportData.Game> { GameDayLogic.isClose(it) }.thenByDescending { SportFavs.isFavGame(it) }.thenByDescending { it.state }.thenBy { it.start })
             delay(if (value.isNotEmpty()) 10_000L else 180_000L)
         }

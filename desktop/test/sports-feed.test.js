@@ -8,6 +8,7 @@ const code = [
   grab(/const NET_ALIASES = [^\n]+\n/),
   grab(/function foldName\(s\) [\s\S]*?\.trim\(\); \}\n/),
   grab(/const TEAM_GENERIC = [^\n]+\n/),
+  grab(/const pregameOpen = [^\n]+\n/),
   grab(/const NFL_ALIASES = [^\n]+\n/),
   ...['nflCodes','nflNames','nflRejected','nflMatch','nflTeamFeed'].map(n => grab(new RegExp('function ' + n + '\\([^\\n]*\\) \\{[\\s\\S]*?\\n\\}\\n'))),
   grab(/function sportRejected\(g, title\) \{[\s\S]*?\n\}\n/),
@@ -21,7 +22,7 @@ const code = [
 ].join('\n');
 let history = {};
 const ctx = { store: { get: () => history, set: (_, data) => { history = data; } }, live: { chans: [] }, chMark: n => String(n), console, URL };
-vm.createContext(ctx); vm.runInContext(code + '\nthis.gameChannels = gameChannels; this.nextGameFeed = nextGameFeed; this.sameGameFeed = sameGameFeed;', ctx);
+vm.createContext(ctx); vm.runInContext(code + '\nthis.gameChannels = gameChannels; this.nextGameFeed = nextGameFeed; this.sameGameFeed = sameGameFeed; this.pregameOpen = pregameOpen;', ctx);
 
 const team = (name, short, nick, city, abbr) => ({ name, short, nick, city, abbr });
 const g = { id: '401', lk: 'nba', nets: ['NBA TV'], date: '2026-11-28T00:30:00Z',
@@ -182,4 +183,22 @@ ctx.matchFeeds(ita).then(list=>{
   assert.equal(list[0].name,'CBSSN');
   assert(!list.some(c=>bad.includes(c.name)||c.name===good[0]));
   console.log('Serie A, sports backups and guide conflict tests passed');
+  // Warmups (T-316): Spurs at Knicks, listed start an hour away, score feed still "pre"
+  const at = Date.now() + 3600000, sec = at / 1000;
+  const nyk = { id: 'nyk', lk: 'nba', league: 'NBA', date: new Date(at).toISOString(), state: 'pre', detail: 'Scheduled', nets: ['ABC'],
+    away: team('San Antonio Spurs', 'Spurs', 'Spurs', 'San Antonio', 'SA'), home: team('New York Knicks', 'Knicks', 'Knicks', 'New York', 'NY') };
+  assert.equal(ctx.pregameOpen(nyk), true);
+  assert.equal(ctx.pregameOpen(nyk, at + 12 * 60000), true, 'score feed late');
+  assert.equal(ctx.pregameOpen(nyk, at - 3 * 3600000), false);
+  assert.equal(ctx.pregameOpen({ ...nyk, detail: 'Postponed' }), false);
+  assert.equal(ctx.pregameOpen({ ...nyk, state: 'post' }), false);
+  ctx.live.chans = ['US: ABC HD', 'NBA: New York Knicks', 'NBA 03: Spurs vs. Knicks'].map((name, i) => ({ url: 'pre' + i, name, sid: i + 1 }));
+  const show = (title, a, b) => ({ title, start: sec + a, end: sec + b });
+  ctx.epgOf = async c => c.name.includes('ABC') ? { now: show('NBA Countdown', -7200, 0), next: show('NBA Basketball: Spurs at Knicks', 0, 9000) }
+    : c.name.includes('New York') ? { now: show('Knicks Classics', -7200, 0), next: show('Lakers vs. Celtics', 0, 9000) } : null;
+  return ctx.matchFeeds(nyk);
+}).then(list => {
+  assert.equal(JSON.stringify(list.map(c => c.url)), JSON.stringify(['pre0', 'pre2']), 'the guide at the start decides, a channel with another game stays out');
+  assert(list.every(ctx.sameGameFeed));
+  console.log('pregame sources: all checks passed');
 }).catch(e=>{console.error(e);process.exitCode=1;});
