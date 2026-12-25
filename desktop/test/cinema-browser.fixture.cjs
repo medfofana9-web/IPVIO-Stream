@@ -127,15 +127,19 @@ async function run(browser, spec) {
     await page.waitForSelector('#provider-token');
     await page.locator('#provider-token').fill('fixture-only-token-1234');
     await page.locator('#provider-connect button').click();
-    await page.waitForSelector('.provider-poster');
-    assert.equal(await page.locator('.provider-poster').count(),1,'adult titles are excluded');
-    assert.match(await page.locator('.provider-poster').innerText(),/Provider Film/);
+    // Netflix-style service page (24 Dec 2026): rows, Trending Now first, movies and series in turn, Top 10 ranked
+    await page.waitForSelector('.provider-row .provider-poster');
+    await page.waitForFunction(()=>!document.querySelector('.provider-row .provider-loading'));
+    assert.equal(await page.locator('.provider-row h2').first().innerText(),'Trending Now','service page opens with Trending Now');
+    const trending=page.locator('.provider-row').first().locator('.provider-poster');
+    assert.equal(await trending.count(),2,'a mixed row shows the movie and the series, adult titles are excluded');
+    assert.match(await trending.nth(0).innerText(),/Provider Film/);
+    assert.match(await trending.nth(1).innerText(),/Provider Series/);
+    assert.equal(await page.locator('.provider-poster', {hasText:'Hidden Adult'}).count(),0,'adult titles are excluded');
+    assert.equal(await page.locator('[data-shelf=top_movies] .provider-rank').first().innerText(),'1','Top 10 rows show the rank');
     assert.equal(await page.evaluate(()=>JSON.stringify(localStorage).includes('fixture-only-token-1234')),false,'metadata token is not persisted');
-    await page.locator('[data-kind=tv]').click();
-    await page.waitForSelector('.provider-poster');
-    assert.match(await page.locator('.provider-poster').innerText(),/Provider Series/);
     await page.screenshot({path:path.join(shots,spec.name+'-provider.png')});
-    await page.locator('.provider-poster').click();
+    await trending.nth(0).click();
     await page.waitForSelector('#dplay');
     assert.equal(await page.locator('#page').getAttribute('data-tab'),'detail','provider opens exact title detail, not playback');
     await page.locator('#back').click();
