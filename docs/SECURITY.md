@@ -79,3 +79,9 @@ Source: project note `t002_stand.md`.
 ## 8. Planned work
 
 Task status is tracked in `docs/REFACTORING-PROGRESS.md` and `docs/tasks/WORK_STATE.md`.
+
+## TMDB key in release builds (24 Dec 2026, Med)
+- `release.yml` passes the repository secret `TMDB_KEY` to the build, so every TV has TMDB metadata without setup
+  (`BuildConfig.TMDB_KEY`, read in `Config.kt`). A key typed on a TV still takes precedence.
+- Accepted risk: the key can be read from the APK. TMDB v3 keys are free and rate-limited; replace the secret (and release)
+  if it is abused. The website, Mac and iPhone keep asking for a session-only token (never stored).

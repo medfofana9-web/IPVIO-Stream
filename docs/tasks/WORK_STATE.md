@@ -1,5 +1,12 @@
 # Work state
 
+## 24 Dec 2026 (evening) – premium look steps 2-3, service pages, TMDB key
+- 1.3.432: streaming services open (OK opened an out-of-view section before), premium focus on title page, Sports, player
+  plate, website/Mac/iPhone switch. 1.3.433: Netflix-style service pages (`ServiceHub.kt`, `ServiceHubLogic.kt`, renderer
+  `providerShelves`). CI perf with premium on: 42-44 ms median, 32-33 % slow (baseline 46 ms / 36 %).
+- `release.yml` now passes secret `TMDB_KEY` (Med approved option 1); Med adds the secret in GitHub, then a release carries it.
+- Open: T-315 phase G (premium default) after early-channel reports; hero picture under the top bar not done.
+
 ## 24 Dec 2026 – T-315 premium look, step 1 (Home), released as 1.3.430 (early channel)
 - Med approved the preview ("Design canvas: FOF TV premium redesign preview") and the plan in `docs/tasks/T-315-premium-look.md`.
 - Released behind the switch "Premium look" (key `premium_look` in `fof_flags`, off; on in `-test` builds). 1.3.431 moves the

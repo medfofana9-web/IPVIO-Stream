@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased – TMDB on every TV without setup
+- Release builds carry the TMDB key from the repository secret `TMDB_KEY`, so title details, ratings and the streaming
+  service pages work on every TV without entering a key. A key typed on a TV still wins. No change until the secret is set.
+
 ## Unreleased – Streaming service pages, Netflix-style
 - Home → Streaming services → Netflix, Prime Video, Disney+, Apple TV+, HBO Max, Hulu, Paramount+, Peacock, STARZ: each
   opens its own page with rows: Trending Now, Top 10 Movies and Top 10 Series today (with the rank on each cover), New on

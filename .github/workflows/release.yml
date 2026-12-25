@@ -70,7 +70,12 @@ jobs:
           printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=%s\nkeyPassword=%s\n' "$RUNNER_TEMP/k/old.jks" "$OLD_PASS" "$OLD_ALIAS" "$OLD_PASS" > keystore.properties
       # The unit tests run at the same time in the job "tests"; the update is only published once they pass (job "publish")
       - name: Build release APK
+        # TMDB key for every TV (Med, 24 Dec 2026): built in as BuildConfig.TMDB_KEY (app/build.gradle.kts secret()).
+        # A key typed on a TV (Settings or the phone settings page) still takes precedence. Never printed.
+        env:
+          TMDB_KEY: ${{ secrets.TMDB_KEY }}
         run: |
+          if [ -z "$TMDB_KEY" ]; then echo "::warning::Repository secret TMDB_KEY is not set: TVs need a TMDB key entered by hand"; fi
           ./gradlew --no-daemon assembleRelease
           cp app/build/outputs/apk/release/*.apk FofTV.apk
       # R8 renames classes and lines: keep the map so crash and freeze reports of this build can be read
