@@ -1345,7 +1345,7 @@ private fun Hero(
                     // Option B: the title in clean type (logo art wrapped unevenly), one quiet meta line and two lines of
                     // description that end on a whole sentence where one fits, all left-aligned
                     // Premium (T-315): the title's official logo (TMDB) like the Apple TV app; typed title when there is none
-                    if (Premium.on) HeroTitle(c, m, 86, dpx(700), dpx(190)) else HeroTextTitle(c.title)
+                    HeroTextTitle(c.title)
                     HeroMetaB(c, m)
                     m?.overview?.takeIf { it.isNotBlank() }?.let {
                         Text(raw = true, text = TitleText.sentences(it, 150), color = Color(0xD1FFFFFF), fontSize = spx(19), lineHeight = spx(28), maxLines = 2,
