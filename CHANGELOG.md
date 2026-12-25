@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased – Premium look, step 4 (T-315)
+- Home: the big picture now starts at the very top of the screen and the menu floats over it on a soft dark fade, like the
+  Apple TV app (it sat on its own dark band before). The rows start where they did.
+- Home: the big picture shows the title's official logo (TMDB) instead of typed text, when there is one.
+- Title page: the page takes a soft tint from the title's own artwork; the picture melts into it (read once per picture,
+  nothing animates).
+- Player: at the end of an episode a "Next Episode" card with the next episode's picture, name and countdown replaces the
+  small pill (same timing and auto-play).
+
 ## Unreleased – Premium look is the norm
 - The premium look is now on for everyone on the TV, website, Mac and iPhone, without switching it on (Med, 25 Dec). The
   switch stays (TV: Settings → Appearance → Customize home; website/Mac: profile menu) for anyone who wants the old look;

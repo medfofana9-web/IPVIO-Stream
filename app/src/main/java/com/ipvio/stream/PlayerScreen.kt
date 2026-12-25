@@ -58,6 +58,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.foundation.clickable
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -2824,7 +2826,9 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
                 // No intro times known: early in an episode the bar opens on this button (Down, then OK); when the bar
                 // opened because OK paused, Play keeps the focus so the next OK resumes
                 if (outro || (showNextCard && hasNext && !controls)) {
-                    NextPill({ (dur - pos).coerceAtLeast(0L) }, AppSettings.autoNext, !controls) { playEpisode(epList[epIdx + 1]) }
+                    // Premium (T-315): an Apple TV-style card with the next episode's picture and name; same action and timing
+                    if (Premium.on) NextCard(epList[epIdx + 1], cur.tmdbId, { (dur - pos).coerceAtLeast(0L) }, AppSettings.autoNext, !controls) { playEpisode(epList[epIdx + 1]) }
+                    else NextPill({ (dur - pos).coerceAtLeast(0L) }, AppSettings.autoNext, !controls) { playEpisode(epList[epIdx + 1]) }
                 }
             }
         }
@@ -3497,6 +3501,41 @@ private fun NextPill(remain: () -> Long, auto: Boolean, showOk: Boolean, onClick
     val r = remain()
     val label = if (auto && r in 1..10_000L) Lang.tr("Next episode") + " · " + ((r + 999) / 1000) + " s" else Lang.tr("Next episode")
     PSkipPill(label + (if (showOk) "  (OK)" else ""), onClick = onClick)
+}
+
+/**
+ * Premium "Next Episode" card (T-315): the next episode's picture (TMDB still, when there is one), "Next Episode",
+ * "S2 · E4 · Name" and the countdown of the automatic start. OK plays it, like the pill it replaces.
+ */
+@Composable
+private fun NextCard(next: Episode, tmdbId: Int, remain: () -> Long, auto: Boolean, showOk: Boolean, onClick: () -> Unit) {
+    val em by produceState<EpMeta?>(null, tmdbId, next.season, next.num) {
+        if (tmdbId > 0) value = runCatching { MetaRepo.season(tmdbId, next.season, null).firstOrNull { it.num == next.num } }.getOrNull()
+    }
+    var f by remember { mutableStateOf(false) }
+    val sc by androidx.compose.animation.core.animateFloatAsState(if (f) focusScale(1.04f) else 1f, FocusMotion, label = "nextcard")
+    val shape = RoundedCornerShape(18.dp)
+    val r = remain()
+    Row(
+        Modifier.graphicsLayer { scaleX = sc; scaleY = sc }.width(460.dp).clip(shape)
+            .background(Color(0xE6141418)).border(if (f) 2.dp else 1.dp, if (f) Color.White else Color(0x24FFFFFF), shape)
+            .then(Modifier.onFocusChanged { f = it.isFocused }).clickable(onClick = onClick).padding(12.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Box(Modifier.width(168.dp).height(94.dp).clip(RoundedCornerShape(10.dp)).background(Color(0xFF222228))) {
+            em?.still?.let { coil.compose.AsyncImage(it, null, Modifier.fillMaxSize(), contentScale = androidx.compose.ui.layout.ContentScale.Crop) }
+            PlayerIcon(PIcon.NextEp, Color.White, Modifier.align(Alignment.Center), size = 26.dp)
+        }
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(Lang.tr("Next episode") + if (auto && r in 1..10_000L) " · " + ((r + 999) / 1000) + " s" else "", color = Color(0xB3FFFFFF),
+                fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, raw = true)
+            Text("S" + next.season + " · E" + next.num, color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold, maxLines = 1, raw = true)
+            (em?.name ?: next.title.takeIf { it.isNotBlank() })?.let {
+                Text(it, color = Color(0xD9FFFFFF), fontSize = 15.sp, maxLines = 1, overflow = TextOverflow.Ellipsis, raw = true)
+            }
+            if (showOk) Text("OK plays it", color = Color(0x80FFFFFF), fontSize = 13.sp, maxLines = 1, raw = true)
+        }
+    }
 }
 
 /**

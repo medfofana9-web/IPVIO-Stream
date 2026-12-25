@@ -101,3 +101,10 @@ Sports: open a live game; switch the look back to Classic.
 - Med: "premium look on regardless ... it should be the norm". `FofPrefs.premium` defaults to true (`premium_look`), the
   renderer's `premiumLook` too. An explicit "off" stays off. CI perf runs had measured the look on since step 1
   (34-44 ms median vs 46 ms baseline).
+
+### Step 4 (Med 25 Dec 2026 "do it all")
+- Hero under the top bar on Home (`sidebarPad(underBar)`, floating `Sidebar` gradient, header row moved below the bar),
+  hero logos (`HeroTitle` in the web branch), Detail artwork tint (`ArtColor`, DstIn mask on the hero layer), player
+  `NextCard`. Already in place before: Inter font (General `font_premium`), Watch Next row on Google TV (`HomeRow.kt`;
+  Fire TV offers no such row to apps), drawn line icons (`AppIcons.kt`, `PlayerIcons.kt`), round cast photos (`CastRow`).
+- Website/Mac: hero under the bar and logos already; the artwork tint on the title page is not done there yet.

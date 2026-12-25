@@ -372,7 +372,10 @@ fun HomeScreen(
             firstIsContent = isVod && ready.isEmpty()
         )
     }
-    val header: @Composable (Modifier) -> Unit = { m -> headerFor(m, emptyList()) }
+    // Premium Home: the big picture starts under the floating top bar, so its clock and bell row sits below that bar
+    val header: @Composable (Modifier) -> Unit = { m ->
+        headerFor(if (tab == 0 && Premium.on && !KidsMode.on && SidebarPrefs.pos == SidebarPrefs.TOP) m.padding(top = TopBarH) else m, emptyList())
+    }
     val headerTabs: @Composable (Modifier) -> Unit = { m -> headerFor(m, navTabs) }
     // Tiles with real images from the own library (round 15): scene image of a top title per area,
     // for favorites and My list a title from it, for Live TV the logos of favorite channels.
@@ -595,7 +598,9 @@ fun HomeScreen(
             }
             if (kw != null && !KeepWatching.shown) KeepWatchingCard(kw.first, kw.second, Modifier.zIndex(2f).align(Alignment.BottomEnd)) { onResume(kw.first, kw.second) }
         }
-        BoxWithConstraints(Modifier.fillMaxSize().sidebarPad()) {
+        // Premium (T-315): on Home the big picture starts at the top of the screen, under the floating top bar
+        val underBar = tab == 0 && Premium.on && !KidsMode.on
+        BoxWithConstraints(Modifier.fillMaxSize().sidebarPad(underBar)) {
             // Card widths and height of the big picture from the available space (as in the design: everything at a glance)
             val grid = remember(maxWidth, Design.k, General.cardSize, tab, LmLook.ON) {
                 val contentW = maxWidth - RowPadX * 2
@@ -605,7 +610,7 @@ fun HomeScreen(
             }
             // Design: big picture 420 px high (start), 345 px (movies/series)
             // Premium (T-315): the picture fills the screen down to the first row (one picture, same layers as before)
-            val heroH = dpx(if (tab == 0 && Premium.on) 660 else if (tab == 0 && LmLook.ON) 440 else if (tab == 0) 570 else 470)
+            val heroH = if (underBar) dpx(660) + TopBarH else dpx(if (tab == 0 && Premium.on) 660 else if (tab == 0 && LmLook.ON) 440 else if (tab == 0) 570 else 470)
             // Settings always opens, also without a playlist (updates, account, playlist setup)
             val noPlaylistScreen = tab != MenuLogic.SETTINGS
             when {
@@ -1339,7 +1344,8 @@ private fun Hero(
                 if (web) Column(verticalArrangement = Arrangement.spacedBy(dpx(12))) {
                     // Option B: the title in clean type (logo art wrapped unevenly), one quiet meta line and two lines of
                     // description that end on a whole sentence where one fits, all left-aligned
-                    HeroTextTitle(c.title)
+                    // Premium (T-315): the title's official logo (TMDB) like the Apple TV app; typed title when there is none
+                    if (Premium.on) HeroTitle(c, m, 86, dpx(700), dpx(190)) else HeroTextTitle(c.title)
                     HeroMetaB(c, m)
                     m?.overview?.takeIf { it.isNotBlank() }?.let {
                         Text(raw = true, text = TitleText.sentences(it, 150), color = Color(0xD1FFFFFF), fontSize = spx(19), lineHeight = spx(28), maxLines = 2,

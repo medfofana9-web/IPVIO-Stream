@@ -185,9 +185,10 @@ object SidebarPrefs {
 val TopBarH: androidx.compose.ui.unit.Dp get() = dpx(76)
 
 /** Space for the sidebar at the content (left, right or top). */
-fun Modifier.sidebarPad(): Modifier = when (SidebarPrefs.pos) {
+fun Modifier.sidebarPad(underBar: Boolean = false): Modifier = when (SidebarPrefs.pos) {
     SidebarPrefs.RIGHT -> this.padding(end = DS.SidebarW)
-    SidebarPrefs.TOP -> this.padding(top = TopBarH)
+    // Premium Home (T-315): the big picture runs under the top bar, which floats over it
+    SidebarPrefs.TOP -> if (underBar) this else this.padding(top = TopBarH)
     else -> this.padding(start = DS.SidebarW)
 }
 
@@ -246,8 +247,12 @@ fun Sidebar(tab: Int, onTab: (Int) -> Unit, modifier: Modifier, activeFocus: Foc
 
     if (pos == SidebarPrefs.TOP) {
         // A single quiet navigation bar; unlike the former floating pill it never blurs or covers content.
+        // Premium Home: the bar floats over the picture on a soft dark fade instead of a solid band (one gradient, no blur)
+        val floatBar = Premium.on && tab == MenuLogic.HOME && !KidsMode.on
         Row(
-            modifier.fillMaxWidth().height(TopBarH).background(if (KidsMode.on) Look.bg else Color(0xFF080809))
+            modifier.fillMaxWidth().height(TopBarH)
+                .then(if (floatBar) Modifier.background(Brush.verticalGradient(0f to Color(0xCC000000), 1f to Color(0x00000000)))
+                    else Modifier.background(if (KidsMode.on) Look.bg else Color(0xFF080809)))
                 .padding(horizontal = dpx(36)),
             verticalAlignment = Alignment.CenterVertically
         ) {
