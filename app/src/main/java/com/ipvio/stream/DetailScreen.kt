@@ -3,7 +3,6 @@ package com.ipvio.stream
 import com.ipvio.stream.Premium.premiumShadow
 import com.ipvio.stream.Premium.premiumSheen
 import androidx.compose.ui.zIndex
-import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.graphics.lerp
 import android.content.Context
 import android.content.Intent
@@ -504,14 +503,14 @@ private fun DetailScreenFull(
         }
     }
 
-    Box(Modifier.fillMaxSize().background(Bg)) {
-        // Premium (T-315): the page takes a soft tint from the title's own artwork (read once per picture at 24×24, one
-        // still gradient behind the page; nothing animates)
-        if (Premium.on && !embedded) {
-            val tintCtx = androidx.compose.ui.platform.LocalContext.current
-            val tint by produceState(0, meta?.backdrop) { value = meta?.backdrop?.let { runCatching { ArtColor.of(tintCtx, cardBackdrop(it)) }.getOrDefault(0) } ?: 0 }
-            if (tint != 0) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(tint).copy(alpha = 0f), 0.35f to Color(tint).copy(alpha = 0.55f), 1f to Color(tint).copy(alpha = 0.25f))))
-        }
+    // Premium (T-315): the page takes a soft tint from the title's own artwork (read once per picture at 24×24). One
+    // opaque fill of the page color mixed with that tone, the same cost as the plain page color (no extra layer)
+    val tintCtx = androidx.compose.ui.platform.LocalContext.current
+    val tint by produceState(0, meta?.backdrop, Premium.on) {
+        value = if (!Premium.on || embedded) 0 else meta?.backdrop?.let { runCatching { ArtColor.of(tintCtx, cardBackdrop(it)) }.getOrDefault(0) } ?: 0
+    }
+    val pageBg = if (tint != 0) androidx.compose.ui.graphics.lerp(Bg, Color(tint), 0.32f) else Bg
+    Box(Modifier.fillMaxSize().background(pageBg)) {
         // Round 15: layout like the big picture of the home screen (image on the right, faded into the background at the left and bottom)
         // Picture, gradients and mood glow in one cached layer: painted once, not on every frame while the page scrolls
         // Same as the Mac app: the picture is a rounded card at the top of the page (it scrolls with the page), no glow
@@ -546,8 +545,7 @@ private fun DetailScreenFull(
                             val pl = m.measure(androidx.compose.ui.unit.Constraints.fixed(c.maxWidth + 2 * bx, c.maxHeight + bt))
                             layout(c.maxWidth, c.maxHeight) { pl.place(-bx, -bt) }
                         })
-                        // Premium: no fill of its own, so the picture melts into the page's artwork tint below it
-                        .background(if (embedded) Color(0xFF111111) else if (Premium.on) Color.Transparent else Bg)
+                        .background(if (embedded) Color(0xFF111111) else pageBg)
                         .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }) {
                         // Text-free backdrop when TMDB has one: the show's wordmark is often painted into the default backdrop,
                         // which put the title on screen twice next to the logo. Fades in instead of popping in.
@@ -563,11 +561,8 @@ private fun DetailScreenFull(
                         // Trailer fades in over the picture after a few seconds on the page's buttons (muted, never focused)
                         if (showActions) HeroTrailer(meta?.trailerKey, heroFocused, Modifier.fillMaxSize())
                         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Color(0xD9000000), 0.4f to Color(0x66000000), 0.65f to Color.Transparent)))
-                        // Premium: the picture fades out (alpha mask in this offscreen layer) into the tinted page instead of into Bg
-                        if (Premium.on && !embedded) Box(Modifier.fillMaxSize().drawBehind {
-                            drawRect(Brush.verticalGradient(0.45f to Color.Black, 1f to Color.Transparent), blendMode = androidx.compose.ui.graphics.BlendMode.DstIn)
-                        })
-                        else Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to if (embedded) Color(0xD9000000) else Bg)))
+                        // Premium: the picture fades into the tinted page color (painted once into this cached layer)
+                        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to if (embedded) Color(0xD9000000) else pageBg)))
                     }
                     Row(Modifier.align(if (embedded && !showActions) Alignment.TopStart else Alignment.BottomStart)
                         .padding(start = dpx(52), top = dpx(40), bottom = dpx(if (LmLook.ON) 28 else 46)),
