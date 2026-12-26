@@ -610,7 +610,7 @@ fun HomeScreen(
             }
             // Design: big picture 420 px high (start), 345 px (movies/series)
             // Premium (T-315): the picture fills the screen down to the first row (one picture, same layers as before)
-            val heroH = if (underBar) dpx(660) + TopBarH else dpx(if (tab == 0 && Premium.on) 660 else if (tab == 0 && LmLook.ON) 440 else if (tab == 0) 570 else 470)
+            val heroH = if (underBar) dpx(636) + TopBarH else dpx(if (tab == 0 && Premium.on) 660 else if (tab == 0 && LmLook.ON) 440 else if (tab == 0) 570 else 470)
             // Settings always opens, also without a playlist (updates, account, playlist setup)
             val noPlaylistScreen = tab != MenuLogic.SETTINGS
             when {
@@ -1122,7 +1122,7 @@ private fun ResumeRow(list: List<Pair<Entry, Item>>, cardW: Int, onResume: (Entr
     val ctx = LocalContext.current
     Column {
         val g = LocalCardGrid.current
-        Row(Modifier.padding(start = dpx(29), top = dpx(26), end = dpx(28)), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(dpx(16))) {
+        Row(Modifier.padding(start = RowPadX + dpx(5), top = dpx(26), end = RowPadX + dpx(4)), verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(dpx(16))) {
             // Same as the Mac app: "Continue Watching for <profile>" in English, the plain title in other languages
             val who = Profiles.activeName()
             Text(raw = true, text = Lang.tr("Weiterschauen") + if (Lang.code() == "en" && who.isNotBlank()) " for $who" else "",
@@ -1323,7 +1323,7 @@ private fun Hero(
         // app speaks one design language. "All" is this page; a genre opens its page; the area's lists follow after a rule.
         if (category != null) androidx.compose.foundation.lazy.LazyRow(
             // Ends before the clock and profile at the top right (the tabs ran under them)
-            Modifier.align(Alignment.TopStart).fillMaxWidth().padding(top = cardTop + dpx(22), end = dpx(260)),
+            Modifier.align(Alignment.TopStart).fillMaxWidth().padding(top = cardTop + dpx(22), end = dpx(if (SidebarPrefs.pos == SidebarPrefs.TOP) 320 else 260)),
             contentPadding = PaddingValues(start = dpx(64), end = dpx(64)),
             horizontalArrangement = Arrangement.spacedBy(dpx(2)), verticalAlignment = Alignment.CenterVertically
         ) {

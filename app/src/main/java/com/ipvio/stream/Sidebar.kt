@@ -181,8 +181,14 @@ object SidebarPrefs {
     fun align(): Alignment = when (pos) { RIGHT -> Alignment.CenterEnd; TOP -> Alignment.TopCenter; else -> Alignment.CenterStart }
 }
 
-/** Height of the bar at the top. */
-val TopBarH: androidx.compose.ui.unit.Dp get() = dpx(76)
+/** TV-safe side margin: 5 % of the 1658 px design width (many TVs crop the picture's edges, "overscan"). */
+val TvSafeX: androidx.compose.ui.unit.Dp get() = dpx(83)
+
+/** Free strip above the bar at the top, so its pill stays visible on TVs that crop the upper edge. */
+private val TopBarInset: androidx.compose.ui.unit.Dp get() = dpx(24)
+
+/** Height of the bar at the top, with the free strip above it. */
+val TopBarH: androidx.compose.ui.unit.Dp get() = dpx(76) + TopBarInset
 
 /** Space for the sidebar at the content (left, right or top). */
 fun Modifier.sidebarPad(underBar: Boolean = false): Modifier = when (SidebarPrefs.pos) {
@@ -253,7 +259,7 @@ fun Sidebar(tab: Int, onTab: (Int) -> Unit, modifier: Modifier, activeFocus: Foc
             modifier.fillMaxWidth().height(TopBarH)
                 .then(if (floatBar) Modifier.background(Brush.verticalGradient(0f to Color(0xCC000000), 1f to Color(0x00000000)))
                     else Modifier.background(if (KidsMode.on) Look.bg else Color(0xFF080809)))
-                .padding(horizontal = dpx(36)),
+                .padding(start = TvSafeX, end = TvSafeX, top = TopBarInset),
             verticalAlignment = Alignment.CenterVertically
         ) {
             Text("FOF TV", raw = true, color = Color.White, fontSize = spx(24), fontWeight = FontWeight.ExtraBold, maxLines = 1)

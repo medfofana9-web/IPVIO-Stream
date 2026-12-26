@@ -202,12 +202,16 @@ fun LiveTab(liveAll: List<Item>, groupsAll: Map<String, List<Item>>, favsAll: Li
     Box(Modifier.fillMaxSize()) {
         // Same as the Mac app: no picture behind the page, a category column with a thin edge line, channel cards on the right
         if (sel == "SEARCH") FocusedBackdrop(focusedState, Modifier.fillMaxSize())
+        // Bar at the top: this column touches the screen edge, so its icons start at the TV-safe margin; the bar already
+        // leaves room above, so the list starts higher and shows as many categories as before
+        val atEdge = SidebarPrefs.pos == SidebarPrefs.TOP
+        val edgePad = if (atEdge) dpx(47) else 0.dp
         Row(Modifier.fillMaxSize()) {
             LazyColumn(
-                Modifier.width(dpx(280)).fillMaxHeight()
+                Modifier.width(dpx(280) + edgePad).fillMaxHeight()
                     .drawBehind { drawLine(Color(0xFF111111), androidx.compose.ui.geometry.Offset(size.width - 1f, 0f), androidx.compose.ui.geometry.Offset(size.width - 1f, size.height), 1f) }
-                    .padding(start = dpx(12), end = dpx(12)),
-                state = catState, verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = PaddingValues(top = dpx(40), bottom = dpx(24))
+                    .padding(start = dpx(12) + edgePad, end = dpx(12)),
+                state = catState, verticalArrangement = Arrangement.spacedBy(2.dp), contentPadding = PaddingValues(top = dpx(if (atEdge) 12 else 40), bottom = dpx(24))
             ) {
                 itemsIndexed(names) { _, n ->
                     val ml = ChannelLists.byKey(n)

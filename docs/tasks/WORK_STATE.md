@@ -1,5 +1,11 @@
 # Work state
 
+## 26 Dec 2026 – T-317 TV-safe margins (approved by Med, merged and released to the early channel)
+- Rows, top bar and header keep 5 % at the sides with the menu at the top; "Adjust screen" is back in Customize home.
+- perf-test run 51984531688 on the branch: all checks passed (Home, Series, Live TV, Sports screens looked at). Not seen on
+  screen: Customize home > Adjust screen. Not tested on a real TV.
+- Next: Med checks his Samsung TV and Customize home > Adjust screen on the new version.
+
 ## 26 Dec 2026 – daily auto-report run
 - #358, #359 (onn 4K, Lite on, first playlist load): the loading screen drew 58-59 fps with no key, 29-41 % main thread;
   samples in `LoadingOverlay.kt` (breathe/sweep graphicsLayer lambdas). The endless animations now run only with motion > 0

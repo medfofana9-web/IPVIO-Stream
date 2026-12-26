@@ -100,8 +100,12 @@ import androidx.compose.foundation.layout.requiredWidth
  * All measures in design pixels (dpx/spx, see Design): same proportions as in the design on every screen.
  */
 
-/** Side margin of the rows (design: cards from x 252, i.e. 22–24 px after the sidebar). */
-val RowPadX: Dp get() = dpx(24)
+/**
+ * Side margin of the rows. With the bar at the top the rows start at the screen edge, so they keep the 5 % TV-safe margin:
+ * many TVs crop 2-3 % of each edge (Med, 26 Dec 2026: "2025" and "Play" lost their left side at the former 1.4 %).
+ * With a side bar the bar already holds that space (design: cards 22-24 px after the sidebar).
+ */
+val RowPadX: Dp get() = if (SidebarPrefs.pos == SidebarPrefs.TOP) TvSafeX else dpx(24)
 
 /** Card colors of the design draft. */
 private val CardBg = Color(0xFF141418)
@@ -286,7 +290,7 @@ fun RowTitle(
     onAll: (() -> Unit)?
 ) {
     Row(
-        Modifier.fillMaxWidth().padding(start = dpx(29), end = dpx(28), top = dpx(34)),
+        Modifier.fillMaxWidth().padding(start = RowPadX + dpx(5), end = RowPadX + dpx(4), top = dpx(34)),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(dpx(12))
     ) {
