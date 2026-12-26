@@ -1,0 +1,11 @@
+CHECK FAIL provider movies/series skipped (no index)
+CHECK PASS no frozen screen
+CHECK PASS app stays open (search, Live TV, every screen)
+CHECK PASS no app crash
+CHECK FAIL search results start at the top (last: no log)
+CHECK FAIL home posters after restart (none ms)
+CHECK FAIL Live TV guide shows categories
+CHECK FAIL playlist loaded
+CHECK FAIL smooth Home scrolling (? of ? frames slow in the app)
+CHECK FAIL search finds playlist channels
+CHECK PASS key rotation signing
