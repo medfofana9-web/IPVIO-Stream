@@ -2,7 +2,9 @@
 
 ## 26 Dec 2026 – T-317 TV-safe margins (branch `claude/tv-safe-margins`, not released)
 - Rows, top bar and header keep 5 % at the sides with the menu at the top; "Adjust screen" is back in Customize home.
-- Next: emulator screenshots, Med approves the preview, then merge and release.
+- perf-test run 51984531688 on the branch: all checks passed (Home, Series, Live TV, Sports screens looked at). Not seen on
+  screen: Customize home > Adjust screen. Not tested on a real TV.
+- Next: Med approves the preview, then merge and release.
 
 ## 26 Dec 2026 – daily auto-report run
 - #358, #359 (onn 4K, Lite on, first playlist load): the loading screen drew 58-59 fps with no key, 29-41 % main thread;
