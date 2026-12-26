@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased – Daily TV reports, 26 Dec 2026
+- Playlist loading screen: with Lite on, the logo no longer breathes and the progress streak no longer glides. They redrew
+  the screen about 59 times a second for the whole load and kept the main thread 29-41 % busy on the onn 4K box while
+  the playlist was read (#358, #359). With Lite off nothing changes.
+
 ## Unreleased – Games can be watched before they start (T-316)
 - Sports: from two hours before the listed start the big game shows "Watch pregame" (then "Watch live") with its sources
   ready, and OK on its card plays it, so the warmups can be watched. Before, the app waited until ESPN called the game live,

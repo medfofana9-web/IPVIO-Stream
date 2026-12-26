@@ -52,17 +52,21 @@ import java.util.Locale
  * Loading screen when adding a playlist – deliberately kept calm:
  * dark background, the logo fades in gently and barely noticeably "breathes", below it a fine progress line.
  * If the server knows the size, the line shows the exact state, otherwise a soft light streak glides slowly through.
- * With "Motion: off" everything stays still. If it takes very long: quotes (from 5 min), sayings (from 10 min), hint (from 15 min).
+ * With "Motion: off" or Lite on, the logo and the streak stay still. If it takes very long: quotes (from 5 min), sayings (from 10 min), hint (from 15 min).
  */
 @Composable
 fun PlaylistLoadingOverlay() {
     PlaylistStore.langAsk?.let { LangPicker(it); return }
     val moving = Look.motion > 0
-    val t = rememberInfiniteTransition(label = "load")
+    // The endless breathing and sweep redrew the window about 59 times a second for the whole load (#358, #359: onn
+    // 4K with Lite on, 29-41 % main thread while the playlist was read). They run only with animations on and Lite off,
+    // the same rule as LiveBadge (#320); otherwise no endless animation runs at all.
+    val endless = moving && !Lite.on
+    val t = if (endless) rememberInfiniteTransition(label = "load") else null
     // Read only in graphicsLayer lambdas, never in composition: reading them here recomposed this whole screen (and
     // re-translated every text) each frame while a playlist loaded (#218: 58-60 fps, 26-48 % main thread, no key)
-    val breathe = t.animateFloat(0.78f, 1f, infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breathe")
-    val sweep = t.animateFloat(-0.3f, 1.05f, infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "sweep")
+    val breathe = t?.animateFloat(0.78f, 1f, infiniteRepeatable(tween(2600, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breathe")
+    val sweep = t?.animateFloat(-0.3f, 1.05f, infiniteRepeatable(tween(2400, easing = LinearEasing)), label = "sweep")
     val enter = remember { Animatable(0f) }
     LaunchedEffect(Unit) { enter.animateTo(1f, tween(if (moving) 700 else 0)) }
 
@@ -111,7 +115,7 @@ fun PlaylistLoadingOverlay() {
             Modifier.alpha(enter.value).widthIn(max = 760.dp).padding(horizontal = DS.PageX),
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
-            BrandMark(Modifier.size(64.dp).graphicsLayer { alpha = if (moving) breathe.value else 1f })
+            BrandMark(Modifier.size(64.dp).graphicsLayer { alpha = breathe?.value ?: 1f })
             Spacer(Modifier.height(40.dp))
             Text("Playlist wird geladen", color = Color.White.copy(alpha = 0.92f), fontSize = 20.sp, fontWeight = FontWeight.Medium, letterSpacing = 0.4.sp)
             Spacer(Modifier.height(8.dp))
@@ -126,7 +130,7 @@ fun PlaylistLoadingOverlay() {
                 } else {
                     val seg = barW * 0.28f
                     Box(
-                        Modifier.graphicsLayer { translationX = (if (moving) (barW + seg) * sweep.value - seg else (barW - seg) / 2).toPx() }
+                        Modifier.graphicsLayer { translationX = (sweep?.let { (barW + seg) * it.value - seg } ?: ((barW - seg) / 2)).toPx() }
                             .width(seg).fillMaxHeight()
                             .background(Brush.horizontalGradient(listOf(Color.Transparent, line, Color.Transparent)))
                     )

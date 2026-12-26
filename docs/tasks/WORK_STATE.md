@@ -1,5 +1,14 @@
 # Work state
 
+## 26 Dec 2026 – daily auto-report run
+- #358, #359 (onn 4K, Lite on, first playlist load): the loading screen drew 58-59 fps with no key, 29-41 % main thread;
+  samples in `LoadingOverlay.kt` (breathe/sweep graphicsLayer lambdas). The endless animations now run only with motion > 0
+  and Lite off (same rule as `LiveBadge`, #320). Medium-high; stays open until reports from the new version.
+- Closed: #353 and #356 (provider 404 on live feeds; T-316 covers pregame), #354 and #355 merged into #152.
+- #345: second cold-start report (1.3.439, pick 6.2 s); fix (build the sports index once after the first name refresh) needs
+  a planned change in the sports start path.
+- Branch auto-fix-reports (auto-fix holds old unreleased work). Ran: tools/check_compose_state.py.
+
 ## 24 Dec 2026 (evening) – premium look steps 2-3, service pages, TMDB key
 - 1.3.432: streaming services open (OK opened an out-of-view section before), premium focus on title page, Sports, player
   plate, website/Mac/iPhone switch. 1.3.433: Netflix-style service pages (`ServiceHub.kt`, `ServiceHubLogic.kt`, renderer
