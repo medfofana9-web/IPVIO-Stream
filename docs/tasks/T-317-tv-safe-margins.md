@@ -4,7 +4,7 @@
 - **Cause:** `RowPadX` was 24 and the top bar's margin 36 of 1658 design px (1.4 % / 2.2 %). "Adjust screen" was only on the
   Design page, which has no menu entry.
 - **Affected files:** `Sidebar.kt` (`TvSafeX`, `TopBarInset`, `TopBarH`), `HomeParts.kt` (`RowPadX`, `RowTitle`), `HomeScreen.kt`
-  (`ResumeRow`, big picture height), `Header.kt`, `SettingsHub.kt` (`ScreenEdgeSection`).
+  (`ResumeRow`, big picture height, genre tabs), `Header.kt`, `LiveTab.kt` (category column), `SettingsHub.kt` (`ScreenEdgeSection`).
 - **Acceptance:** with the menu at the top, text, buttons and first cards start 5 % from the edge; pictures stay full-bleed;
   Settings > Customize home > Adjust screen opens the calibration.
 - **Other apps:** website, Mac and iPhone unchanged on purpose: they are not shown on screens that crop the edges.
