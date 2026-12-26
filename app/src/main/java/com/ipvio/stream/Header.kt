@@ -67,8 +67,10 @@ fun HeaderBar(
     /** Area for the playlist selection: 1 movies, 2 series, otherwise the general switch. */
     areaTab: Int = -1
 ) {
+    // Bar at the top: the row reaches both screen edges, so it keeps the TV-safe margin (see RowPadX)
+    val atEdge = SidebarPrefs.pos == SidebarPrefs.TOP
     Row(
-        modifier.fillMaxWidth().padding(start = dpx(38), end = dpx(36), top = dpx(14)).height(dpx(52)),
+        modifier.fillMaxWidth().padding(start = if (atEdge) TvSafeX else dpx(38), end = if (atEdge) TvSafeX else dpx(36), top = dpx(14)).height(dpx(52)),
         verticalAlignment = Alignment.CenterVertically
     ) {
         val integratedNav = areaTab == 0 && SidebarPrefs.pos == SidebarPrefs.TOP

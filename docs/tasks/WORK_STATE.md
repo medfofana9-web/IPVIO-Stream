@@ -1,5 +1,9 @@
 # Work state
 
+## 26 Dec 2026 – T-317 TV-safe margins (branch `claude/tv-safe-margins`, not released)
+- Rows, top bar and header keep 5 % at the sides with the menu at the top; "Adjust screen" is back in Customize home.
+- Next: emulator screenshots, Med approves the preview, then merge and release.
+
 ## 26 Dec 2026 – daily auto-report run
 - #358, #359 (onn 4K, Lite on, first playlist load): the loading screen drew 58-59 fps with no key, 29-41 % main thread;
   samples in `LoadingOverlay.kt` (breathe/sweep graphicsLayer lambdas). The endless animations now run only with motion > 0

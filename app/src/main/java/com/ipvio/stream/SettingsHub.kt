@@ -197,6 +197,7 @@ internal fun SettingsPageBody(page: Int, ctx: Context, onAdd: () -> Unit, reload
         17 -> {
             // T-315: the Design page has no entry in the settings menu, so the premium switch is here (Appearance)
             ToggleRow("Premium look", "Larger picture on Home; the selected card grows with a soft shadow and a sheen.", FofPrefs.premium) { FofPrefs.setFlag(ctx, "premium_look", it) }
+            ScreenEdgeSection()
             HomeLayoutPage(ctx); SectionTitle("Menü"); MenuPage(ctx); SectionTitle("Ansicht"); ViewPage(ctx)
         }
         15 -> ListImportPage(ctx)
@@ -799,6 +800,16 @@ private fun PlayerPage(ctx: Context) {
     DeadLinksSection(ctx)
 }
 
+/** "Adjust screen": opens the edge calibration. Shown in Design and in Customize home (Design has no menu entry). */
+@Composable
+private fun ScreenEdgeSection() {
+    SectionTitle("Bildschirm anpassen")
+    var calibrate by remember { mutableStateOf(false) }
+    PillButton("Bildschirmrand einstellen", light = true, icon = AIcon.Sliders) { calibrate = true }
+    Hint("Zeigt einen Rahmen mit vier Ecken am Fernseher: Stelle den Rand ein, bis alle vier Ecken sichtbar sind. Hilft, wenn dein Fernseher Menü oder Texte am Rand abschneidet.")
+    if (calibrate) FitCalibration { calibrate = false }
+}
+
 @Composable
 private fun DesignPage(ctx: Context) {
     fun save(accent: Int = Look.accentIdx, custom: Int = Look.custom, bg: Int = Look.bgIdx, motion: Int = Look.motion, scale: Int = Look.uiScale, custom2: Int = Look.custom2) =
@@ -913,11 +924,7 @@ private fun DesignPage(ctx: Context) {
     Hint("Standard ist 85 %: mehr Inhalt, Elemente bleiben gut lesbar. „Automatisch“ vergrößert die App auf sehr breiten Bildschirmen.")
     Hint("Animationen „Aus“ schaltet die Vergrößerung beim Fokus ab, „Dezent“ macht sie schwächer. Das schont schwache Geräte.")
 
-    SectionTitle("Bildschirm anpassen")
-    var calibrate by remember { mutableStateOf(false) }
-    PillButton("Bildschirmrand einstellen", light = true, icon = AIcon.Sliders) { calibrate = true }
-    Hint("Zeigt einen Rahmen mit vier Ecken am Fernseher: Stelle den Rand ein, bis alle vier Ecken sichtbar sind. Hilft, wenn dein Fernseher Menü oder Texte am Rand abschneidet.")
-    if (calibrate) FitCalibration { calibrate = false }
+    ScreenEdgeSection()
     ToggleRow("Uhr anzeigen", null, General.showClock) { General.setShowClock(ctx, it) }
     SectionTitle("Schriftart")
     General.FONTS.indices.chunked(3).forEach { row ->

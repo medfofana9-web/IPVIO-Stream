@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased – Nothing cut off at the TV's edges (T-317)
+- TV, menu at the top: Home, Movies, Series, Sports rows, the menu bar and the clock keep a 5 % side margin (rows had 1.4 %,
+  the bar 2.2 %), and the bar sits a little lower. TVs that crop the picture's edges cut the title, "Play" and the row
+  titles (Med, 26 Dec, Samsung TV). The big picture still fills the screen. A side bar layout is unchanged.
+- Settings > Customize home shows "Adjust screen" again (its page had lost its menu entry).
+
 ## Unreleased – Daily TV reports, 26 Dec 2026
 - Playlist loading screen: with Lite on, the logo no longer breathes and the progress streak no longer glides. They redrew
   the screen about 59 times a second for the whole load and kept the main thread 29-41 % busy on the onn 4K box while
