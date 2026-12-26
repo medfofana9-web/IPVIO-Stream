@@ -10,4 +10,4 @@
 - **Other apps:** website, Mac and iPhone unchanged on purpose: they are not shown on screens that crop the edges.
 - **Risks:** cards are about 7 % narrower; TVs with an existing "Adjust screen" margin now have both margins.
 - **Test results:** see WORK_STATE.md.
-- **Status:** built on branch `claude/tv-safe-margins`, waiting for Med's approval of the preview. Not released.
+- **Status:** approved by Med on 26 Dec 2026; merged to main and released to the early channel.
