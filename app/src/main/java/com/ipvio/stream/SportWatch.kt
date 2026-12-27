@@ -155,8 +155,16 @@ object SportWatch {
      * start; without the lock each built the same index at the same time on a slow TV, and every finished copy bumped
      * [prepVersion], so all games were matched again (#140, #298: 4-10 s until a channel was picked).
      */
-    private fun prepare(live: List<Item>, sig: Int) = synchronized(prepLock) {
-        if (prep?.sig != sig) build(live, sig)?.let { prep = it; prepVersion++ }
+    private fun prepare(live: List<Item>, sig: Int) {
+        val asked = System.nanoTime()
+        synchronized(prepLock) {
+            if (prep?.sig == sig) return
+            val t = System.nanoTime()
+            build(live, sig)?.let { prep = it; prepVersion++ }
+            // Cold-start picks of 6-9 s (#345): the report's steps show how long a press waited for another build and
+            // how long this build took
+            ReportCtx.crumb("sports index w" + (t - asked) / 1_000_000 + " b" + (System.nanoTime() - t) / 1_000_000)
+        }
     }
 
     /**
@@ -498,7 +506,9 @@ object SportWatch {
             channels(g, live)
         }
 
+        val t0 = System.nanoTime()
         val ready = match()
+        ReportCtx.crumb("sports match " + (System.nanoTime() - t0) / 1_000_000 + " ms " + ready.size)
         if (ready.isNotEmpty() || g.state == 2) return ready
         return withTimeoutOrNull(3_000L) {
             coroutineScope {
