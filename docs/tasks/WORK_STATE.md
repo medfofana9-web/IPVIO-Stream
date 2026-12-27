@@ -1,5 +1,14 @@
 # Work state
 
+## 27 Dec 2026 – daily auto-report run
+- #345 (third cold-start report, 1.3.441, pick 8.6 s): no timing inside the pick yet, so the start report now records
+  "sports index wN bN" (wait for another build, build time) and "sports match N ms count" as last steps
+  (`SportWatch.prepare`, `startupChannels`). No behaviour change. Next: fix the slow part from those numbers.
+- Closed: #361 → #152 (idle player redraw at film rate, no code location), #362 (net+decode 2.7 s, provider feed).
+- #357: 1.3.439 held by 4 provider HTTP 404s (#356); 1.3.440/1.3.441 come up for the gate next.
+- Updates with cause: #49 (1.3.440 onn 83 %, one report after cold start), #50, #95, #178, #152.
+- Branch auto-fix-reports (auto-fix holds old unreleased work). Ran: tools/check_compose_state.py; CI see release notes.
+
 ## 26 Dec 2026 – T-317 TV-safe margins (approved by Med, merged and released to the early channel)
 - Rows, top bar and header keep 5 % at the sides with the menu at the top; "Adjust screen" is back in Customize home.
 - perf-test run 51984531688 on the branch: all checks passed (Home, Series, Live TV, Sports screens looked at). Not seen on
