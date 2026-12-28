@@ -23,4 +23,14 @@ class SportWatchPrewarmTest {
         SportWatch.prewarm(live)
         assertEquals(before + 1, SportWatch.prepVersion)
     }
+
+    /** #345: the soccer fixture index is built with the lookups, not on the first OK press. */
+    @Test
+    fun prewarmAlsoBuildsTheSoccerFixtureIndex() {
+        val live = (0 until 500).map {
+            Item("fixture$it", Kind.LIVE, "UK: EPL $it: Arsenal vs Chelsea", null, "http://example.test/f$it.ts", null, "UK| EPL")
+        }
+        SportWatch.prewarm(live)
+        assertEquals(true, SportData.fixtureIndexReady(live))
+    }
 }

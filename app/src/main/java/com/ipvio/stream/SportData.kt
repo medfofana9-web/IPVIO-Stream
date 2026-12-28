@@ -779,14 +779,26 @@ object SportData {
     private class FixtureIndex(val items: List<Item>, val words: Map<String, IntArray>)
     @Volatile private var soccerIndex: FixtureIndex? = null
     private val indexLock = Any()
+    private fun fixtureIndex(live: List<Item>): FixtureIndex = soccerIndex?.takeIf { it.items === live } ?: synchronized(indexLock) {
+        soccerIndex?.takeIf { it.items === live } ?: FixtureIndex(live,
+            TeamIndex.build(live.map { normCached(it.title) })).also { soccerIndex = it }
+    }
+
+    /**
+     * Builds the soccer fixture index in the background when the sports lookups are prepared, so the first OK press on a
+     * soccer game does not build it over every channel (#345: 2-4.7 s of matching after a cold start).
+     */
+    internal fun warmFixtureIndex(live: List<Item>) {
+        if (live.size >= 300) fixtureIndex(live)
+    }
+
+    internal fun fixtureIndexReady(live: List<Item>): Boolean = soccerIndex?.items === live
+
     private fun shortlist(g: Game, live: List<Item>): List<Item> {
         if (g.solo || !isSoccer(g) || live.size < 300) return live
         val keys = eventKeys(g.home) + eventKeys(g.away)
         if (keys.isEmpty() || keys.any { it.substringBefore(' ').length < 2 }) return live
-        val index = soccerIndex?.takeIf { it.items === live } ?: synchronized(indexLock) {
-            soccerIndex?.takeIf { it.items === live } ?: FixtureIndex(live,
-                TeamIndex.build(live.map { normCached(it.title) })).also { soccerIndex = it }
-        }
+        val index = fixtureIndex(live)
         val terms = when (g.league) {
             "Serie A" -> keys + listOf("inter","internazionale")
             "Bundesliga" -> keys + listOf("b04", "svw", "werder", "bremen", "leverkusen")

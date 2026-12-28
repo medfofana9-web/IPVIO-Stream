@@ -1,5 +1,14 @@
 # Work state
 
+## 28 Dec 2026 – daily auto-report run
+- #345 (1.3.442 cold starts, new numbers): index builds 3.7-9.2 s, built twice (before and after the name refresh), but
+  the OK press then still spent 2.0-4.7 s in `startupChannels` matching. Soccer games build `SportData.shortlist`'s
+  fixture index over every channel on the first press; now built in `SportWatch.prepare` (`warmFixtureIndex`), crumb
+  `sports index wN bN sN`. Medium (fits soccer on 27 Dec; game kind not in the report). Stays open.
+- Closed: #364, #365 (provider dropped live channel EPL07), #363 (net+decode provider feed; pick part in #345),
+  #366 → #299 (3 s with the renderer pausing, no app line).
+- Branch auto-fix-reports (auto-fix holds old unreleased work). Ran: tools/check_compose_state.py.
+
 ## 27 Dec 2026 – daily auto-report run
 - #345 (third cold-start report, 1.3.441, pick 8.6 s): no timing inside the pick yet, so the start report now records
   "sports index wN bN" (wait for another build, build time) and "sports match N ms count" as last steps

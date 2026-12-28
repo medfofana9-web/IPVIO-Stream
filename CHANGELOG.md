@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased – Daily TV reports, 28 Dec 2026
+- Sports: the soccer match finder's index of all channel names is now built in the background with the other sports
+  lookups, not on the first OK press of a soccer game. After a cold start that press spent 2-4.7 s matching on the onn 4K
+  and Fire TV 4K (#345). The start report also shows how long that index took. Nothing changes on screen.
+
 ## Unreleased – Nothing cut off at the TV's edges (T-317)
 - TV, menu at the top: Home, Movies, Series, Sports rows, the menu bar and the clock keep a 5 % side margin (rows had 1.4 %,
   the bar 2.2 %), and the bar sits a little lower. TVs that crop the picture's edges cut the title, "Play" and the row

@@ -161,9 +161,11 @@ object SportWatch {
             if (prep?.sig == sig) return
             val t = System.nanoTime()
             build(live, sig)?.let { prep = it; prepVersion++ }
-            // Cold-start picks of 6-9 s (#345): the report's steps show how long a press waited for another build and
-            // how long this build took
-            ReportCtx.crumb("sports index w" + (t - asked) / 1_000_000 + " b" + (System.nanoTime() - t) / 1_000_000)
+            val s = System.nanoTime()
+            runCatching { SportData.warmFixtureIndex(live) }
+            // Cold-start picks of 6-9 s (#345): the report's steps show how long a press waited for another build, how
+            // long this build took and how long the soccer fixture index took
+            ReportCtx.crumb("sports index w" + (t - asked) / 1_000_000 + " b" + (s - t) / 1_000_000 + " s" + (System.nanoTime() - s) / 1_000_000)
         }
     }
 
