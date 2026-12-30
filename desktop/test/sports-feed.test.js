@@ -15,7 +15,6 @@ const code = [
   src.slice(src.indexOf('function sportFeedKey('), src.indexOf('function gameChannels(')),
   src.slice(src.indexOf('function gameChannels('), src.indexOf('// Channel name without')),
   src.slice(src.indexOf('function guideVerdict'),src.indexOf('let gameRequest')),
-  src.slice(src.indexOf('function scheduleMatch'),src.indexOf('async function sportsBiteEvents')),
   grab(/const sameGameFeed = [^\n]+\n/),
   grab(/const GAME_TRIES = [^\n]+\n/),
   grab(/function nextGameFeed\(c\) \{[\s\S]*?\n\}\n/),
@@ -175,14 +174,13 @@ assert.equal(ctx.guideVerdict(ita,'Torino - Inter'),1);
 assert.notEqual(ctx.guideVerdict(g,'Philadelphia Eagles vs Houston Texans'),1);
 for(const name of good) assert.equal(ctx.guideVerdict(ita,name),1,name);
 for(const name of bad)assert.notEqual(ctx.guideVerdict(ita,name),1,name);
-assert.equal(ctx.scheduleMatch(ita,[{title:'Inter Miami vs Torino'},{title:'Torino vs Inter',start_time:ita.date}])?.title,'Torino vs Inter');
 ctx.live.chans=[...good,...bad,'CBSSN'].map((name,i)=>({url:'channel'+i,name,sid:i+1}));
 ctx.live.xt=true;ctx.setTimeout=()=>{};ctx.epgOf=async c=>({now:{title:c.name==='CBSSN'?'Torino vs Inter':c.name===good[0]?'Juventus vs Torino':''}});
 ctx.matchFeeds(ita).then(list=>{
   assert.equal(list.length,6);
   assert.equal(list[0].name,'CBSSN');
   assert(!list.some(c=>bad.includes(c.name)||c.name===good[0]));
-  console.log('Serie A, sports backups and guide conflict tests passed');
+  console.log('Serie A, IPTV matchup and guide conflict tests passed');
   // Warmups (T-316): Spurs at Knicks, listed start an hour away, score feed still "pre"
   const at = Date.now() + 3600000, sec = at / 1000;
   const nyk = { id: 'nyk', lk: 'nba', league: 'NBA', date: new Date(at).toISOString(), state: 'pre', detail: 'Scheduled', nets: ['ABC'],

@@ -2364,7 +2364,7 @@ fun PlayerScreen(req: PlayReq, zapList: List<Item>, liveAll: List<Item>, seriesI
         )
     }
     if (webChoice == null) streamPick?.let { (title, list) ->
-        GameStreamPicker(title, list, cur.itemId, onWeb = { openAlternative(it) }, onPick = { ch ->
+        GameStreamPicker(title, list, cur.itemId, onPick = { ch ->
             streamPick = null
             if (ch.id != cur.itemId) {
                 SportSession.attach(cur.itemId, list)

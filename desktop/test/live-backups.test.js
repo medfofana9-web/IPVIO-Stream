@@ -3,33 +3,63 @@ const fs = require('node:fs'), vm = require('node:vm');
 const read = f => fs.readFileSync(__dirname+'/../renderer/'+f,'utf8');
 const src=read('app.js');
 const api = { URL, document:{createElement:()=>({}),head:{appendChild(){}}}, acct:{}, store:{get:(_,d)=>d}, subtitleIdentity:()=>true };
-vm.runInNewContext(src.slice(src.indexOf('function backupFixture'),src.indexOf('function addBackupPicker'))+
-  read('web-sources.js')+'\nthis.players=WebSources;',api);
-const game={lk:'nba',state:'in',date:'2026-12-13T16:00:00Z',home:{name:'Los Angeles Lakers',short:'Lakers'},away:{name:'Indiana Pacers',short:'Pacers'}};
-const row={name:'Pacers at Lakers',category:'basketball',stream_key:'pacers-lakers',match_timestamp:Date.parse(game.date)/1000};
-assert.equal(api.backupFixture(game,[row]),row);
-assert.equal(api.backupFixture(game,[row,row]),null);
-for(const diff of [{name:'Pacers vs Los Angeles Clippers'},{category:'football'},{stream_key:'../invalid'},{match_timestamp:row.match_timestamp+3600},{name:'Lakers vs Lakers'}])
-  assert.equal(api.backupFixture(game,[{...row,...diff}]),null);
-assert.equal(api.backupFixture({...game,state:'pre'},[row]),null);
-const url='https://strmfree.st/embed/basketball/pacers-lakers1080p';
-const good={url,live:true,quality:'HD'};
-const feeds=api.backupFeeds(row,[good,good,{...good,url:url.replace('.st/','.pk/')},{...good,url:url+'2',live:false},
-  {...good,url:url.replace('.st/','.st.example.com/')},{...good,url:url.replace('lakers','clippers')},{...good,url:url+'?dest=bad'}]);
-assert.equal(feeds.length,1);assert.equal(feeds[0].url,url);
+vm.runInNewContext(read('web-sources.js')+'\nthis.players=WebSources;',api);
+
+// The retired sports websites must not be discovered, offered or allowed as embedded players.
+const retired = /sportsbite|streamfree|strmfree|liveBackups|addBackupPicker|guestGame/i;
+assert.doesNotMatch(src, retired);
+assert.doesNotMatch(read('index.html'), retired);
+const sheet = src.slice(src.indexOf('async function watchGame('),src.indexOf('// ------------------------------------------------------------------ game day:'));
+assert.match(sheet,/GUEST \? \[\] :/);
+assert.match(sheet,/Live sports playback requires your own signed-in IPTV account/);
+assert.match(sheet,/Wrong game/);
+assert.match(sheet,/if\(same\)return/);
+assert.doesNotMatch(sheet,/iframe|onWeb|backups/i);
+
+const root=__dirname+'/../../';
+const android=root+'app/src/main/java/com/ipvio/stream/';
+for(const file of ['SportSession.kt','SportWatch.kt','HouseholdGate.kt','PlayerScreen.kt']){
+  assert.doesNotMatch(fs.readFileSync(android+file,'utf8'),retired);
+}
+assert.equal(fs.existsSync(android+'LiveBackup.kt'),false);
+assert.doesNotMatch(fs.readFileSync(root+'web/build-watch.py','utf8'),retired);
+const picker=fs.readFileSync(android+'SportSession.kt','utf8').split('fun GameStreamPicker(')[1];
+assert.match(picker,/items\(streams.size/);
+assert.match(picker,/onPick\(ch\)/);
+assert.match(picker,/onWrongGame\(\)/);
+assert.doesNotMatch(picker,/onWeb|backups/i);
+
+// A guest can still view a matchup but never starts a stream or loads owner channels.
+// An owner still auto-plays only a confirmed same-game IPTV channel.
+const game={lk:'nba',state:'in',date:'2026-12-13T16:00:00Z',home:{short:'Lakers'},away:{short:'Pacers'}};
+const calls=[];
+const channel={name:'IPTV channel',url:'fixture-channel',exact:true};
+const context={GUEST:true,current:'sports',acct:{profile:'fixture'},castTV:false,
+  loadLive:async()=>{calls.push('load');}, matchFeeds:async()=>{calls.push('match');return [channel];},
+  watchGame:(...args)=>{calls.push(['options',...args]);}, play:item=>calls.push(['play',item]),
+  chShort:String,pregameOpen:()=>false};
+vm.runInNewContext(src.slice(src.indexOf('let gameRequest='),src.indexOf('// The provider owns its video controls.')),context);
+(async()=>{
+  await context.quickGame(game);
+  assert.equal(calls.length,1);
+  assert.equal(calls[0][0],'options');
+  context.GUEST=false;calls.length=0;
+  await context.quickGame(game);
+  assert.deepEqual(calls.slice(0,2),['load','match']);
+  assert.equal(calls[2][0],'play');
+  assert.equal(calls[2][1].url,channel.url);
+  channel.exact=false;calls.length=0;
+  await context.quickGame(game);
+  assert.equal(calls[2][0],'options');
+  console.log('Sports website retirement and IPTV fallback tests passed');
+})().catch(e=>{console.error(e);process.exitCode=1});
+
+// Movie source behavior is intentionally unchanged.
 assert.equal(api.players.link('Videasy',{type:'movie'},11),'https://player.videasy.ws/embed/movie/11');
 assert.equal(api.players.link('Videasy',{type:'series',season:2,episode:3},12),'https://player.videasy.ws/embed/tv/12/2/3');
 assert.equal(api.players.link('Videasy',{type:'series',season:2,episode:0},12),null);
 assert.equal(api.players.enabled().join(','),'CineSrc,Vidora,VidLink,VidFast,Videasy');
 assert.ok(read('index.html').includes('https://player.videasy.ws'));
-assert.ok(src.includes('await sportsBiteFor(g)'));
-(async()=>{
-  api.getJson=async u=>u.endsWith('/streams')?{streams:[row]}:{stream_key:row.stream_key,sources:[good]};
-  assert.equal((await api.liveBackups(game))[0].url,url);
-  api.getJson=async u=>u.endsWith('/streams')?{streams:[row]}:{stream_key:'different',sources:[good]};
-  assert.equal((await api.liveBackups(game)).length,0);
-  console.log('Live backup and movie fallback checks passed');
-})().catch(e=>{console.error(e);process.exitCode=1});
 
 const main = fs.readFileSync(__dirname+'/../main.js','utf8');
 const opens=[];

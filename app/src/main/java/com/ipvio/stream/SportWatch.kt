@@ -652,48 +652,6 @@ internal fun WatchPage(g0: SportData.Game, hub: HubCtx) {
                 FilterPill("Mehr Infos", false, Modifier.trackFocus(), aicon = AIcon.Info) { hub.nav.open(HubPage.Match(g)) }
             }
         }
-        if (g.state == 1 && !g.solo) {
-            var attempt by remember(g.key) { mutableIntStateOf(0) }
-            var links by remember(g.key) { mutableStateOf(emptyList<String>()) }
-            var label by remember(g.key) { mutableStateOf("Find live backups") }
-            var selected by remember(g.key) { mutableStateOf<String?>(null) }
-            var pending by remember(g.key) { mutableStateOf(false) }
-            LaunchedEffect(g.key, attempt, retry) {
-                pending = true
-                try {
-                    links = LiveBackup.find(g)
-                    label = if (links.isEmpty()) "No live backup · Retry" else "Refresh backups"
-                } catch (e: CancellationException) { throw e }
-                catch (_: Exception) { label = "Backups unavailable · Retry"; links = emptyList() }
-                finally { pending = false }
-            }
-            Row(horizontalArrangement = Arrangement.spacedBy(dpx(10))) {
-                FilterPill(if (pending) "Checking backups…" else label, false, Modifier.trackFocus(), aicon = AIcon.Refresh) {
-                    if (!pending) attempt++
-                }
-            }
-            var sportsBite by remember(g.key) { mutableStateOf(emptyList<String>()) }
-            LaunchedEffect(g.key, attempt, retry) {
-                sportsBite = try { LiveBackup.sportsBite(g) }
-                catch (e: CancellationException) { throw e }
-                catch (_: Exception) { emptyList() }
-            }
-            sportsBite.chunked(3).forEachIndexed { group, batch ->
-                Row(horizontalArrangement = Arrangement.spacedBy(dpx(10))) {
-                    batch.forEachIndexed { index, url ->
-                        PillButton("SportsBite " + (group * 3 + index + 1), raw = true) { selected = url }
-                    }
-                }
-            }
-            links.chunked(3).forEachIndexed { group, batch ->
-                Row(horizontalArrangement = Arrangement.spacedBy(dpx(10))) {
-                    batch.forEachIndexed { index, url ->
-                        PillButton("StreamFree " + (group * 3 + index + 1), raw = true) { selected = url }
-                    }
-                }
-            }
-            selected?.let { url -> WebPlayerScreen(url) { selected = null } }
-        }
         val reports = SportAddons.report(g)
         if (clean) {
             if (!searching && addonPending) Text("Looking for more matchup feeds…", color = Muted, fontSize = spx(15), raw = true)
@@ -709,7 +667,7 @@ internal fun WatchPage(g0: SportData.Game, hub: HubCtx) {
         if (searching) HubLoading("Still checking sources…")
         else if (hits.isEmpty()) HubEmpty(
             AIcon.Live, "Choose a source",
-            "No confirmed IPTV channel yet. Check the live backups above or select Find more."
+            "No confirmed IPTV channel yet. Select Find more or choose a channel from your playlist."
         ) else LazyColumn(Modifier.fillMaxWidth().weight(1f), contentPadding = PaddingValues(bottom = dpx(30)), verticalArrangement = Arrangement.spacedBy(dpx(4))) {
             val sources = automatic + manual
             if (automatic.isNotEmpty()) item(key = "matched-heading") {

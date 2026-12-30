@@ -355,7 +355,7 @@ private fun Ticker(games: List<SportData.Game>, current: String) {
 
 /** Other streams of the game being watched; OK switches, Back closes. */
 @Composable
-fun GameStreamPicker(title: String, streams: List<Item>, currentId: String?, onWeb: (String) -> Unit, onPick: (Item) -> Unit, onWrongGame: () -> Unit, onClose: () -> Unit, loading: Boolean = false) {
+fun GameStreamPicker(title: String, streams: List<Item>, currentId: String?, onPick: (Item) -> Unit, onWrongGame: () -> Unit, onClose: () -> Unit, loading: Boolean = false) {
     val ctx = androidx.compose.ui.platform.LocalContext.current
     androidx.compose.ui.window.Popup(
         alignment = Alignment.CenterEnd, onDismissRequest = onClose,
@@ -363,17 +363,6 @@ fun GameStreamPicker(title: String, streams: List<Item>, currentId: String?, onW
     ) {
         val fr = remember { androidx.compose.ui.focus.FocusRequester() }
         LaunchedEffect(Unit) { runCatching { fr.requestFocus() } }
-        val game = SportSession.game(currentId)
-        var refresh by remember { mutableIntStateOf(0) }
-        var bite by remember(game?.key, refresh) { mutableStateOf<List<String>?>(null) }
-        var extra by remember(game?.key, refresh) { mutableStateOf<List<String>?>(null) }
-        val live = game?.takeIf { it.state == 1 && !it.solo }
-        LaunchedEffect(live?.key, refresh) {
-            if (live != null) bite = runCatching { LiveBackup.sportsBite(live) }.getOrDefault(emptyList())
-        }
-        LaunchedEffect(live?.key, refresh) {
-            if (live != null) extra = runCatching { LiveBackup.find(live) }.getOrDefault(emptyList())
-        }
         val start = streams.indexOfFirst { it.id == currentId }.coerceAtLeast(0)
         val shape = RoundedCornerShape(16.dp)
         Column(
@@ -383,19 +372,8 @@ fun GameStreamPicker(title: String, streams: List<Item>, currentId: String?, onW
             Text("Sources", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold, raw = true, modifier = Modifier.padding(start = 6.dp))
             Text(title, color = Color(0xDDFFFFFF), fontSize = 17.sp, maxLines = 2, raw = true, modifier = Modifier.padding(start = 6.dp, bottom = 6.dp))
             OptionRow("Wrong game? Try another source", false, if (streams.isEmpty()) Modifier.focusRequester(fr) else Modifier) { onWrongGame() }
-            Text("${streams.size} channels  ·  ${bite.orEmpty().size + extra.orEmpty().size} backups" + if (loading || live != null && (bite == null || extra == null)) "  ·  Searching…" else "", color = Color(0x99FFFFFF), fontSize = 14.sp, raw = true, modifier = Modifier.padding(start = 6.dp, bottom = 10.dp))
+            Text("${streams.size} channels" + if (loading) "  ·  Searching…" else "", color = Color(0x99FFFFFF), fontSize = 14.sp, raw = true, modifier = Modifier.padding(start = 6.dp, bottom = 10.dp))
             androidx.compose.foundation.lazy.LazyColumn(state = smoothListState()) {
-                if (live != null) item {
-                    val pending = bite == null || extra == null
-                    OptionRow(if (pending) "Checking live backups…" else "Refresh live backups", false, Modifier) {
-                        if (!pending) refresh++
-                    }
-                }
-                listOf("SportsBite" to bite, "StreamFree" to extra).forEach { (name, urls) ->
-                    urls.orEmpty().distinct().forEachIndexed { index, url ->
-                        item { OptionRow(name + " " + (index + 1), false, Modifier) { onWeb(url) } }
-                    }
-                }
                 items(streams.size, key = { "channel:" + it }) { i ->
                     val ch = streams[i]
                     val note = when {
