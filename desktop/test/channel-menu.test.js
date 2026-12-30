@@ -29,5 +29,5 @@ assert.deepEqual(played,['b']);
 const sports=src.slice(src.indexOf('async function watchGame('),src.indexOf('// Follow a team (its games'));
 assert.match(sports,/if\(same\)return/);
 assert.doesNotMatch(sports,/closePlayer\(/);
-assert.match(src,/pick.onclick = \(\) => watchGame\(g,\{list,url:list\[i\].url\}\)/);
+assert.doesNotMatch(sports,/guestGame|addBackupPicker|sportsBiteFor/);
 console.log('Channel menu tests passed for open, filter, Escape, backdrop, same channel, switch and game context');

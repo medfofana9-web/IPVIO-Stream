@@ -682,7 +682,7 @@ function renderLibrary(pg) {
 function guestPassSheet() {
   const bg = document.createElement('div'); bg.className = 'sheet-bg';
   bg.innerHTML = `<div class="sheet"><button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">FOF TV</small><h2>Guests</h2>
-    <p class="gpi">Each guest has their own passcode. It tells FOF TV who they are, so their Continue Watching and teams follow them. They get movies, TV shows and sports, never your profiles or sources.</p>
+    <p class="gpi">Each guest has their own passcode. It tells FOF TV who they are, so their Continue Watching and teams follow them. They get movies, TV shows and sports schedules, never your profiles or sources.</p>
     <button class="btn" id="copySite">Copy website link</button><p>Choose Guest and enter your personal passcode.</p><div class="glist" id="gl"><div class="skel"></div></div>
     <form class="gpass" id="gadd"><div class="gk">Add a guest</div><div class="gprow"><input class="field" id="gan" maxlength="40" placeholder="Name" autocomplete="off" required><input class="field" id="gac" type="text" inputmode="numeric" minlength="4" maxlength="64" placeholder="Passcode" autocomplete="off" required><button class="btn" type="submit">Add</button></div><small id="gam"></small></form></div>`;
   document.body.appendChild(bg); requestAnimationFrame(() => bg.classList.add('on'));
@@ -2176,7 +2176,7 @@ function spCard(g, i, compact = false) {
   const live = g.state === 'in', post = g.state === 'post';
   const when = live ? g.detail : post ? 'Final' : sportTime(g);
   const row = t => `<div class="spt">${sportMark(t, compact)}<span class="tn">${esc(t.short || t.name)}<small>${esc(t.record || '')}</small></span>${g.lk !== 'boxing' && g.state !== 'pre' ? `<b>${esc(t.score || '0')}</b>` : ''}</div>`;
-  return `<div class="spc ${compact ? 'sport-compact' : 'sport-match-card'}" style="--away:${sportArtColor(g.away.color)};--home:${sportArtColor(g.home.color)}" data-g="${i}" data-game="${esc(g.id)}" tabindex="0" role="button" aria-label="${esc((live ? 'Watch ' : 'Open ') + g.away.name + ' vs ' + g.home.name)}"><div class="spl">${live ? '<span class="live">LIVE</span>' : ''}<span>${esc(g.league || '')}</span></div><div class="spteams">${row(g.away)}${row(g.home)}</div><div class="sps"><b>${esc(when)}</b><small>${esc(g.nets.join(' · '))}</small></div></div>`;
+  return `<div class="spc ${compact ? 'sport-compact' : 'sport-match-card'}" style="--away:${sportArtColor(g.away.color)};--home:${sportArtColor(g.home.color)}" data-g="${i}" data-game="${esc(g.id)}" tabindex="0" role="button" aria-label="${esc((live && !GUEST ? 'Watch ' : 'Open ') + g.away.name + ' vs ' + g.home.name)}"><div class="spl">${live ? '<span class="live">LIVE</span>' : ''}<span>${esc(g.league || '')}</span></div><div class="spteams">${row(g.away)}${row(g.home)}</div><div class="sps"><b>${esc(when)}</b><small>${esc(g.nets.join(' · '))}</small></div></div>`;
 }
 function spPanel(g) {
   const p = $('#spp'); if (!p) return;
@@ -2186,7 +2186,7 @@ function spPanel(g) {
     <div class="sport-hero-copy"><div class="sport-eyebrow">${live ? '<span class="live">LIVE NOW</span>' : esc(sportHeading(g))}<span>${esc(g.league || '')}</span></div>
     <h2>${[g.away, g.home].map((t,i) => `<span class="spr">${i ? '<span class="sport-vs">vs</span>' : ''}${esc(t.name || t.short)}${g.state !== 'pre' && g.lk !== 'boxing' ? `<b>${esc(t.score || '0')}</b>` : ''}</span>`).join('')}</h2>
     <div class="spw"><b>${esc(live ? g.detail : g.state === 'post' ? 'Final' : sportTime(g))}</b><span id="spch">${esc([g.venue, ...g.nets].filter(Boolean).join(' · '))}</span></div>
-    <div class="sport-actions"><button class="btn primary" id="spwatch"><i class=ic-play></i>${live || (pre && Date.now() >= Date.parse(g.date)) ? 'Watch live' : pre ? 'Watch pregame' : 'Game options'}</button>${live || pre ? '<button class="btn" id="spoptions">Game options</button>' : ''}${live && !GUEST && !NATIVE && acct.playlist ? '<button class="btn" id="spmulti">+ Multi-view</button>' : ''}</div></div>
+    <div class="sport-actions"><button class="btn primary" id="spwatch"><i class=ic-play></i>${GUEST ? 'Game options' : live || (pre && Date.now() >= Date.parse(g.date)) ? 'Watch live' : pre ? 'Watch pregame' : 'Game options'}</button>${!GUEST && (live || pre) ? '<button class="btn" id="spoptions">Game options</button>' : ''}${live && !GUEST && !NATIVE && acct.playlist ? '<button class="btn" id="spmulti">+ Multi-view</button>' : ''}</div></div>
     <div class="sport-hero-marks">${sportMark(g.away,true)}<span aria-hidden="true">vs</span>${sportMark(g.home,true)}</div>
   </div>`;
   $('#spwatch').onclick = () => { stopPreview(); quickGame(g); };
@@ -2297,6 +2297,7 @@ function tvRemoteWire() {
   document.querySelectorAll('.tvr [data-c]').forEach(b => b.onclick = () => castSend({ t: 'ctl', c: b.dataset.c, v: b.dataset.v || '' }));
 }
 async function tvWatchGame(g) {
+  if(GUEST)return watchGame(g);
   try { await loadLive(); } catch (e) {}
   const list = await matchFeeds(g), c = list[0];
   if (!sameGameFeed(c)) return watchGame(g);   // no sure channel: the sources sheet lets you pick
@@ -2349,7 +2350,7 @@ async function renderSports(pg) {
   const groups = sportsGroups(all, g => followed(teamKey(g, g.home)) || followed(teamKey(g, g.away)));
   let n = 0; const idx = [];
   // Pins need the channel list: never hold the games back for it, draw again once it is there
-  if (!live.loaded && acct.playlist && !renderSports.wait) { renderSports.wait = 1; loadLive().then(() => { renderSports.wait = 0; if (valid()) renderSports(pg); }).catch(() => { renderSports.wait = 0; }); }
+  if (!GUEST && !live.loaded && acct.playlist && !renderSports.wait) { renderSports.wait = 1; loadLive().then(() => { renderSports.wait = 0; if (valid()) renderSports(pg); }).catch(() => { renderSports.wait = 0; }); }
   const pins = pinList().map(p => ({ p, c: pinResolve(p) }));
   const pinHtml = GUEST ? "" : `<h3 class="spsec">Your Channels</h3>${pins.map((x, i) => `<div class="pinc" data-p="${i}" tabindex="0"><span class="pinlg" style="background:${pinCol(x.c ? x.c.name : x.p)}">${x.c && x.c.logo ? `<img src="${esc(x.c.logo)}" onerror="this.remove()">` : ''}<b>${esc(pinLabel(x.p, x.c))}</b></span><div class="pinnm"><b>${esc(pinLabel(x.p, x.c))}</b><small>${x.c ? esc(x.c.name) : live.loaded ? 'Not in your playlist' : 'Finding channel…'}</small></div><button class="pinx" title="Unpin"><i class=ic-x></i></button></div>`).join('')}<button class="pinadd">+ Pin a channel</button>`;
   const emptyBoxing = selectedSport === 'boxing' && !all.length ? '<div class="fof-state"><h2>No boxing matches found</h2><p>Refresh your TV guide or configure a boxing schedule feed.</p></div>' : '';
@@ -2614,10 +2615,9 @@ async function matchFeeds(g){
 }
 let gameRequest=0;
 async function quickGame(g) {
-  if(g.state!=='in'&&(GUEST||!pregameOpen(g)))return watchGame(g);
+  if(GUEST || (g.state!=='in'&&!pregameOpen(g)))return watchGame(g);
   const request=++gameRequest,screen=current,viewer=acct.profile;
   const valid=()=>request===gameRequest&&screen===current&&acct.profile===viewer;
-  if(GUEST){const l=await sportsBiteFor(g).catch(()=>[]);if(!valid())return;return l.length?guestGame(g,l,0):watchGame(g);}
   try {await loadLive();}catch{}
   if(!valid())return;
   const list=await matchFeeds(g);
@@ -2633,114 +2633,6 @@ const GAME_TRIES = 3;   // at most this many same-game feeds are tried automatic
 function playGame(g, list, i, o = {}) {
   const c = list[i];
   play(Object.assign({ url: c.url, title: `${g.away.short}${g.lk === 'boxing' ? ' vs ' : ' at '}${g.home.short}`, sub: chShort(c.name) + (g.detail ? ' · ' + g.detail : ''), live: true, zap: list, zi: i, game: g, tried: [c.url] }, o));
-}
-// Guests watch games through SportsBite (public schedule API with embeddable players; no key). The game picked on the
-// Sports screen is matched to a SportsBite fixture by both teams, then plays inside FOF TV. Owners keep their IPTV.
-const SB_API = 'https://sportsbite.org/api/schedule';
-function scheduleMatch(g,rows){
-  const norm=s=>foldName(s).replace(/\b(?:fc|afc|cf|sc)\b/g,' ').replace(/\s+/g,' ').trim();
-  const names=t=>{
-    const all=[t.name,t.nick,t.short].map(norm).filter(x=>x.length>2&&!TEAM_GENERIC.has(x));
-    if(isItalianInter(g,t))all.push('inter','internazionale','inter milano');
-    return [...new Set(all)];
-  };
-  const h=names(g.home),a=names(g.away);
-  const hit=(list,n)=>list.some(x=>x===n||(x!=='inter'&&n.endsWith(' '+x)));
-  const matches=rows.filter(r=>{
-    if(!r||/ended|finished|cancelled|postponed|final/i.test(r.status||'')||sportRejected(g,r.title))return false;
-    const raw=r.start_time||r.startTime||r.start_timestamp||r.starts_at;
-    const ts=Number(raw)>1000000000 ? +raw*(+raw<1e12?1000:1) : Date.parse(raw);
-    if(Number.isFinite(ts)&&Math.abs(ts-Date.parse(g.date))>90*60000)return false;
-    const sides=r.teams?.home?.name&&r.teams?.away?.name?[r.teams.home.name,r.teams.away.name]:String(r.title||'').split(/\s+(?:vs?\.?|at|@|-|–)\s+/i);
-    const [x,y]=sides.map(norm);
-    return sides.length===2&&x!==y&&((hit(h,x)&&hit(a,y))!==(hit(a,x)&&hit(h,y)));
-  });
-  return matches.length===1?matches[0]:null;
-}
-async function sportsBiteEvents(date) {
-  const day = new Date(date || Date.now()).toISOString().slice(0, 10);
-  const pages = Promise.all([1, 2].map(p => getJson(`${SB_API}?date=${day}&limit=100&page=${p}`, 60 * 1000).catch(() => null)));
-  const live = await getJson(`${SB_API}?status=live&limit=100`, 60 * 1000).catch(() => null);
-  const seen = new Set();
-  return [live, ...await pages].flatMap(j => (j && j.events) || []).filter(e => e && !seen.has(e.id) && seen.add(e.id));
-}
-async function sportsBiteFor(g) {
-  const e=scheduleMatch(g,await sportsBiteEvents(g.date));
-  if (!e) return [];
-  const ok = u => /^https:\/\/embed\.sportsbite\.org\//.test(u || '');
-  const list = (e.streams || []).filter(x => ok(x.embed_url)).map((x, i) => ({ url: x.embed_url, name: 'SportsBite ' + (i + 1), detail: [x.quality, x.language].filter(Boolean).join(' · ') }));
-  if (!list.length && ok(e.embed_url)) list.push({ url: e.embed_url, name: 'SportsBite 1', detail: '' });
-  return list.filter((x,i)=>list.findIndex(y=>y.url===x.url)===i);
-}
-// Separate from the channel rankings. Never pass an embed URL to the IPTV player.
-function backupFixture(g, rows) {
-  const category = ({nba:'basketball',wnba:'basketball',nfl:'football',boxing:'combat'})[g.lk] ||
-    (g.path?.startsWith('soccer/') ? 'soccer' : '');
-  if (!category || g.state !== 'in') return null;
-  const norm = v => String(v || '').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase()
-    .replace(/[^a-z0-9]+/g,' ').replace(/\b(fc|afc|cf|sc)\b/g,' ').replace(/\s+/g,' ').trim();
-  const names = t => [t.name,t.short,t.nick].map(norm).filter(n => n.length>=3);
-  const home = names(g.home), away = names(g.away);
-  const hit = rows.filter(r => {
-    if (r?.category !== category || !/^[a-zA-Z0-9_-]{1,180}$/.test(r.stream_key || '')) return false;
-    if (!(Math.abs(Number(r.match_timestamp)*1000 - new Date(g.date).getTime()) <= 45*60000)) return false;
-    const sides = String(r.name).split(/\s+(?:vs?\.?|at|@|-|–)\s+/i).map(norm);
-    if (sides.length!==2 || sides[0]===sides[1]) return false;
-    const [a,b]=sides;
-    return (home.includes(a)&&away.includes(b)) !== (away.includes(a)&&home.includes(b));
-  });
-  return hit.length===1 ? hit[0] : null;
-}
-function backupFeeds(event, sources) {
-  const out = [], seen = new Set();
-  for (const src of sources) {
-    if (src?.live !== true || typeof src.url !== 'string' ||
-        !/^https:\/\/(?:strmfree\.st|strmfree\.pk|streamfree\.top)\/embed\/[a-z0-9_-]+\/[a-zA-Z0-9_-]+$/.test(src.url)) continue;
-    const path = new URL(src.url).pathname;
-    const base = '/embed/'+event.category+'/'+event.stream_key;
-    if (!path.startsWith(base) || !/^(?:(?:480|720|1080|2160)p\d*|4k\d*)?$/i.test(path.slice(base.length)) || seen.has(path)) continue;
-    seen.add(path);
-    out.push({url:src.url,name:'StreamFree '+(out.length+1),detail:/^(SD|HD|FHD|4K)$/.test(src.quality)?src.quality:'Live'});
-    if(out.length===5) break;
-  }
-  return out;
-}
-async function liveBackups(g) {
-  const api='https://strmfree.pk/api/v1/';
-  const catalog=await getJson(api+'streams',60000);
-  const event=backupFixture(g,catalog.streams);
-  if(!event)return [];
-  const result=await getJson(api+'sources/'+event.stream_key,20000);
-  return result.stream_key===event.stream_key ? backupFeeds(event,result.sources) : [];
-}
-function addBackupPicker(g, panel, close, empty) {
-  if(g.state!=='in')return;
-  const row=document.createElement('div');
-  row.className='gtools';
-  const button=document.createElement('button');
-  button.className='btn';
-  button.textContent='Find live backups';
-  row.append(button);panel.append(row);
-  button.onclick=async()=>{
-    if(button.disabled)return;
-    button.disabled=true;button.textContent='Checking live backups…';
-    let timer;
-    try {
-      const list=await Promise.race([liveBackups(g),new Promise((_,reject)=>{timer=setTimeout(reject,6500);})]);
-      if(!row.isConnected)return;
-      if(!list.length){button.textContent='No matching live backup · Retry';return;}
-      row.replaceChildren();
-      list.forEach((src,i)=>{
-        const b=document.createElement('button'); b.className='btn';
-        b.textContent=src.name+' · '+src.detail;
-        b.onclick=()=>{close();guestGame(g,list,i);};
-        row.append(b);
-      });
-      if(window.FofTV && document.activeElement===document.body)row.firstChild.focus();
-    } catch {button.textContent='Backups unavailable · Retry';}
-    finally {clearTimeout(timer);button.disabled=false;}
-  };
-  if(empty)button.click();
 }
 // The provider owns its video controls. Float just the two FOF actions above
 // the frame and leave the centre, cast buttons and transport row unobstructed.
@@ -2758,22 +2650,6 @@ if (typeof window.frameActions !== 'function') {
     menu.querySelector('div').append(next,pick);
     head.replaceChildren(back,menu);
   };
-}
-function guestGame(g, list, i) {
-  closePlayer();
-  if (window.FofTV && window.FofTV.play) { window.FofTV.play(list[i].url); watchGame(g); return; }   // TV: full screen in FOF TV
-  const box = document.createElement('div'); box.className = 'fofFrame sbFrame';
-  box.innerHTML = '<header><button>‹ Back</button><b></b><button>Next server</button><button>Sources</button></header><iframe title="Live game" allow="autoplay; fullscreen; picture-in-picture; encrypted-media" allowfullscreen referrerpolicy="no-referrer"></iframe>';
-  const [back, next, pick] = box.querySelectorAll('button');
-  pick.onclick = () => watchGame(g,{list,url:list[i].url});
-  $('b', box).textContent = `${g.away.short}${g.lk === 'boxing' ? ' vs ' : ' at '}${g.home.short} · ${list[i].name}`;
-  back.onclick = closePlayer;
-  next.disabled = list.length < 2;
-  next.onclick = () => guestGame(g, list, (i + 1) % list.length);
-  frameActions(box,back,pick,next,list[i].name,g.away.short+' vs '+g.home.short);
-  $('iframe', box).src = list[i].url;
-  $('#player').classList.remove('mini', 'hidden');
-  $('#player').append(box);
 }
 // A channel drawer is a view over the live player. Only a new selection
 // starts playback. Closing the drawer must never tear down a decoder.
@@ -2842,9 +2718,8 @@ async function watchGame(g, playing = null, checked = null) {
   const head = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">${esc(g.league || 'Watch')}</small><h2>${esc(g.away.short)}${g.lk === 'boxing' ? ' vs ' : ' at '}${esc(g.home.short)}</h2>`;
   bg.innerHTML = `<div class="sheet">${head}<div class="sub">Finding channels…</div>${'<div class="skel"></div>'.repeat(5)}</div>`;
   const close = channelDrawer(bg);
-  const backups=g.state==='in'?sportsBiteFor(g).catch(()=>[]):Promise.resolve([]);
   if (!GUEST && !checked) { try { await loadLive(); } catch (e) {} }
-  const list = GUEST ? (playing?.list || await backups).slice() : checked || await matchFeeds(g);
+  const list = GUEST ? [] : (checked || await matchFeeds(g)).slice();
   const currentUrl=()=>playing && (cur?.live ? cur.url : playing.url);
   if (!document.body.contains(bg)) return;
   const currentIndex=list.findIndex(c=>c.url===currentUrl());
@@ -2852,11 +2727,11 @@ async function watchGame(g, playing = null, checked = null) {
   const live = g.state === 'in', pre = g.state === 'pre';
   const side = (t, dir) => `<div class="wh-t" style="background:linear-gradient(${dir},${teamCol(t.color)},${teamCol(t.color)}33)"><span class="wh-lg">${t.logo ? `<img src="${esc(t.logo)}" onerror="this.style.visibility='hidden'">` : esc(t.abbr || '')}</span><b>${esc(t.short || t.name)}</b><small>${esc(t.record || '')}</small></div>`;
   const mid = `<div class="wh-m">${live ? '<span class="live">LIVE</span>' : ''}<b>${pre ? esc(new Date(g.date).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })) : esc((g.away.score || '0') + ' – ' + (g.home.score || '0'))}</b><small>${esc([live ? g.detail : g.state === 'post' ? 'Final' : new Date(g.date).toLocaleDateString([], { weekday: 'short', month: 'short', day: 'numeric' }), g.nets.length ? 'On ' + g.nets.join(', ') : ''].filter(Boolean).join(' · '))}</small></div>`;
-  const why = c => GUEST ? esc(c.detail || 'Plays in FOF TV') : c.guideMatch ? 'TV guide match' : 'Both teams listed';
+  const why = c => c.guideMatch ? 'TV guide match' : 'Both teams listed';
   $('.sheet', bg).classList.add('wl');
   $('.sheet', bg).innerHTML = `<button class="sx" title="Close"><i class=ic-x></i></button><small class="kick">${esc(g.league || 'Watch')}</small><div class="wh">${side(g.away, '135deg')}${mid}${side(g.home, '225deg')}</div>` +
     (list.length ? `<div class="wl-h">Sources <small>${list.length} found · best first</small></div><div class="chlist">${list.map((c, i) => `<div class="src" data-i="${i}" tabindex="0"><span class="wl-lg">${c.logo ? `<img loading="lazy" decoding="async" src="${esc(c.logo)}" onerror="this.remove()">` : ''}</span><div class="nm2"><b>${esc(chShort(c.name))}</b><small>${why(c)}</small></div><span class="wl-cs"></span></div>`).join('')}</div>`
-      : `<div class="sub">${GUEST ? (pre ? 'Servers open about 30 minutes before the game starts.' : 'No stream for this game right now. Try again in a few minutes.') : !acct.playlist ? 'Add your IPTV playlist to watch games.' : 'No matching IPTV listing right now.'}</div>`);
+      : `<div class="sub">${GUEST ? 'Live sports playback requires your own signed-in IPTV account.' : !acct.playlist ? 'Add your IPTV playlist to watch games.' : 'No matching IPTV listing right now.'}</div>`);
   if(playing){
     const row=bg.querySelector('.src[data-i="0"]');
     if(row&&list[0].url===currentUrl()){
@@ -2865,7 +2740,7 @@ async function watchGame(g, playing = null, checked = null) {
     }
     $('.sx',bg).focus({preventScroll:true});
   }
-  bg.querySelectorAll('.src').forEach(el => el.onclick = () => { const i = +el.dataset.i; const same=list[i].url===currentUrl(); close(); if(same)return; if (GUEST) return guestGame(g, list, i); if (castTV) store.set('castGame', g.id); playGame(g, list, i); });
+  bg.querySelectorAll('.src').forEach(el => el.onclick = () => { const i = +el.dataset.i; const same=list[i].url===currentUrl(); close(); if(same)return; if (GUEST) return; if (castTV) store.set('castGame', g.id); playGame(g, list, i); });
   // Follow a team (its games first, a score bar while you watch something else, a notification when they start),
   const tools = document.createElement('div'); tools.className = 'gtools';
   const teamBtn = t => `<button class="btn" data-team="${esc(teamKey(g, t))}">${followed(teamKey(g, t)) ? '<i class=ic-star></i>Following ' : '<i class=ic-staro></i>Follow '}${esc(t.short)}</button>`;
@@ -2874,20 +2749,6 @@ async function watchGame(g, playing = null, checked = null) {
   tools.querySelector('[data-sco]').onclick = ev => { store.set('scoreOverlay', !scoreOverlayOn()); ev.currentTarget.textContent = 'Score in player: ' + (scoreOverlayOn() ? 'On' : 'Off'); };
   $('.sheet', bg).appendChild(tools);
   if(!GUEST&&live){
-    const section=document.createElement('div');section.className='gtools';
-    $('.sheet',bg).insertBefore(section,tools);
-    const show=async task=>{
-      section.textContent='Checking SportsBite…';
-      const options=await task;
-      if(!bg.isConnected)return;
-      section.replaceChildren();
-      const add=(label,click)=>{const b=document.createElement('button');b.className='btn';b.textContent=label;b.onclick=click;section.appendChild(b);};
-      if(!options.length)add('Retry SportsBite',()=>show(sportsBiteFor(g).catch(()=>[])));
-      options.forEach((c,i)=>add([c.name,c.detail,c.url===currentUrl()?'Playing':''].filter(Boolean).join(' · '),()=>{
-        close();if(c.url!==currentUrl())guestGame(g,options,i);
-      }));
-    };
-    show(backups);
     if(playing&&cur?.game?.id===g.id&&cur.live){
       const wrong=document.createElement('button');wrong.className='btn';wrong.textContent='Wrong game';
       const item=cur;
@@ -2899,7 +2760,6 @@ async function watchGame(g, playing = null, checked = null) {
       tools.appendChild(wrong);
     }
   }
-  addBackupPicker(g, $('.sheet', bg), close, !list.length);
   tools.querySelectorAll('[data-team]').forEach(b => b.onclick = () => { toggleFollow(b.dataset.team); close(); watchGame(g,playing); });
   if (cur && cur.live && !$('#player').classList.contains('hidden') && list.length) {
     bg.querySelectorAll('.src').forEach(el => {
