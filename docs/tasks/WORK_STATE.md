@@ -1,5 +1,26 @@
 # Work state
 
+## 2 Jan 2027 — T-320 targeted test repair (PR #376)
+- Exact head 0710a024 failed full perf at preference setup and ABBA at first baseline shelf entry; Android and playback passed. Downloaded evidence confirms wrong guest screen (test-only sample URL port mismatch) and launcher in taste screenshots. No claim of an actual native taste crash without late crash evidence.
+- Fixed fixture port to match existing sample-only gate, asserted both source revisions match it, confirmed native welcome/profile before benchmark. Replaced obsolete blind taste inputs with verified eight-step native journey, NFL choice and return Home; capture UI and system/crash evidence. Targeted preference check precedes paired navigation; full gate is still mandatory. Local checks passed; exact-head Android CI pending. No source/player/security/release changes or publication.
+
+## 2 Jan 2027 — T-320 FOF TV controlled TV performance (PR #376)
+- User approved TV performance only, conditional Android Early Updates publication following existing gates; no stable promotion, other platforms, redesign or main merge. Preserve v1.3.443 and rollback branch.
+- Repeat emulator profiling found ConnLogic account matching in the Home sports prefetch scan on the UI thread. Move only the immutable channel scan to Dispatchers.Default; clear stale shelf glide target on See all focus.
+- New pinned baseline/candidate paired release-mode benchmark (ABBA, 2 GB TV emulator, deterministic local catalog/artwork, exact navigation and same-title Back restoration, median and individual repeat regression guard). Full existing performance/playback/soak tests remain mandatory separately. See T-320-tv-controlled-performance.md. CI and physical device verification pending; no publication.
+
+## 2 Jan 2027 — T-319 FOF TV 2.0: lighter TV art and Search (staged only)
+- Med approved continuing the performance-first upgrade. #49 latest onn Home 72% slow with Lite, #95 Search 40–47% slow; inspection found unused Search panel focus state, Lite hero dual-content transition and always-animated skeleton. Branch `chatgpt/fof-tv-2-lite-search` is stacked on the exact T-318 candidate, leaving its tests uninterrupted.
+- Implemented small Lite focus lift, no automatic wide poster preview on Lite (OK opens details, Lite off retains preview), no full-size crossfade on Lite/motion off, static loading placeholders, no duplicate trailer metadata call when disabled, removed inactive Search focus state. Existing user settings, source/player/storage/shared runtime untouched.
+- Local candidate Home/Sports/Provider regression and added Lite/Search source checks passed; changed-file Compose state guard and JS syntax passed. T-318 Android unit/debug build, web/mobile renderer, browser and Mac passed; iOS simulator, perf/playback/soak pending. T-319 CI/hardware pending. See T-319-tv-lite-search.md. No merge or live publication.
+- Next: compare exact candidate measurements, test both physical TV devices, then progressively introduce premium design refinements without a speed regression.
+
+## 2 Jan 2027 — T-318 FOF TV 2.0: performance first (staged only)
+- Med approved staged upgrade, provided actual TV footage, and confirmed onn 4K and Fire Stick are priority: target comparable navigation smoothness to Nuvio and Stremio, not just pretty visuals. No live publication.
+- Branch `chatgpt/fof-tv-2-tv-motion`: native shelf current-focus glide, Lite convergence/focus simplification, earlier preview collapse, isolated Sports spotlight state and cached brushes. Other client/player/source/storage code untouched.
+- Local: scoped Compose-state check, renderer syntax and cinema Home/Sports regression checks passed. Glide-math simulation shows fewer controller steps, not measured FPS. Added Kotlin unit tests; Android compile/unit, exact-head CI and real TV validation pending. See T-318-tv-performance-first.md. Integrate concurrent changes and pending sports-source cleanup before any later release.
+- Next: CI gates and physical-device baseline/candidate D-pad, tab, start/seek/playback, sports and idle performance tests, then lightweight visual stages. No merge/release until gates and Med's approval.
+
 ## 28 Dec 2026 – daily auto-report run
 - #345 (1.3.442 cold starts, new numbers): index builds 3.7-9.2 s, built twice (before and after the name refresh), but
   the OK press then still spent 2.0-4.7 s in `startupChannels` matching. Soccer games build `SportData.shortlist`'s

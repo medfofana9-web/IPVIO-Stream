@@ -88,3 +88,22 @@ assert.match(src,/Authorization:'Bearer '\+credential/);
 assert.match(src,/redirect:'error'/);
 assert.doesNotMatch(src,/store\.set\([^\n]*(?:providerCredential|provider-token)/);
 console.log('Provider discovery schema, session isolation and catalog path regression checks passed');
+
+// T-319: guard the actual native-TV rendering paths; not a substitute for emulator or device measurements.
+const native = name => fs.readFileSync(__dirname + '/../../app/src/main/java/com/ipvio/stream/' + name, 'utf8');
+const nativeHome = native('HomeScreen.kt');
+const nativeParts = native('HomeParts.kt');
+const nativeSearch = native('SearchScreen.kt');
+const nativePremium = native('Premium.kt');
+assert.match(nativeParts, /val prem = Premium\.on && clean && !plain && !Lite\.on/);
+assert.match(nativePremium, /if \(Lite\.on\) 1\.05f else 1\.1f/);
+assert.match(nativeHome, /val heroFadeMs = if \(Look\.motion == 0 \|\| Lite\.on\) 0/);
+assert.match(nativeHome, /if \(heroFadeMs == 0\) key\(item\.id\) \{ heroArt\(item\) \}/);
+assert.match(nativeHome, /if \(heroFadeMs == 0\) key\(item\.id\) \{ heroText\(item\) \}/);
+assert.match(nativeHome, /val trailerKey = if \(General\.trailersOn\(ctx\)\)/);
+assert.match(nativeHome, /val a = if \(Lite\.on \|\| Look\.motion == 0\) 0\.06f else \{\s*val t = rememberInfiniteTransition/);
+assert.doesNotMatch(nativeSearch, /focusItem|LocalSearchFocus/);
+assert.match(nativeSearch, /val report: \(Item\) -> Unit = \{\}/);
+assert.match(nativeSearch, /onFocusChanged \{ inResults = it\.hasFocus \}/);
+assert.match(nativeSearch, /onOpen\(item\)/);
+console.log('TV Lite render and Search focus isolation checks passed');
