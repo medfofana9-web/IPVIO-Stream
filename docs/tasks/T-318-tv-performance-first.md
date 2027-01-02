@@ -31,4 +31,5 @@ A faster Lite glide could feel abrupt; clearing an abandoned row may affect focu
 
 ## Tests/status
 - Added deterministic glide-math regression tests (signed directions, bounded step, near-target settling, Lite vs regular convergence, slow-frame cap).
-- CI/Android verification and real-device tests pending. No live publication.
+- Local: exact shared renderer passes `node --check` and existing `desktop/test/cinema-home-sports.test.js` using the candidate SportHub. Compose-state guard passes on changed-source subset with real baseline and warm-up file (full repository check still required). A numerical approximation of the glide math for a 300 px displacement settles in 16 vs 28 steps at 16 ms/frame, 8 vs 14 at 33 ms/frame and 6 vs 10 at 50 ms/frame. This is a simulated controller result, not device FPS.
+- Android build/unit tests, full PR quality, performance and playback CI, and real-device tests pending. No Android SDK/Gradle available in this workspace. No live publication.
