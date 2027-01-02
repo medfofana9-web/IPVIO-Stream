@@ -1,5 +1,10 @@
 # Changelog
 
+## Staged, not released — Quieter Lite Home and Search (T-319)
+- Lite mode retains compact posters and a bright 5% focus lift; no automatic wide scene preview or dual hero artwork/text transition. OK still opens details, and regular mode retains the original preview and fade. Loading placeholders stay static on Lite or motion off. No duplicate trailer metadata request when trailers are off.
+- Search no longer writes screen-wide preview focus state for the inactive panel. Search results, filters and click actions are unchanged.
+- This candidate builds on T-318, with no change to desktop/web/phone runtime, sources or player. Tests and real-device confirmation required before release.
+
 ## Staged, not released — TV responsiveness (T-318)
 - onn 4K / Fire TV: abandoned shelves stop gliding; fast directional presses use the current focus, not last frame's target. Lite glides settle more quickly and the focus lift snaps with a clear bright rim instead of stacked shadow/sheen. Rested previews remain available.
 - Sports Arena: selecting a game in the live rail updates only its spotlight item, with cached gradients and a single clipped scale layer for grid cards. Existing sports data and watch/multiview actions remain unchanged.
