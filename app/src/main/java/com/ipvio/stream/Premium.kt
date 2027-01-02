@@ -25,7 +25,7 @@ object Premium {
      * Scale of a focused card. Unlike [focusScale] it also applies on Lite (the growth is a layer transform, not a
      * redraw); animations "Off" still means no growth.
      */
-    fun cardScale(): Float = ThemeMath.focusScale(if (Lite.on) 1.08f else 1.1f, Look.motion)
+    fun cardScale(): Float = ThemeMath.focusScale(if (Lite.on) 1.05f else 1.1f, Look.motion)
 
     /** One step of the soft shadow (four steps stacked give soft edges without blur). */
     private val shadowStep = Color(0x24000000)
