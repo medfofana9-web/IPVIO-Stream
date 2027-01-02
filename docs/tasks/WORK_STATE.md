@@ -1,5 +1,10 @@
 # Work state
 
+## 2 Jan 2027 — T-320 FOF TV controlled TV performance (PR #376)
+- User approved TV performance only, conditional Android Early Updates publication following existing gates; no stable promotion, other platforms, redesign or main merge. Preserve v1.3.443 and rollback branch.
+- Repeat emulator profiling found ConnLogic account matching in the Home sports prefetch scan on the UI thread. Move only the immutable channel scan to Dispatchers.Default; clear stale shelf glide target on See all focus.
+- New pinned baseline/candidate paired release-mode benchmark (ABBA, 2 GB TV emulator, deterministic local catalog/artwork, exact navigation and same-title Back restoration, median and individual repeat regression guard). Full existing performance/playback/soak tests remain mandatory separately. See T-320-tv-controlled-performance.md. CI and physical device verification pending; no publication.
+
 ## 2 Jan 2027 — T-319 FOF TV 2.0: lighter TV art and Search (staged only)
 - Med approved continuing the performance-first upgrade. #49 latest onn Home 72% slow with Lite, #95 Search 40–47% slow; inspection found unused Search panel focus state, Lite hero dual-content transition and always-animated skeleton. Branch `chatgpt/fof-tv-2-lite-search` is stacked on the exact T-318 candidate, leaving its tests uninterrupted.
 - Implemented small Lite focus lift, no automatic wide poster preview on Lite (OK opens details, Lite off retains preview), no full-size crossfade on Lite/motion off, static loading placeholders, no duplicate trailer metadata call when disabled, removed inactive Search focus state. Existing user settings, source/player/storage/shared runtime untouched.

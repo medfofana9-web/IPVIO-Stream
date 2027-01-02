@@ -1,5 +1,9 @@
 # Changelog
 
+## Staged, not released — Controlled TV frame pacing (T-320)
+- Home and Sports no longer scan the entire live-channel list for provider prefetch on the UI thread. Leaving the last shelf poster for See all clears its old glide target.
+- Added a repeatable baseline/candidate emulator comparison with a fixed catalog and explicit detail-to-poster focus restoration. Android Early Updates remains gated; no change to stable, other platforms, or playback engines.
+
 ## Staged, not released — Quieter Lite Home and Search (T-319)
 - Lite mode retains compact posters and a bright 5% focus lift; no automatic wide scene preview or dual hero artwork/text transition. OK still opens details, and regular mode retains the original preview and fade. Loading placeholders stay static on Lite or motion off. No duplicate trailer metadata request when trailers are off.
 - Search no longer writes screen-wide preview focus state for the inactive panel. Search results, filters and click actions are unchanged.

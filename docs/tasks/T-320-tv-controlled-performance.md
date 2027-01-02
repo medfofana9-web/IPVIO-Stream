@@ -1,0 +1,10 @@
+# T-320 — Controlled TV frame pacing
+
+Status: staged; exact-head CI required. PR #376 follows the performance-first approval.
+
+- Pin rollback baseline v1.3.443 at e7b31d26a496c6f04431a1dc28abdb2fd6120562; do not mutate the rollback branch or tag.
+- Prior broad test passed absolute thresholds but used different navigation paths and exhibited run-to-run variance (73 then 97 ms P95). The new additional gate uses the same 2 GB Android TV emulator, R8 release mode and test signer, local synthetic metadata/artwork, identical install/guest/profile state and fixed movie shelf, ABBA order, raw gfxinfo and focus XML. Fixture changes are applied only in disposable CI worktrees, never to production builds.
+- Controlled scope is poster-row navigation/detail/back, not a complete replacement for the dynamic Home/Sports and playback/soak tests. Both builds must follow the same start/end path, traverse six right and three left, open the expected item and restore exact focus on Back. Missing focus, low frame counts, or a divergent path fails closed.
+- Median allowances: P50 max(3 ms, 10%), P95 max(5 ms, 10%), slow UI frames +5 percentage points. Individual paired repeats: time max(8 ms, 25%), slow frames +10 percentage points. These are proposed noise tolerances, not claims of real device performance. No threshold of the original gate is changed.
+- Prior profiler identified a large account URL scan in StartPrep.warm called by a Home/Sports LaunchedEffect; capture a channel snapshot and scan on Dispatchers.Default, then preserve existing ConnGuard and SmartDns prefetch calls. Also stop stale shelf target on See all focus.
+- Release: all exact-head Android unit/build, original and controlled perf, playback and soak must pass and logs substantiate no meaningful regression. No main merge, stable promotion, desktop/web/iOS publication or visual redesign. Only the previously approved [device-test] Android Early Updates staging procedure; preserve rollback. Physical onn 4K and Fire Stick performance requires the user's device trial.

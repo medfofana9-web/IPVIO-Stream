@@ -762,7 +762,7 @@ fun CardRow(
                 Box(
                     Modifier.width(g.land).aspectRatio(16f / 9f).clip(shape).background(Color(0xFF1A1E28))
                         .then(if (f) Modifier.border(3.dp, Color.White, shape) else Modifier)
-                        .onFocusChanged { f = it.isFocused }.clickable { onAll() },
+                        .onFocusChanged { f = it.isFocused; if (f) cur.intValue = -1 }.clickable { onAll() },
                     contentAlignment = Alignment.Center
                 ) { Text("See all", color = Color.White, fontSize = spx(24), fontWeight = FontWeight.Bold) }
             }
