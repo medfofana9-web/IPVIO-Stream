@@ -1,5 +1,10 @@
 # Changelog
 
+## Staged, not released — TV responsiveness (T-318)
+- onn 4K / Fire TV: abandoned shelves stop gliding; fast directional presses use the current focus, not last frame's target. Lite glides settle more quickly and the focus lift snaps with a clear bright rim instead of stacked shadow/sheen. Rested previews remain available.
+- Sports Arena: selecting a game in the live rail updates only its spotlight item, with cached gradients and a single clipped scale layer for grid cards. Existing sports data and watch/multiview actions remain unchanged.
+- Web, Mac, phone, accounts, history, source and player code unchanged. Live release held pending exact-head tests and real TV validation.
+
 ## Unreleased – Daily TV reports, 28 Dec 2026
 - Sports: the soccer match finder's index of all channel names is now built in the background with the other sports
   lookups, not on the first OK press of a soccer game. After a cold start that press spent 2-4.7 s matching on the onn 4K

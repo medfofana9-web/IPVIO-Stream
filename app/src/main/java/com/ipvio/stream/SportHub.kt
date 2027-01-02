@@ -559,8 +559,11 @@ private fun HubOverview(feed: SportFeed.State, hub: HubCtx, selectedSport: Strin
             .sortedWith(compareBy({ if (it.state == 1) 0 else 1 }, { if (SportHubFavs.isFavGame(it)) 0 else 1 }, { popularity(it) })).take(10)
         // Stable, real event artwork: the actual team marks, never a fabricated match photo.
         val choices = if (LmLook.ON) (liveAll.take(5).ifEmpty { comingUp.take(1) }) else emptyList()
-        val feature = choices.firstOrNull { it.key == featuredKey } ?: choices.firstOrNull()
-        if (feature != null) item(key = "cinemaSportsFeature") {
+        val defaultFeature = choices.firstOrNull()
+        if (defaultFeature != null) item(key = "cinemaSportsFeature") {
+            // Read rail selection in this lazy item only. Moving focus through the rail should
+            // update the feature, not rebuild the surrounding lists and game-grid definitions.
+            val feature = choices.firstOrNull { it.key == featuredKey } ?: defaultFeature
             // The rail is much farther right than the Watch button: spatial search alone can
             // jump to another row or tab. Give Left/Right deterministic destinations.
             val watchReq = remember { FocusRequester() }
@@ -587,13 +590,14 @@ private fun HubOverview(feed: SportFeed.State, hub: HubCtx, selectedSport: Strin
             }
         }
         val featuredKeys = choices.map { it.key }.toSet()
-        grid("live", if (feature != null) "More live games" else "Live Now", liveAll.filter { it.key !in featuredKeys })
+        grid("live", if (defaultFeature != null) "More live games" else "Live Now", liveAll.filter { it.key !in featuredKeys })
         if (top10.size >= 3 && !LmLook.ON) item(key = "top10") { Box(Modifier.padding(top = dpx(8))) { GameTileRow("Top 10 Games Today", top10, hub, null) } }
         // My teams: only games not already in the Top 10 above (the same games side by side made the page repeat itself)
         val shown = if (top10.size >= 3 && !LmLook.ON) top10.map { it.key }.toSet() else emptySet()
         val mineRest = mine.filter { it.key !in shown }
         if (mineRest.isNotEmpty() && !LmLook.ON) item(key = "myteams") { GameTileRow("My teams", mineRest.take(12), hub, null) }
-        grid("soon", "Coming Up", comingUp.filter { it.key != feature?.key })
+        // With live choices the feature is never a scheduled game; otherwise there is exactly one upcoming choice.
+        grid("soon", "Coming Up", comingUp.filter { it.key != defaultFeature?.key })
         if (!SportPrefs.hideScores) grid("final", "Final", finals.take(12))
         if (!SportData.lastOk && games.isNotEmpty()) item(key = "stale") {
             Text("Hinweis: Die letzte Aktualisierung hat nicht geklappt. Angezeigt wird der letzte Stand.", color = Muted, fontSize = spx(14))
@@ -610,8 +614,9 @@ private fun CinemaSportsFeature(g: SportData.Game, hub: HubCtx, modifier: Modifi
     val shape = RoundedCornerShape(dpx(18))
     val a = teamColor(g.away.color) ?: Color(0xFF252735)
     val b = teamColor(g.home.color) ?: Color(0xFF252735)
+    val arenaBrush = remember(a, b) { Brush.horizontalGradient(listOf(Color(0xFF111114), a.copy(alpha = .32f), b.copy(alpha = .46f))) }
     Row(modifier.height(dpx(360)).clip(shape)
-        .background(Brush.horizontalGradient(listOf(Color(0xFF111114), a.copy(alpha = .32f), b.copy(alpha = .46f))))
+        .background(arenaBrush)
         .border(1.dp, Color(0x28FFFFFF), shape).padding(dpx(24)),
         horizontalArrangement = Arrangement.spacedBy(dpx(16)), verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1.25f), verticalArrangement = Arrangement.spacedBy(dpx(8))) {
@@ -681,9 +686,10 @@ private fun CinemaSportsGridCard(g: SportData.Game, hub: HubCtx, modifier: Modif
     // Premium (T-315): the focused card grows above its neighbours with a soft shadow, a still sheen and a thin edge
     val pf = Premium.on && focused
     val sc by androidx.compose.animation.core.animateFloatAsState(if (pf) Premium.cardScale() else 1f, FocusMotion, label = "sportgrid")
+    val arenaBrush = remember(a, b) { Brush.horizontalGradient(listOf(a.copy(alpha = .32f), Color(0xFF141417), b.copy(alpha = .32f))) }
     Column(modifier.then(if (pf) Modifier.zIndex(1f) else Modifier).height(dpx(180)).premiumShadow(pf, dpx(12))
-        .graphicsLayer { scaleX = sc; scaleY = sc }.clip(shape).premiumSheen(pf)
-        .background(Brush.horizontalGradient(listOf(a.copy(alpha = .32f), Color(0xFF141417), b.copy(alpha = .32f))))
+        .graphicsLayer { scaleX = sc; scaleY = sc; this.shape = shape; clip = true }.premiumSheen(pf)
+        .background(arenaBrush)
         .border(if (focused && !Premium.on) 3.dp else 1.dp, if (focused) (if (Premium.on) Premium.edge else Color.White) else Color(0x22FFFFFF), shape)
         .onFocusChanged { focused = it.isFocused }.trackFocus().restoreFocus(fkey)
         .clickable { SportSession.lastTile = fkey; hub.press(g) }.padding(dpx(12)),

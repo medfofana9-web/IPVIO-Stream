@@ -712,7 +712,11 @@ fun CardRow(
         // cards step back (LocalRowFocus); sideways the calm scrolling (SmoothSpec) applies, not the holding of the home screen.
         var rowFocused by remember { mutableStateOf(false) }
         val entry = rememberRowEntry(state)
-        Box(Modifier.onFocusChanged { rowFocused = it.hasFocus }.rowEntryGroup(entry)) {
+        Box(Modifier.onFocusChanged {
+            rowFocused = it.hasFocus
+            // Do not keep laying out a shelf after focus has moved to another row or the header.
+            if (!it.hasFocus) cur.intValue = -1
+        }.rowEntryGroup(entry)) {
         // Sideways only CenterGlide moves the row (one glide per press); two scrollers at once made it jerky
         CompositionLocalProvider(LocalRowFocus provides (!FofPrefs.cleanLook && rowFocused), LocalRowId provides state, androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides NoBringSpec) {
         LazyRow(
@@ -790,20 +794,28 @@ fun CenterGlide(state: LazyListState, cur: androidx.compose.runtime.IntState) {
         var stuckD = 0f
         while (true) {
             snapshotFlow { target.value to glideDistance(state, target.value) }.first { (c, d) ->
-                c >= 0 && d != null && kotlin.math.abs(d) > 0.5f && !(c == stuckC && kotlin.math.abs(d - stuckD) < 1f)
+                c >= 0 && d != null && kotlin.math.abs(d) > TvGlideMath.SETTLED_PX && !(c == stuckC && kotlin.math.abs(d - stuckD) < 1f)
             }
             var last = 0L
             while (true) {
+                if (target.value < 0) break
+                if (Look.motion == 0) {
+                    val c = target.value
+                    val d = glideDistance(state, c) ?: break
+                    if (kotlin.math.abs(d) <= TvGlideMath.SETTLED_PX) break
+                    state.scrollBy(d)
+                    stuckC = c; stuckD = glideDistance(state, c) ?: 0f
+                    break
+                }
+                val now = withFrameNanos { it }
+                // The remote can move focus again during the frame wait. Read the current target
+                // and current layout here, so no step is sent towards a card that has lost focus.
                 val c = target.value
                 val d = glideDistance(state, c) ?: break
-                if (c < 0 || kotlin.math.abs(d) <= 0.5f) break
-                if (Look.motion == 0) { state.scrollBy(d); stuckC = c; stuckD = glideDistance(state, c) ?: 0f; break }
-                val now = withFrameNanos { it }
-                val dt = if (last == 0L) 16f else ((now - last) / 1_000_000f).coerceIn(1f, 50f)
+                if (kotlin.math.abs(d) <= TvGlideMath.SETTLED_PX) break
+                val dt = if (last == 0L) 16f else (now - last) / 1_000_000f
                 last = now
-                // 85 ms time constant (was 62): left/right glides over about a quarter second like Up/Down instead of snapping
-                val k = 1f - kotlin.math.exp(-dt / 85f)
-                val step = if (kotlin.math.abs(d) < 2f) d else d * k
+                val step = if (Look.motion == 0) d else TvGlideMath.step(d, dt, Lite.on)
                 val used = state.scrollBy(step)
                 // Start or end of the row: it cannot move further, wait for the next press
                 if (kotlin.math.abs(used) < 0.25f) { stuckC = c; stuckD = d; break }
@@ -891,19 +903,21 @@ fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, 
         } else open = false
     }
     val h = baseW * aspect
+    // As soon as focus leaves, the outgoing preview stops targeting an open scene.
+    val previewOpen = open && fx && canOpen
     // A single progress value 0..1 controls width, scene image and text: even and without stutter
     val p by animateFloatAsState(
-        if (open) 1f else 0f,
+        if (previewOpen) 1f else 0f,
         // Premium on Lite: opens at once (the widening re-measures the card on every frame of the animation)
         if (Look.motion == 0 || (prem && Lite.on)) snap() else tween(if (prem || Look.motion == 1) 420 else 650, easing = androidx.compose.animation.core.FastOutSlowInEasing),
         label = "pp"
     )
     val w = if (wide) baseW + (h * (16f / 9f) - baseW) * p else baseW
     val s by animateFloatAsState(
-        if (fx && (!open || !wide)) (if (Premium.on) Premium.cardScale() else focusScale(
+        if (fx && (!previewOpen || !wide)) (if (Premium.on) Premium.cardScale() else focusScale(
             if (wide) 1.05f else if (clean) 1.06f else if (lowRam && !expand) 1.045f else 1.12f
         )) else 1f,
-        if (Look.motion == 0) snap() else if (lowRam || clean) tween(110)
+        if (Look.motion == 0 || Lite.on) snap() else if (lowRam || clean) tween(110)
         else androidx.compose.animation.core.spring(), label = "ps")
     // 17b: in the selected row the other cards step back
     val rowF = LocalRowFocus.current
@@ -945,7 +959,7 @@ fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, 
             }
             // Fade in the text only when the card is almost open
             val ta = ((p - 0.55f) / 0.45f).coerceIn(0f, 1f)
-            if (ta > 0f) PreviewInfo(item, m, open, Modifier.align(Alignment.BottomStart).padding(dpx(18)).graphicsLayer { alpha = ta })
+            if (ta > 0f) PreviewInfo(item, m, previewOpen, Modifier.align(Alignment.BottomStart).padding(dpx(18)).graphicsLayer { alpha = ta })
         }
         // New style: the poster stays where it is. A dark gradient fades in from below, on it title, rating, genre and beginning
         // of the description (fade-in only, no size change: nothing shifts or covers the neighbors).
@@ -953,7 +967,7 @@ fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, 
             Box(Modifier.fillMaxSize().graphicsLayer { alpha = p }
                 .background(Brush.verticalGradient(0.45f to Color.Transparent, 0.72f to Color(0xB3050507), 1f to Color(0xF2050507))))
             val ta = ((p - 0.35f) / 0.65f).coerceIn(0f, 1f)
-            if (ta > 0f) PosterInfo(item, m, open, baseW, Modifier.align(Alignment.BottomStart).padding(dpx(12))
+            if (ta > 0f) PosterInfo(item, m, previewOpen, baseW, Modifier.align(Alignment.BottomStart).padding(dpx(12))
                 .graphicsLayer { alpha = ta; translationY = (1f - ta) * 14.dp.toPx() })
         }
         if (item.kind != Kind.SERIES && DeadLinks.isDead(item.url)) AppIcon(AIcon.Warning, DS.Gold, Modifier.align(Alignment.TopStart).padding(dpx(8)), dpx(18))
