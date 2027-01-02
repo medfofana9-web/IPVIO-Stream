@@ -1,5 +1,9 @@
 # Work state
 
+## 2 Jan 2027 — T-320 targeted test repair (PR #376)
+- Exact head 0710a024 failed full perf at preference setup and ABBA at first baseline shelf entry; Android and playback passed. Downloaded evidence confirms wrong guest screen (test-only sample URL port mismatch) and launcher in taste screenshots. No claim of an actual native taste crash without late crash evidence.
+- Fixed fixture port to match existing sample-only gate, asserted both source revisions match it, confirmed native welcome/profile before benchmark. Replaced obsolete blind taste inputs with verified eight-step native journey, NFL choice and return Home; capture UI and system/crash evidence. Targeted preference check precedes paired navigation; full gate is still mandatory. Local checks passed; exact-head Android CI pending. No source/player/security/release changes or publication.
+
 ## 2 Jan 2027 — T-320 FOF TV controlled TV performance (PR #376)
 - User approved TV performance only, conditional Android Early Updates publication following existing gates; no stable promotion, other platforms, redesign or main merge. Preserve v1.3.443 and rollback branch.
 - Repeat emulator profiling found ConnLogic account matching in the Home sports prefetch scan on the UI thread. Move only the immutable channel scan to Dispatchers.Default; clear stale shelf glide target on See all focus.

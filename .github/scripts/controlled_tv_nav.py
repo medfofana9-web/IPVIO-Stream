@@ -14,7 +14,7 @@ import xml.etree.ElementTree as ET
 import zlib
 
 APP = "com.fof.tv"
-HOST = "http://10.0.2.2:8765"
+HOST = "http://10.0.2.2:8000"  # Must match HouseholdGate.sampleLibrary in both revisions.
 TITLE = re.compile(r"Benchmark (?:Movie|Series) \d{3}")
 OUT = pathlib.Path("controlled-nav")
 SOURCE = pathlib.Path("app/src/main/java/com/ipvio/stream")
@@ -29,6 +29,8 @@ def replace(path, old, new):
 
 def prepare(root):
     root = pathlib.Path(root) / SOURCE
+    require(f'PlaylistStore.savedUrl(c) == "{HOST}/test.m3u"' in (root / "HouseholdGate.kt").read_text(),
+            "Fixture URL no longer matches the native sample-library gate")
     replace(root / "Catalog.kt", 'private const val CM = "https://v3-cinemeta.strem.io"',
             f'private const val CM = "{HOST}"')
     # Isolate exactly the same movie/series shelves, independent of sports schedules,
@@ -130,6 +132,104 @@ def require(value, msg):
         raise RuntimeError(msg)
 
 
+def labels(root):
+    return [value for el in root.iter("node")
+            for value in (el.get("text", ""), el.get("content-desc", "")) if value]
+
+
+def native(root):
+    return any(n.get("package") == APP for n in root.iter("node"))
+
+
+def wait_screen(folder, name, predicate, attempts=12):
+    for i in range(attempts):
+        root = dump(folder, f"{name}-{i}")
+        if native(root) and predicate(root):
+            return root
+        time.sleep(2)
+    raise RuntimeError(f"Expected native screen {name}; last labels: {labels(root)[:20]}")
+
+
+def select_label(root, pattern):
+    # Setup only: activate a visible exact UI label; timed navigation remains D-pad only.
+    for n in root.iter("node"):
+        if not any(re.fullmatch(pattern, v) for v in (n.get("text", ""), n.get("content-desc", ""))):
+            continue
+        coords = [int(x) for x in re.findall(r"\d+", n.get("bounds", ""))]
+        if len(coords) == 4 and coords[2] > coords[0] and coords[3] > coords[1]:
+            shell(f"input tap {(coords[0]+coords[2])//2} {(coords[1]+coords[3])//2}")
+            return
+    raise RuntimeError(f"Visible action not found: {pattern}")
+
+
+def launch(folder, taste=False):
+    extra = " --ez fof_taste true" if taste else ""
+    raw = shell(f"am start -W -n {APP}/com.ipvio.stream.MainActivity --es fof_test_playlist {HOST}/test.m3u{extra}")
+    (folder / "launch.txt").write_text(raw)
+    require("Status: ok" in raw, f"Activity launch failed: {raw}")
+
+
+def enter_library(folder):
+    root = wait_screen(folder, "sample-library", lambda r: "Sample library" in labels(r))
+    # Verify the actual native test-only button before using the D-pad.
+    selection = [n for n in root.iter("node") if n.get("focused") == "true"]
+    if not (len(selection) == 1 and "Sample library" in labels(selection[0])):
+        key(20, 1)
+        root = dump(folder, "sample-focus")
+        selection = [n for n in root.iter("node") if n.get("focused") == "true"]
+    require(len(selection) == 1 and "Sample library" in labels(selection[0]),
+            "Sample library did not receive remote focus")
+    key(23, 2)
+    wait_screen(folder, "profile-picker", lambda r: "Who's watching?" in labels(r))
+    key(23, 3)
+
+
+def fresh_install(apk, folder):
+    subprocess.run(["adb", "uninstall", APP], check=False, capture_output=True)
+    require("Success" in adb("install", apk), "APK install failed")
+    adb("logcat", "-c")
+    launch(folder)
+    for _ in range(30):
+        log = adb("logcat", "-d", "-s", "FofProfile")
+        if "playlist: ready" in log:
+            break
+        time.sleep(2)
+    (folder / "playlist.log").write_text(log)
+    require("playlist: ready" in log, "Fixed playlist failed to load")
+    # Restart after the playlist is persisted, before resolving the sample-only gate.
+    shell(f"am force-stop {APP}")
+    launch(folder)
+    enter_library(folder)
+
+
+def taste_journey(folder, install=None):
+    folder.mkdir(parents=True, exist_ok=True)
+    try:
+        if install:
+            fresh_install(install, folder)
+        shell(f"am force-stop {APP}")
+        time.sleep(2)
+        launch(folder, taste=True)
+        root = wait_screen(folder, "taste-entry",
+                           lambda r: "Who's watching?" in labels(r) or "Step 1 of 8" in labels(r))
+        if "Who's watching?" in labels(root):
+            key(23, 2)
+        for step in range(1, 9):
+            root = wait_screen(folder, f"step-{step}", lambda r: f"Step {step} of 8" in labels(r))
+            (folder / f"step-{step}.png").write_bytes(subprocess.check_output(["adb", "exec-out", "screencap", "-p"]))
+            if step == 6:
+                select_label(root, "NFL")
+                root = wait_screen(folder, "nfl-selected", lambda r: any(re.fullmatch(r"Next\s*·\s*1 picked", x) for x in labels(r)))
+            select_label(root, r"Create my Fof TV" if step == 8 else r"Skip this step|Next\s*·\s*\d+ picked")
+        wait_screen(folder, "taste-complete", lambda r: not any(x.startswith("Step ") for x in labels(r))
+                    and any(x in ("Home", "Movies", "Search", "Sports") for x in labels(r)))
+        require(shell(f"pidof {APP}").strip(), "App process gone after preference setup")
+        print("CHECK PASS native preference setup (all eight steps, NFL selection, return Home)", flush=True)
+    finally:
+        (folder / "logcat.txt").write_text(adb("logcat", "-d", "-b", "main", "-b", "system", "-b", "crash"))
+        (folder / "activity.txt").write_text(shell("dumpsys activity activities"))
+
+
 def metrics(raw):
     def num(pattern):
         match = re.search(pattern, raw)
@@ -157,24 +257,17 @@ def reset():
 def run(apk, name):
     folder = OUT / name
     folder.mkdir(parents=True, exist_ok=True)
-    subprocess.run(["adb", "uninstall", APP], check=False, capture_output=True)
-    require("Success" in adb("install", apk), "APK install failed")
-    adb("logcat", "-c")
-    shell(f"am start -W -n {APP}/com.ipvio.stream.MainActivity --es fof_test_playlist {HOST}/test.m3u")
-    time.sleep(60)
-    if "playlist: ready" not in adb("logcat", "-d", "-s", "FofProfile"):
-        shell(f"am force-stop {APP}")
-        time.sleep(2)
-        shell(f"am start -W -n {APP}/com.ipvio.stream.MainActivity --es fof_test_playlist {HOST}/test.m3u")
-        time.sleep(60)
-    log = adb("logcat", "-d", "-s", "FofProfile")
-    (folder / "playlist.log").write_text(log)
-    require("playlist: ready" in log, "Fixed playlist failed to load")
-    key(23, 3)
-    key(4, 2)
-    key(20, 1)
-    key(23, 3)
-    key(23, 40)
+    try:
+        return measure(apk, name, folder)
+    finally:
+        (folder / "logcat.txt").write_text(adb("logcat", "-d", "-b", "main", "-b", "system", "-b", "crash"))
+        (folder / "activity.txt").write_text(shell("dumpsys activity activities"))
+
+
+def measure(apk, name, folder):
+    fresh_install(apk, folder)
+    time.sleep(20)
+    wait_screen(folder, "movie-catalog", lambda r: any(t.startswith("Benchmark Movie ") for t in titles(r)))
     root = dump(folder, "home")
     start = focused(root)
     for i in range(12):
@@ -240,7 +333,9 @@ if __name__ == "__main__":
     if sys.argv[1] == "prepare":
         prepare(sys.argv[2])
     elif sys.argv[1] == "serve":
-        http.server.ThreadingHTTPServer(("0.0.0.0", 8765), Fixture).serve_forever()
+        http.server.ThreadingHTTPServer(("0.0.0.0", 8000), Fixture).serve_forever()
+    elif sys.argv[1] == "taste":
+        taste_journey(pathlib.Path(sys.argv[2]), sys.argv[3] if len(sys.argv) > 3 else None)
     elif sys.argv[1] == "run":
         baseline, candidate = sys.argv[2:4]
         reports = [run(apk, name) for apk, name in
@@ -248,4 +343,4 @@ if __name__ == "__main__":
         gate(reports)
         print("CHECK PASS identical controlled navigation, focus restoration and frame pacing")
     else:
-        raise SystemExit("prepare ROOT | serve | run BASELINE_APK CANDIDATE_APK")
+        raise SystemExit("prepare ROOT | serve | taste EVIDENCE_DIR [FRESH_APK] | run BASELINE_APK CANDIDATE_APK")

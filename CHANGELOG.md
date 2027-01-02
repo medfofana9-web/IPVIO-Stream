@@ -1,5 +1,8 @@
 # Changelog
 
+## Staged, not released — TV test reliability (T-320 follow-up)
+- Controlled test uses the existing native sample-library fixture URL; verify the profile screen and collect focus evidence before measuring navigation. Preference setup test now verifies each current step and returns to Home with failure diagnostics. No production runtime changes or release.
+
 ## Staged, not released — Controlled TV frame pacing (T-320)
 - Home and Sports no longer scan the entire live-channel list for provider prefetch on the UI thread. Leaving the last shelf poster for See all clears its old glide target.
 - Added a repeatable baseline/candidate emulator comparison with a fixed catalog and explicit detail-to-poster focus restoration. Android Early Updates remains gated; no change to stable, other platforms, or playback engines.

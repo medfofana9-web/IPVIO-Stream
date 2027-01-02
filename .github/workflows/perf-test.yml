@@ -263,14 +263,8 @@ jobs:
             adb shell am start -W -n com.fof.tv/com.ipvio.stream.MainActivity | tee warm.txt
             adb logcat -d > logcat.txt
             (adb shell pidof com.fof.tv && echo RUNNING || echo NOT-RUNNING) | tee alive.txt
-            # Taste setup of a profile: sports, then teams (NFL picked), then shows
-            adb shell am force-stop com.fof.tv; sleep 2
-            adb shell am start -W -n com.fof.tv/com.ipvio.stream.MainActivity --ez fof_taste true >/dev/null; sleep 6
-            adb shell input keyevent 23; sleep 6; adb exec-out screencap -p > p_taste0.png
-            adb shell input keyevent 22; sleep 1; adb shell input keyevent 23; sleep 4; adb exec-out screencap -p > p_taste1.png
-            adb shell input keyevent 23; sleep 1; adb shell 'for i in 1 2 3 4; do input keyevent 20; sleep 0.4; done'; adb shell input keyevent 23; sleep 8; adb exec-out screencap -p > p_taste2.png
-            adb shell 'for i in 1 2 3 4 5 6; do input keyevent 20; sleep 0.4; done'; adb shell input keyevent 23; sleep 8; adb exec-out screencap -p > p_taste3.png
-            (adb shell pidof com.fof.tv > /dev/null && echo "taste: app still running" || echo "taste: APP CLOSED") | tee -a journey.txt
+            # Test current eight-step native preference flow; never send blind keys to the launcher.
+            if python3 -u .github/scripts/controlled_tv_nav.py taste taste-evidence; then echo "taste: app still running" | tee -a journey.txt; else echo "TASTE FAILED (see taste-evidence)" | tee -a journey.txt; fi
       - name: Summary
         if: always()
         run: |
@@ -307,6 +301,7 @@ jobs:
             # The offline test playlist includes ESPN, but has no Denzel/person catalog.
             grep -q 'HAS\[search-espn\] ESPN: yes' journey.txt && echo "CHECK PASS search finds playlist channels" || echo "CHECK FAIL search finds playlist channels"
           } | tee checks.txt
+          if grep -q "TASTE FAILED" journey.txt; then echo "CHECK FAIL native preference setup" | tee -a checks.txt; elif grep -q "taste: app still running" journey.txt; then echo "CHECK PASS native preference setup" | tee -a checks.txt; else echo "CHECK FAIL missing preference setup evidence" | tee -a checks.txt; fi
           python3 .github/scripts/framephases.py gfx_home.txt gfx_detail.txt || true
           echo "== home and title page main thread samples"; grep -E "\[(home|detail)\]" marks.txt | sed 's/^.*FofProfile: //' | head -160 || true
           echo "== sports and search timings"; grep -E "sports:|search:|first poster|profile picked" marks.txt | sed 's/^.*FofProfile: //' || true
@@ -359,6 +354,7 @@ jobs:
             prof_*.txt
             meminfo.txt
             start.txt
+            taste-evidence/
 
   # T-320: a same-runner, same-fixture, same-input A/B/B/A comparison against
   # the pinned rollback. This additional gate cannot publish any build.
@@ -418,7 +414,8 @@ jobs:
             mkdir -p controlled-nav
             python3 .github/scripts/controlled_tv_nav.py serve > controlled-nav/fixture.log 2>&1 &
             sleep 2
-            curl --fail --silent --output /dev/null http://127.0.0.1:8765/catalog/movie/top.json
+            curl --fail --silent --output /dev/null http://127.0.0.1:8000/catalog/movie/top.json
+            python3 -u .github/scripts/controlled_tv_nav.py taste controlled-nav/taste candidate.apk
             python3 -u .github/scripts/controlled_tv_nav.py run base.apk candidate.apk
       - name: Upload paired measurements and focus evidence
         if: always()
