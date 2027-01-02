@@ -867,7 +867,8 @@ fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, 
     MainSampler.firstCard()
     // Premium (T-315, Med 24 Dec 2026, option B): resting on a poster opens it into a wide preview with its picture and
     // info, over its neighbours (the row never re-lays-out). Opens after 1 s of rest, never while moving through a row.
-    val prem = Premium.on && clean && !plain
+    // Lite keeps the poster in its own slot. OK opens full details without decoding a second artwork on dwell.
+    val prem = Premium.on && clean && !plain && !Lite.on
     val overlay = if (prem) 3 else if (clean) 0 else overlay0
     val st = rememberMetaState(item)
     val m = st.meta
@@ -908,8 +909,8 @@ fun RowPosterCard(item: Item, baseW: Dp, modifier: Modifier, overlay0: Int = 0, 
     // A single progress value 0..1 controls width, scene image and text: even and without stutter
     val p by animateFloatAsState(
         if (previewOpen) 1f else 0f,
-        // Premium on Lite: opens at once (the widening re-measures the card on every frame of the animation)
-        if (Look.motion == 0 || (prem && Lite.on)) snap() else tween(if (prem || Look.motion == 1) 420 else 650, easing = androidx.compose.animation.core.FastOutSlowInEasing),
+        // Lite never opens the expanded preview; snap closed when switching to Lite.
+        if (Look.motion == 0 || Lite.on) snap() else tween(if (prem || Look.motion == 1) 420 else 650, easing = androidx.compose.animation.core.FastOutSlowInEasing),
         label = "pp"
     )
     val w = if (wide) baseW + (h * (16f / 9f) - baseW) * p else baseW
