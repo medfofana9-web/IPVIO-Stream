@@ -1,5 +1,11 @@
 # Work state
 
+## 2 Jan 2027 — T-319 FOF TV 2.0: lighter TV art and Search (staged only)
+- Med approved continuing the performance-first upgrade. #49 latest onn Home 72% slow with Lite, #95 Search 40–47% slow; inspection found unused Search panel focus state, Lite hero dual-content transition and always-animated skeleton. Branch `chatgpt/fof-tv-2-lite-search` is stacked on the exact T-318 candidate, leaving its tests uninterrupted.
+- Implemented small Lite focus lift, no automatic wide poster preview on Lite (OK opens details, Lite off retains preview), no full-size crossfade on Lite/motion off, static loading placeholders, no duplicate trailer metadata call when disabled, removed inactive Search focus state. Existing user settings, source/player/storage/shared runtime untouched.
+- Local candidate Home/Sports/Provider regression and added Lite/Search source checks passed; changed-file Compose state guard and JS syntax passed. T-318 Android unit/debug build, web/mobile renderer, browser and Mac passed; iOS simulator, perf/playback/soak pending. T-319 CI/hardware pending. See T-319-tv-lite-search.md. No merge or live publication.
+- Next: compare exact candidate measurements, test both physical TV devices, then progressively introduce premium design refinements without a speed regression.
+
 ## 2 Jan 2027 — T-318 FOF TV 2.0: performance first (staged only)
 - Med approved staged upgrade, provided actual TV footage, and confirmed onn 4K and Fire Stick are priority: target comparable navigation smoothness to Nuvio and Stremio, not just pretty visuals. No live publication.
 - Branch `chatgpt/fof-tv-2-tv-motion`: native shelf current-focus glide, Lite convergence/focus simplification, earlier preview collapse, isolated Sports spotlight state and cached brushes. Other client/player/source/storage code untouched.
