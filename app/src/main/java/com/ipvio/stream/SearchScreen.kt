@@ -103,7 +103,6 @@ fun SearchScreen(
         }
     }
     var fieldFocused by remember { mutableStateOf(false) }
-    var focusItem by remember { mutableStateOf<Item?>(null) }
     // When opening the search go straight to the search field (not when returning from a detail page: then to the chosen title).
     // Only stop when the field REALLY has the focus – the sidebar still holds it briefly when switching.
     LaunchedEffect(Unit) {
@@ -118,8 +117,6 @@ fun SearchScreen(
     BackHandler(enabled = inSidebar && tab != 0) { onTab(0) }
 
     val q = SearchState.query.trim()
-    // The preview should never show a focused title from the previous query.
-    LaunchedEffect(q, SearchState.filter) { focusItem = null }
     // A new search starts at the top of the results (the list kept the scroll position of the previous one) – only while
     // typing, so returning from a title page keeps its place
     // Any change of the search after the screen opened, and also when the list was only scrolled within its first row:
@@ -261,8 +258,6 @@ fun SearchScreen(
         if (value.isEmpty()) value = safely(emptyList()) { mix(Catalog.items(Catalog.popular(Kind.MOVIE)), Catalog.items(Catalog.popular(Kind.SERIES))) }
     }
     val openTop: (Item) -> Unit = { i -> onOpen(i) }
-    // Top results: the best matches (one grid row); the other movies and shows follow in their own rows, never twice
-    val topRes = remember(both) { both.take(6) }
     val firstKey = when {
         sg.any { it.state == 1 } -> "games"; cmM.isNotEmpty() || cmS.isNotEmpty() -> "cmm"; per != null -> "person"
         sg.isNotEmpty() -> "games"; st.isNotEmpty() || sl.isNotEmpty() -> "teams"
@@ -390,23 +385,8 @@ fun SearchScreen(
                 }
                 if (q.length < 2 && top.isNotEmpty()) Text("Popular now", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold,
                     modifier = Modifier.padding(start = 24.dp, top = 18.dp, bottom = 4.dp), raw = true)
-                val preview = focusItem?.takeIf {
-                    when (fl) {
-                        1 -> it.kind == Kind.MOVIE
-                        2 -> it.kind == Kind.SERIES
-                        3, 4 -> it.kind == Kind.LIVE
-                        else -> true
-                    }
-                } ?: topRes.firstOrNull() ?: rm.firstOrNull() ?: rs.firstOrNull() ?: rl.firstOrNull()
-                if (false && q.length >= 2 && preview != null) {   // option B: no info panel, results only
-                    SearchInfoPanel(
-                        preview,
-                        Modifier.fillMaxWidth().padding(start = 24.dp, end = DS.PageX)
-                            .height(142.dp).clipToBounds()
-                    )
-                    Spacer(Modifier.height(12.dp))
-                }
-                CompositionLocalProvider(LocalSearchFocus provides { focusItem = it }) {
+                // The option-B Search layout has no selected-title preview panel. Do not track
+                // its focus in screen-wide snapshot state: doing so rebuilt the results while browsing.
                     LazyColumn(Modifier.weight(1f).fillMaxWidth().clipToBounds().onFocusChanged { inResults = it.hasFocus }, state = state,
                         contentPadding = PaddingValues(top = 8.dp, bottom = 48.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -444,7 +424,8 @@ fun SearchScreen(
                             EmptyState(AIcon.Info, "No results", "Check the spelling or try part of the title. Search also recognizes small typos.")
                         }
                     }
-                    val report: (Item) -> Unit = { focusItem = it }
+                    // Legacy row APIs accept a preview callback; this layout intentionally has none.
+                    val report: (Item) -> Unit = {}
                     if (sg.any { it.state == 1 }) item(key = "games") { SearchGameRow(sg, fr("games"), onGame) }
                     // Redesign "Screen 1": the best match as a large card with the next two beside it, then rows by type,
                     // shows then movies, best match first in each
@@ -483,7 +464,6 @@ fun SearchScreen(
                     if (sh.isNotEmpty()) item(key = "shows") { SearchShowRow(sh, fr("shows")) { ch -> keepFor(ch); onOpen(ch) } }
                 }
                     }
-                }
             }
         }
         Sidebar(
@@ -575,7 +555,6 @@ private fun SearchRow(
     val liveRow = list.firstOrNull()?.kind == Kind.LIVE
     val headerReq = remember { FocusRequester() }
     val firstCard = firstReq ?: remember { FocusRequester() }
-    val report = LocalSearchFocus.current
     Column {
         SearchRowHeader(title, list.size, headerReq, firstCard, rowState, onAll)
         Box(
@@ -591,7 +570,7 @@ private fun SearchRow(
                 horizontalArrangement = Arrangement.spacedBy(18.dp)
             ) {
                 itemsIndexed(list.take(60)) { i, x ->
-                    val fr = (if (i == 0) Modifier.focusRequester(firstCard) else Modifier).onFocusChanged { if (it.hasFocus) report(x) }
+                    val fr = if (i == 0) Modifier.focusRequester(firstCard) else Modifier
                     if (x.kind == Kind.LIVE) LiveCard(x, { onOpen(x) }, Modifier.width((cardW * 4 / 3).dp).then(fr))
                     else PosterCard(x, { onOpen(x) }, Modifier.width(cardW.dp).restoreFocus(x.id).then(fr))
                 }
@@ -710,8 +689,6 @@ private fun KbKey(label: String, modifier: Modifier, onFocusChange: (Boolean) ->
         }
     }
 }
-
-private val LocalSearchFocus = compositionLocalOf<(Item) -> Unit> { {} }
 
 /** Info panel above the hits (like the cinema view): picture, title, format, year, rating, genres and description of the highlighted title. */
 @Composable
@@ -921,7 +898,6 @@ private suspend fun <T> safely(fallback: T, block: suspend kotlinx.coroutines.Co
 /** Poster grid of the search (Netflix style): rows of cards that fill the width, no row titles. */
 @Composable
 private fun SearchGrid(list: List<Item>, cardW: Int, first: FocusRequester?, onOpen: (Item) -> Unit) {
-    val report = LocalSearchFocus.current
     BoxWithConstraints(Modifier.fillMaxWidth().padding(start = 24.dp, end = DS.PageX)) {
         val gap = 16
         val cols = ((maxWidth.value + gap) / (cardW + gap)).toInt().coerceIn(1, 7)
@@ -931,7 +907,7 @@ private fun SearchGrid(list: List<Item>, cardW: Int, first: FocusRequester?, onO
                 Row(horizontalArrangement = Arrangement.spacedBy(gap.dp)) {
                     row.forEachIndexed { c, x ->
                         val m = if (r == 0 && c == 0 && first != null) Modifier.focusRequester(first) else Modifier
-                        RowPosterCard(x, w, m.restoreFocus(x.id).onFocusChanged { if (it.hasFocus) report(x) }, expand = false) { onOpen(x) }
+                        RowPosterCard(x, w, m.restoreFocus(x.id), expand = false) { onOpen(x) }
                     }
                 }
             }
