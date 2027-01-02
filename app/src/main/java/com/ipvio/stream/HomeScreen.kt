@@ -1271,14 +1271,14 @@ private fun Hero(
         while (featured.size > 1 && General.heroSec > 0) { delay(General.heroSec * 1000L); if (!Billboard.active && !trailerOn && !heroHasFocus && atTop && !Ambient.on) idx = (idx + 1) % featured.size }
     }
     val item = featured[idx.coerceIn(0, featured.lastIndex)]
-    val trailerKey = rememberFullMeta(item, rememberMeta(item))?.trailerKey
-    // Very long crossfades render two large backdrops at once. On a Fire
-    // Stick-class GPU that can produce dropped frames during D-pad movement.
-    val heroFadeMs = remember(ctx, Look.motion, Lite.on) {
-        // Light mode: the picture changes at once (a crossfade draws two full-size pictures for a third of a second)
-        // Light mode: a short crossfade instead of a cut (the pictures changing at once looked jumpy)
-        if (Look.motion == 0) 0 else if (Lite.on || Mem.tier(ctx) == 0) 220 else 320
-    }
+    // The text below already loads metadata; do not also ask for extended trailer metadata
+    // when autoplay is disabled (the default on onn and Fire TV).
+    val trailerKey = if (General.trailersOn(ctx)) key(item.id) {
+        rememberFullMeta(item, rememberMeta(item))?.trailerKey
+    } else null
+    // A crossfade draws two full-size pictures and two text blocks concurrently. On Lite,
+    // avoid creating the transition entirely; preserve the usual curve for regular mode.
+    val heroFadeMs = if (Look.motion == 0 || Lite.on) 0 else if (Mem.tier(ctx) == 0) 220 else 320
 
     // Picture across the full width (also behind the header), faded into the background at the left and bottom.
     // Round 14: without arrows; the description has more width (up to about the middle of the picture) and is no longer cut off (max. 250 characters).
@@ -1295,12 +1295,14 @@ private fun Hero(
             // Cinematic billboard (Med, 6 Dec 2026): the picture runs edge to edge and melts into the page at the left and
             // bottom, instead of the Mac's inset rounded card
             Box(Modifier.fillMaxSize().background(Bg)) {
-                Crossfade(item, animationSpec = tween(heroFadeMs), label = "heroBg") { c ->
+                val heroArt: @Composable (Item) -> Unit = { c ->
                     val m = rememberMeta(c)
                     // Light mode: the 780-px picture (a third of the pixels to download and decode)
                     m?.backdrop?.let { AsyncImage(if (Lite.on || Mem.tier(ctx) == 0) cardBackdrop(it) else it, null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop,
                         alignment = if (web) androidx.compose.ui.BiasAlignment(0f, -0.42f) else Alignment.TopEnd) }
                 }
+                if (heroFadeMs == 0) key(item.id) { heroArt(item) }
+                else Crossfade(item, animationSpec = tween(heroFadeMs), label = "heroBg", content = heroArt)
                 // Netflix: the trailer fades in over the picture after a few seconds on the same title (muted, never focused)
                 HeroTrailer(trailerKey, heroHasFocus && atTop, Modifier.fillMaxSize()) { trailerOn = it }
                 if (web) {
@@ -1338,7 +1340,7 @@ private fun Hero(
             verticalArrangement = Arrangement.spacedBy(dpx(10)),
             horizontalAlignment = Alignment.Start
         ) {
-            Crossfade(item, animationSpec = tween(if (heroFadeMs == 0) 0 else 180), label = "heroText") { c ->
+            val heroText: @Composable (Item) -> Unit = { c ->
                 // with IMDb and Rotten Tomatoes rating (fetched the first time, then remembered on the device)
                 val m = rememberFullMeta(c, rememberMeta(c))
                 if (web) Column(verticalArrangement = Arrangement.spacedBy(dpx(12))) {
@@ -1366,6 +1368,8 @@ private fun Hero(
                     }
                 }
             }
+            if (heroFadeMs == 0) key(item.id) { heroText(item) }
+            else Crossfade(item, animationSpec = tween(180), label = "heroText", content = heroText)
             Row(
                 Modifier.padding(top = dpx(if (web) 14 else 8)).onFocusChanged { if (it.hasFocus) onFocusTop() },
                 horizontalArrangement = Arrangement.spacedBy(dpx(if (web) 14 else 16))
@@ -1426,8 +1430,12 @@ private fun Hero(
 
 @Composable
 private fun SkeletonHome() {
-    val t = rememberInfiniteTransition(label = "sk")
-    val a by t.animateFloat(0.04f, 0.08f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "ska")
+    // No continuous invalidation while the playlist/index is competing for CPU on budget TVs.
+    val a = if (Lite.on || Look.motion == 0) 0.06f else {
+        val t = rememberInfiniteTransition(label = "sk")
+        val alpha by t.animateFloat(0.04f, 0.08f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "ska")
+        alpha
+    }
     val col = Color.White.copy(alpha = a)
     Column(Modifier.fillMaxSize().padding(horizontal = DS.PageX).padding(top = 24.dp), verticalArrangement = Arrangement.spacedBy(24.dp)) {
         Box(Modifier.fillMaxWidth().height(260.dp).clip(RoundedCornerShape(DS.RadiusXl)).background(col))
