@@ -1,5 +1,11 @@
 # Work state
 
+## 2 Jan 2027 — T-318 FOF TV 2.0: performance first (staged only)
+- Med approved staged upgrade, provided actual TV footage, and confirmed onn 4K and Fire Stick are priority: target comparable navigation smoothness to Nuvio and Stremio, not just pretty visuals. No live publication.
+- Branch `chatgpt/fof-tv-2-tv-motion`: native shelf current-focus glide, Lite convergence/focus simplification, earlier preview collapse, isolated Sports spotlight state and cached brushes. Other client/player/source/storage code untouched.
+- Local: scoped Compose-state check, renderer syntax and cinema Home/Sports regression checks passed. Glide-math simulation shows fewer controller steps, not measured FPS. Added Kotlin unit tests; Android compile/unit, exact-head CI and real TV validation pending. See T-318-tv-performance-first.md. Integrate concurrent changes and pending sports-source cleanup before any later release.
+- Next: CI gates and physical-device baseline/candidate D-pad, tab, start/seek/playback, sports and idle performance tests, then lightweight visual stages. No merge/release until gates and Med's approval.
+
 ## 28 Dec 2026 – daily auto-report run
 - #345 (1.3.442 cold starts, new numbers): index builds 3.7-9.2 s, built twice (before and after the name refresh), but
   the OK press then still spent 2.0-4.7 s in `startupChannels` matching. Soccer games build `SportData.shortlist`'s
